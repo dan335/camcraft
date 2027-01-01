@@ -8,7 +8,7 @@ topics! {
     BOUNDARY: "Boundary",
         "Where the tool may cut, seen from above: the whole stock, around the part, or faces and edges you pick.";
     CONTAINMENT: "Tool position",
-        "Where the tool is against the boundary: its centre on the boundary, the whole tool inside it, or the whole tool outside it with its edge on it.",
+        "Where the tool is against the boundary: its center on the boundary, the whole tool inside it, or the whole tool outside it with its edge on it.",
         Figure::Containment;
     ADDITIONAL_OFFSET: "Additional offset",
         "Moves the boundary out, or in when it is negative. With the tool inside the boundary, a positive value moves it in.",
@@ -67,4 +67,9 @@ topics! {
     CLEARANCE_ABOVE: "Clearance above",
         "How far above these faces the tool keeps, added to the operation's stock to leave.",
         Figure::Clearance(Clearance::Above);
+    SLOPES: "Slopes",
+        "Finishes only where the surface is between these angles from level, both included. 0° is flat, and 90° is a wall.";
+    COMPENSATION: "Sideways compensation",
+        "Where the tool's center goes: on the curve, or its radius to the left or right as the curve runs. Left climbs.",
+        Figure::Climb;
 }

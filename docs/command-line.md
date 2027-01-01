@@ -234,7 +234,7 @@ What the app's analysis and the checks CC238 to CC246 read
 of the job's programs ([decision 0124](decisions/0124-resuming-a-program.md)).
 `--from-operation` takes the operation's name, or its number in the setup
 from 1, as listed in the job file. `--from-move` is a move of its path, counted from 0 as the app's
-Program tab and its playhead count them, where 0 is the move to the
+G-code tab and its playhead count them, where 0 is the move to the
 operation's start; without it the program starts at the operation's start.
 Inside a hole, a plunge, a ramp or a helix, it starts where that began. It
 needs `--post` (into the program's folder) or `--out` (into that

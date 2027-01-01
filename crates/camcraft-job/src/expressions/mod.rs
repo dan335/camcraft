@@ -135,11 +135,11 @@ pub const NAMES: [(&str, &str); 21] = [
     ("tool_feedPlunge", "the plunge feed"),
     ("tolerance", "the job's tolerance"),
     ("stepover", "the stepover"),
-    ("optimalLoad", "adaptive's optimal load, its stepover"),
+    ("optimalLoad", "adaptive's width of cut, its stepover"),
     ("maximumStepdown", "the stepdown"),
     ("stockToLeave", "the stock left on walls"),
     ("axialStockToLeave", "the stock left on floors"),
-    ("safeDistance", "the safe distance"),
+    ("safeDistance", "the rapid clearance"),
 ];
 
 /// Whether `name` is one of [`NAMES`].

@@ -336,7 +336,11 @@ fn a_setting_is_on_its_tab() {
     assert_eq!(tab_of("stock_offset"), Some(Tab::Geometry));
     assert_eq!(tab_of("surfaces.group.0.radial"), Some(Tab::Geometry));
     assert_eq!(tab_of("heights.top.offset"), Some(Tab::Heights));
-    assert_eq!(tab_of("stay_down_level"), Some(Tab::Linking));
+    assert_eq!(tab_of("stay_down_level"), Some(Tab::EntryTravel));
+    assert_eq!(tab_of("linking.ramp_feed"), Some(Tab::Tool));
+    assert_eq!(tab_of("linking.reorder"), Some(Tab::Passes));
+    assert_eq!(tab_of("passes.holder.mode"), Some(Tab::Tool));
+    assert_eq!(tab_of("slope_from"), Some(Tab::Geometry));
     assert_eq!(tab_of("name"), None);
 }
 
@@ -404,7 +408,7 @@ fn reference() -> String {
             LeftOut::Rule(r) => r.words.to_string(),
             LeftOut::Stands(v, words) => format!("{}: {words}", written(v)),
         };
-        let tab = |t: Option<Tab>| t.map(|t| format!(" ({t:?})")).unwrap_or_default();
+        let tab = |t: Option<Tab>| t.map(|t| format!(" ({})", t.name())).unwrap_or_default();
         let shown = e.shown().map(|s| s.label).collect::<Vec<_>>().join(" or ");
         let shown = if shown.is_empty() {
             tab(e.tab).trim().to_string()

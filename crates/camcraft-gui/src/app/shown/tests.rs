@@ -8,7 +8,7 @@
 use camcraft_job::{FixedBox, Place, StockSpec, StrategySpec};
 use eframe::egui;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use glam::DVec3;
 
 use crate::app::App;
@@ -71,6 +71,54 @@ fn a_go_there_selects_its_operation_and_brings_the_view_there() {
         "brought in on the move: {target:?}"
     );
     assert!(h.state().focus.is_none(), "done once");
+}
+
+/// *View G-code* on a program is off, saying why, until its setup is
+/// generated for its machine; then it shows the setup run on that machine,
+/// simulated, in the dock opened on its *G-code* tab, and the program stays
+/// selected.
+#[test]
+fn view_gcode_opens_the_dock_on_the_programs_gcode() {
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1400.0, 900.0))
+        .build_eframe(|cc| App::new(cc));
+    h.state_mut().generate_by_itself_for_snapshot(false);
+    let dir = std::env::temp_dir().join("camcraft-shown-tests");
+    h.state_mut()
+        .own_libraries_for_snapshot(&dir.join("libraries"));
+    let ctx = h.ctx.clone();
+    let job =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/rail-jig.camcraft");
+    h.state_mut().open_job(&ctx, job);
+    crate::ui_snapshots::settle(&mut h);
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    let program = doc.programs()[0].clone();
+    let (machine, setup) = program.clone();
+    let said = doc.gcode_blocker(&program).unwrap();
+    assert!(said.contains("has not been generated"), "{said}");
+    doc.select(Selection::Program(machine.clone(), setup.clone()));
+    h.run_steps(3);
+    let button = h.get_by_label(crate::properties::VIEW_GCODE);
+    assert!(button.accesskit_node().is_disabled(), "nothing to show yet");
+
+    h.state_mut().start_run(&ctx);
+    crate::ui_snapshots::settle(&mut h);
+    assert_eq!(
+        h.state_mut()
+            .doc_for_snapshot()
+            .unwrap()
+            .gcode_blocker(&program),
+        None
+    );
+    h.get_by_label(crate::properties::VIEW_GCODE).click();
+    h.run_steps(3);
+    crate::ui_snapshots::settle(&mut h);
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    assert!(doc.simulating() && crate::dock::opened(&ctx));
+    assert_eq!(doc.shown_machine_of(&setup), Some(machine.clone()));
+    assert_eq!(doc.selection, Selection::Program(machine, setup.clone()));
+    let posted = doc.setups[&setup].program.rows().map_or(0, |r| r.len());
+    assert!(posted > 100, "{posted} lines posted to show");
 }
 
 /// The caption names the operation shown while the job is selected, and a

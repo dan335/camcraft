@@ -37,6 +37,7 @@ use camcraft_session::posting::on_disk::{FileNow, Recorded, Seen, recorded_by, r
 use camcraft_session::runs::stage::cut_alike;
 use camcraft_session::{Posted, ProfileRead, Ran, SessionError, program_folder};
 
+use super::setup_state::run_fits;
 use super::{Document, ModelKey, ModelSlot, Selection, Status, shift};
 
 /// Where a program stands, as its dot in the tree shows it.
@@ -1030,6 +1031,29 @@ impl Document {
             Status::Failed => Some(format!("generating '{n}'{on} failed")),
             Status::Verified | Status::Warnings | Status::Refused => None,
         }
+    }
+
+    /// Why `program`'s G-code cannot be shown now, if it cannot: its setup has
+    /// no run for its machine, or one laid out as the setup no longer is. A
+    /// run that failed its checks can be read, though not posted.
+    pub fn gcode_blocker(&self, program: &ProgramId) -> Option<String> {
+        let (machine, setup) = program;
+        let state = self.setups.get(setup);
+        let ran = state.and_then(|s| s.run_for(Some(machine)).ran);
+        if state.is_some_and(|s| run_fits(s, ran)) {
+            return None;
+        }
+        Some(
+            if self.status_for(setup, Some(machine)) == Status::Running {
+                format!("'{setup}' is still generating for machine '{machine}'.")
+            } else if ran.is_some() {
+                format!(
+                    "'{setup}' is out of date for machine '{machine}'. Generate it again first."
+                )
+            } else {
+                format!("'{setup}' has not been generated for machine '{machine}' yet.")
+            },
+        )
     }
 
     /// What `program` is called: by its file, as the tree calls it

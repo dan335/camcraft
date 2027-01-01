@@ -19,7 +19,7 @@ fn the_words_say_where_to_touch_off() {
     );
     let models = box_zero_words(BoxOf::Model, Along::Center, Along::Center, Along::Min);
     assert!(
-        models.starts_with("The work zero is at the centre of the bottom of the models' box."),
+        models.starts_with("The work zero is at the center of the bottom of the models' box."),
         "{models}"
     );
 }

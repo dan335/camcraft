@@ -147,7 +147,7 @@ impl Slot {
     pub fn hint(&self) -> &'static str {
         match self {
             Slot::WorkZero { .. } => {
-                "Click a corner, a round edge for its centre, or a point on the stock · Esc to stop"
+                "Click a corner, a round edge for its center, or a point on the stock · Esc to stop"
             }
             Slot::Models { .. } => {
                 "Click models to machine them in the setup or not · Esc or Done to finish"

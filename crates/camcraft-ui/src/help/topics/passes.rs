@@ -9,12 +9,9 @@ topics! {
         Figure::PassAngle;
     SHORTEST_RING: "Shortest ring",
         "Rings shorter than this are skipped, because they are too small to be worth going into.";
-    MIN_CUTTING_RADIUS: "Minimum cutting radius",
+    MIN_CUTTING_RADIUS: "Minimum corner radius",
         "The tightest the tool turns in an inside corner. Sharper corners are rounded off, leaving stock for a smaller tool. If it is empty, none: into every corner.",
         Figure::MinCuttingRadius;
-    MACHINE_CAVITIES: "Machine cavities",
-        "Goes down a helix into pockets it can't reach from the side. When it is not ticked, it cuts only from the outside in and leaves those pockets.",
-        Figure::Cavities;
     ADAPTIVE_ORDER: "Order",
         "By depth cuts each level everywhere before the next one down. By area clears each pocket or area all the way down first.";
     DIRECTION_ADAPTIVE: "Direction",
@@ -30,15 +27,13 @@ topics! {
         Figure::Climb;
     SCALLOP_ORDER: "Order",
         "Outside in cuts from the boundary inward. Inside out starts along a hole or an avoided face, or else in each area's middle, and grows out to the boundary.";
-    SLOPES: "Slopes",
-        "Finishes only where the surface is between these angles from level, both included. 0° is flat, and 90° is a wall.";
     CONTOUR_ORDER: "Order",
         "By depth cuts each level all the way round before the next one down. By area cuts each piece of the part all the way down first.";
     DIRECTION_SPIRAL: "Direction",
         "Climb gives the better finish, and conventional can suit a flexible machine. Both ways climbs, and cuts each piece the part breaks it into from its nearer end.",
         Figure::Climb;
     SPIRAL_ORDER: "Order",
-        "Outside in ends at the centre. Inside out starts at the centre and ends on the outside.";
+        "Outside in ends at the center. Inside out starts at the center and ends on the outside.";
     MAXIMUM_STEPOVER: "Maximum stepover",
         "No two neighbouring turns are farther apart than this. Where two edges come close together, for example at a long floor's sides, the turns are closer.",
         Figure::MaximumStepover;
@@ -46,24 +41,24 @@ topics! {
         "The spiral's direction, seen from above. With a clockwise spindle, counter-clockwise climbs the walls round a hollow and cuts walls round a boss conventional.";
     SPIRAL_3D_ORDER: "Order",
         "Middle out starts with a small oval in the middle of the floor and ends with one turn round the edge at the Bottom. Outside in is the same, from the edge in.";
-    GRAIN_SPLIT: "Split",
+    GRAIN_SPLIT: "Lines on slopes under",
         "Ground gentler than this slope is cut back and forth in lines along the stock's grain. Steeper ground is cut in turns going round it, like a 3D spiral.";
-    CENTRE: "Centre",
+    CENTRE: "Center",
         "The point the pattern turns about, measured from the work zero. If it is empty, the boundary's middle is used.";
-    MORPH_CENTRE: "Centre",
+    MORPH_CENTRE: "Center",
         "The point the spiral turns into, measured from the work zero. If it is empty, the point furthest inside the boundary is used.";
     INNER_RADIUS: "Inner radius",
-        "Nothing is cut nearer the centre than this. Spokes crowd together there, so a small radius saves cutting the middle again and again.";
+        "Nothing is cut nearer the center than this. Spokes crowd together there, so a small radius saves cutting the middle again and again.";
     OUTER_RADIUS: "Outer radius",
         "Nothing is cut further out than this. If it is empty, the pattern reaches all of the boundary.";
     RADIAL_ANGLES: "Angles",
         "Spokes go from the first angle round to the second, anticlockwise from X. 0° to 360° goes all the way round.";
     RADIAL_DIRECTION: "Direction",
         "Both ways cuts out along one spoke and back in along the next. Outward or inward cuts every spoke one way.";
-    FLAT_AREAS: "Flat areas",
+    FLAT_AREAS: "Levels at flats",
         "Adds a level at each flat face and at each peak, where the part stops rising. Floors and tops are then left with just the stock to leave, not a stepdown's step.",
         Figure::FlatAreas;
-    RAMP_FLAT_AREAS: "Flat areas",
+    RAMP_FLAT_AREAS: "Levels at flats",
         "Adds a level at each flat face. A wall that rises from one is cut down to it and once round there, not left with a stepdown's step above it.",
         Figure::FlatAreas;
     DIRECTION_PENCIL: "Direction",
@@ -73,7 +68,7 @@ topics! {
         "Where the tool touches the part in two places whose faces turn at least this far from each other, it runs along. Larger finds only the sharper corners.";
     OVERTHICKNESS: "Overthickness",
         "Finds the corners that a tool this much larger all round would touch twice, and runs this tool along them. Corners a little wider than the tool are cut too.";
-    PENCIL_STEPOVERS: "Number of stepovers",
+    PENCIL_STEPOVERS: "Passes each side",
         "Passes on each side of each line, a stepover apart along the surface, cut before the line. None runs along the lines alone.";
     DIRECTION_PROJECT: "Direction",
         "One way runs a closed curve clockwise from above, and an open one as picked. Other way is the reverse. Both ways starts an open curve at its nearer end.";
@@ -81,58 +76,31 @@ topics! {
         "Moves every pass up from where the tool rests on the part, or down into it when it is negative.";
     DIRECTION_MORPH: "Direction",
         "One way runs each pass as the first picked curve runs, closed ones clockwise. Other way is the reverse. Both ways turns each pass the other way from the last.";
-    MIN_FLAT_STEPDOWN: "Minimum stepdown",
+    MIN_FLAT_STEPDOWN: "Smallest step to a flat",
         "A flat or peak less than this below the level above gets no level, so that much is left on it. If it is empty, none.";
-    MIN_AXIAL_ENGAGEMENT: "Minimum axial engagement",
+    MIN_AXIAL_ENGAGEMENT: "Minimum depth of cut",
         "Fine and shallow levels that cut less depth than this are left out, so the flutes never just skim. If it is empty, none.";
-    SHALLOW_AREAS: "Shallow areas",
+    SHALLOW_AREAS: "Extra levels on shallow slopes",
         "Adds levels between the stepdowns where the slope is shallow and their terraces wide, cutting only there.",
         Figure::ShallowAreas;
-    MIN_SHALLOW_STEPDOWN: "Minimum shallow stepdown",
-        "The closest an added level comes to another. It wins over the maximum shallow stepover.",
+    MIN_SHALLOW_STEPDOWN: "Closest extra levels",
+        "The closest an added level comes to another. It wins over the widest terrace.",
         Figure::ShallowAreas;
-    MAX_SHALLOW_STEPOVER: "Maximum shallow stepover",
+    MAX_SHALLOW_STEPOVER: "Widest terrace",
         "Where a terrace between two levels is wider than this, a level is added halfway, then again, until none is.",
         Figure::ShallowAreas;
-    HOLDER_MODE: "Shaft and holder",
-        "What happens where the shank, holder or nose would hit the part or stock. Off shows it in the checks, Pull away lifts the pass, Trim cuts it out, Fail stops.";
-    SHANK_CLEARANCE: "Shaft clearance",
-        "How close the neck and shank may come to the part and stock.";
-    HOLDER_CLEARANCE: "Holder clearance",
-        "How close the holder or spindle nose may come to the part and stock.";
     SMOOTHING: "Smoothing",
         "Replaces runs of short moves with arcs and longer lines. The program is smaller, the controller keeps up with it, and the cut is smoother.",
         Figure::Smoothing;
     SMOOTHING_TOLERANCE: "Smoothing tolerance",
         "How far the new moves may stray from the passes, either way. If it is empty, the job's tolerance is used.",
         Figure::Smoothing;
-    FEED_OPTIMIZATION: "Feed optimization",
-        "Slows the cuts into and out of sharp corners and round tight arcs, where the tool is wrapped in more stock than along the walls on either side.",
-        Figure::FeedOptimization;
-    MAX_DIRECTIONAL_CHANGE: "Maximum directional change",
-        "The most a cut may turn into the next without slowing. A sharper turn is a corner.",
-        Figure::FeedOptimization;
-    REDUCED_FEED_RADIUS: "Reduced feed radius",
-        "An arc tighter than this is cut slower. If it is empty, a twentieth of the tool's diameter is used.",
-        Figure::FeedOptimization;
-    REDUCED_FEED_DISTANCE: "Reduced feed distance",
-        "How far before a corner the cut slows, and how far after it the cut speeds up again. If it is empty, a fifth of the tool's diameter is used.",
-        Figure::FeedOptimization;
-    REDUCED_FEED: "Reduced feedrate",
-        "The feed at corners. A cut that is already slower keeps its feed. If it is empty, half the cutting feed is used.",
-        Figure::FeedOptimization;
-    ONLY_INNER_CORNERS: "Only inner corners",
-        "Slows only the corners that turn into the stock, as a pocket's do, not a boss's. Where the passes cut both ways, every corner is slowed.",
-        Figure::FeedOptimization;
     USE_GRAIN: "Use grain direction",
         "The finish slows against the stock's grain. A finish cut both ways climbs there. Wall passes start along the grain. Corners that would break out are cut first.";
     AGAINST_GRAIN_FEED: "Feed against the grain",
         "The feed at the worst stretch, as a share of the feed. Milder stretches slow less. It never slows so far that the chip rubs, where flutes and speed are known.";
-    SLOT_CLEARING: "Slot clearing",
-        "Cuts a slot down each closed area's middle, a lap deeper at a time, then clears out from it. It is a heavier, full-width cut, so try it on scrap first.",
-        Figure::SlotClearing;
     PASS_EXTENSION: "Pass extension",
-        "How far the tool's centre runs past the faced area. Half the tool plus the tolerance just clears it. If it is empty, the tool's radius is used.",
+        "How far the tool's center runs past the faced area. Half the tool plus the tolerance just clears it. If it is empty, the tool's radius is used.",
         Figure::Facing(Facing::PassExtension);
     PECK: "Peck",
         "How deep to drill before backing out to clear chips. If it is empty, in one go; pecking by depth, one diameter of the tool.",
@@ -152,13 +120,13 @@ topics! {
     STEPOVER: "Stepover",
         "The distance between side-by-side passes. Smaller leaves a smoother finish but takes longer.",
         Figure::Stepover;
-    OPTIMAL_LOAD: "Optimal load",
-        "The width of cut each pass keeps to, so the tool never cuts a full slot. A new one is worked out from the stepdown and the stock, at most 0.4 of the diameter.",
+    OPTIMAL_LOAD: "Width of cut",
+        "The width each pass keeps to, so the tool never cuts a full slot. A new one is worked out from the stepdown and the stock, at most 0.4 of the diameter.",
         Figure::OptimalLoad;
     LARGEST_DROP: "Largest drop while cutting",
         "The farthest the tool may drop almost straight down while cutting. Where a pass would drop further, it ends there, and the tool lifts and comes back in below.",
         Figure::LargestDrop;
-    MULTIPLE_DEPTHS: "Multiple depths",
+    MULTIPLE_DEPTHS: "Levels",
         "Cuts down in several levels. When it is not ticked, the whole depth is cut in one pass.",
         Figure::Stepdown;
     STEPDOWN: "Stepdown",
@@ -178,13 +146,13 @@ topics! {
         Figure::Leave(LeaveOn::Floors);
     FINISHING: "Finishing passes",
         "Passes along the walls with the side of the tool at each level, each a stepover nearer, the last at the wall. Clearing stops short to leave room for them.";
-    FINISHING_PASSES: "Passes",
+    FINISHING_PASSES: "Number of passes",
         "How many finishing passes, each a stepover nearer the wall, the last at it. If it is empty, there is one.";
     FINISHING_STEPOVER: "Stepover",
         "The distance between finishing passes, and the most the last one takes off the wall. If it is empty, a tenth of the tool's diameter is used.";
     FINISHING_FEED: "Finishing feed",
         "How fast the last finishing pass goes. If it is empty, the cutting feed is used.";
-    FINISHING_REPEAT: "Repeat",
+    FINISHING_REPEAT: "Repeat last pass",
         "Cuts the last finishing pass twice, for a tool that springs away from the wall.";
     PITCH: "Pitch",
         "How far the helix goes down in each turn round the hole. Smaller is a lighter cut and a smoother wall.";
@@ -197,21 +165,18 @@ topics! {
     DIRECTION_ROUND: "Direction",
         "With a clockwise spindle, climb goes anticlockwise in a hole and clockwise round a boss. Conventional goes the other way.",
         Figure::Climb;
-    STEPOVERS: "Number of stepovers",
+    STEPOVERS: "Number of passes",
         "How many passes out to the wall, the last at it. A pass past a hole's middle is left out. Too few passes leave a core.";
-    REPEAT_PASS: "Repeat passes",
+    REPEAT_PASS: "Repeat last pass",
         "Cuts the last pass at the wall twice, for a tool that springs away from it.";
     EVEN_STEPDOWNS: "Even stepdowns",
         "Spaces the levels evenly. When it is not ticked, each level is a whole stepdown and the last takes what is left.";
     BACKOFF: "Backoff distance",
         "How far the tool backs off the wall at the end of each slot before it lifts, so it does not drag up the wall.";
-    SLOT_REPEAT: "Repeat finishing pass",
+    SLOT_REPEAT: "Repeat last pass",
         "Goes along the floor a second time at the end of each slot, for a tool that springs away from the walls.";
     PRESERVE_ORDER: "Preserve order",
         "Cuts in the order you picked. When it is not ticked, it cuts the first picked, then always the nearest next.";
-    COMPENSATION: "Sideways compensation",
-        "Where the tool's centre goes: on the curve, or its radius to the left or right as the curve runs. Left climbs.",
-        Figure::Climb;
     AXIAL_OFFSET: "Axial offset",
         "Moves every pass up from the curve, or down below it when it is negative.";
     TRACE_EXTENSION: "Pass extension",
@@ -225,7 +190,7 @@ topics! {
         "By depth cuts every curve at a level before the next one down. By area cuts each curve all the way down first.";
     BOTH_WAYS: "Both ways",
         "An open curve's levels go back and forth, each in the other direction from the one above.";
-    TRACE_REPEAT: "Repeat passes",
+    TRACE_REPEAT: "Repeat last pass",
         "Cuts the last pass of each curve twice, for a tool that springs away.";
     CHAMFER_WIDTH: "Chamfer width",
         "How wide a chamfer to cut on a sharp edge. On a chamfer the model already has, how far past it to cut. Zero follows a modelled chamfer.";
@@ -246,10 +211,14 @@ topics! {
         Figure::Climb;
     THREAD_PASSES: "Multiple passes",
         "Cuts the thread in several passes, each a stepover further in than the one before, the last at the thread. When it is not ticked, only the thread pass is cut.";
-    THREAD_STEPOVERS: "Number of stepovers",
-        "How many passes out to the thread, the last at it. Each is a whole pass from the centre and back.";
+    THREAD_STEPOVERS: "Number of passes",
+        "How many passes out to the thread, the last at it. Each is a whole pass from the center and back.";
     ENGRAVE_DEPTH: "Depth",
         "The deepest the V goes below each shape's top, where the shape is wide. If it is empty, 0.95 of how deep its flank reaches.";
     SHARP_CORNER_ANGLE: "Sharp corner angle",
         "Corners whose edges meet at less than this angle are cut right into, up to the corner at the surface. Blunter corners are cut round.";
+    REORDER: "Reorder passes",
+        "Cuts the nearest pass next, to keep the travel between passes short. When it is not ticked, passes go in their planned order, outside in or inside out.";
+    REVERSE: "Allow reversing",
+        "Lets reordering cut a pass backwards, which turns climb into conventional, so it is off by default. A pass that cuts both ways starts at its nearer end anyway.";
 }

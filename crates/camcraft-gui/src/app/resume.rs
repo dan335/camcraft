@@ -1,6 +1,6 @@
 //! Resuming a setup's program partway from the app ([decision 0124]): from
-//! an operation's menu in the tree, at its start, or from the Program tab,
-//! at the move under the playhead. The program is the one the Program tab
+//! an operation's menu in the tree, at its start, or from the G-code tab,
+//! at the move under the playhead. The program is the one the G-code tab
 //! shows, for the machine the dock shows the run of. It is posted and
 //! checked off this thread, then the app says what it will write, where,
 //! and where it starts, and writes it once told to.
@@ -18,7 +18,7 @@ use camcraft_ui::widgets::{self, Variant};
 
 impl App {
     /// Post a program that resumes setup `setup` of job `id` at `at`, from
-    /// its run shown, posted from the job as the Program tab posts it: the
+    /// its run shown, posted from the job as the G-code tab posts it: the
     /// job as it is, or, where the run shown is out of date, as it ran.
     /// Refused, and said on the job, where the setup has no run or did not
     /// pass its checks.

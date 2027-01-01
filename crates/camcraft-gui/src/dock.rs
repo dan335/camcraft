@@ -89,7 +89,7 @@ fn tab_id() -> egui::Id {
 /// The tabs, by what is kept: the graphs over time, what is at the
 /// playhead, the figures, the program.
 const OVER_TIME: usize = 0;
-pub const PROGRAM: usize = 3;
+pub const GCODE: usize = 3;
 
 /// Which tab of the dock is shown, as last left on this computer.
 fn tab(ctx: &egui::Context) -> usize {
@@ -118,7 +118,7 @@ pub enum Asked {
     /// Open Checks, for the setup shown.
     Checks,
     /// Post the named setup's run to show its program, from the job its
-    /// Program tab asked it posted from ([`Program::asked`]).
+    /// G-code tab asked it posted from ([`Program::asked`]).
     Program(String),
     /// Write a program that resumes the named setup here
     /// ([`Program::take_resume`]).
@@ -160,7 +160,7 @@ pub fn show(
     let open = back && opened(&ctx);
     let mut asked = Vec::new();
     if let Some(name) = setup.as_deref() {
-        let shown = open && tab(&ctx) == PROGRAM;
+        let shown = open && tab(&ctx) == GCODE;
         // Posted from the job as it is, unless the run shown is out of date:
         // then as it stood when it ran, which is what is shown.
         let stale = doc.status(name) == Status::Stale;
@@ -578,15 +578,15 @@ fn opened_dock(ui: &mut egui::Ui, doc: &mut Document, name: &str, m: Measure) ->
                     |ui| {
                         ui.spacing_mut().item_spacing = spacing;
                         ui.set_min_size(egui::vec2(main, height));
-                        let mut two = usize::from(tab == PROGRAM);
-                        let tabs = [widgets::Tab::new("Over time"), widgets::Tab::new("Program")];
+                        let mut two = usize::from(tab == GCODE);
+                        let tabs = [widgets::Tab::new("Over time"), widgets::Tab::new("G-code")];
                         if widgets::tabs(ui, &mut two, &tabs) {
-                            tab = if two == 1 { PROGRAM } else { OVER_TIME };
+                            tab = if two == 1 { GCODE } else { OVER_TIME };
                             set_tab(ui.ctx(), tab);
                         }
                         ui.add_space(theme::SPACE_2);
                         timeline(ui, state);
-                        if tab == PROGRAM {
+                        if tab == GCODE {
                             program::show(ui, state, tree);
                         } else {
                             graphs(ui, state, m);
@@ -617,7 +617,7 @@ fn opened_dock(ui: &mut egui::Ui, doc: &mut Document, name: &str, m: Measure) ->
         widgets::Tab::new("Over time"),
         widgets::Tab::new("At the playhead"),
         widgets::Tab::new("Figures"),
-        widgets::Tab::new("Program"),
+        widgets::Tab::new("G-code"),
     ];
     if widgets::tabs(ui, &mut tab, &tabs) {
         set_tab(ui.ctx(), tab);
@@ -630,7 +630,7 @@ fn opened_dock(ui: &mut egui::Ui, doc: &mut Document, name: &str, m: Measure) ->
             None
         }
         2 => side(ui, state, (kept, name), m, on, false),
-        PROGRAM => {
+        GCODE => {
             program::show(ui, state, tree);
             None
         }

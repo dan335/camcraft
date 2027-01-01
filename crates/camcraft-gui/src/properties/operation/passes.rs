@@ -1,12 +1,11 @@
 //! An operation's Passes tab: how its strategy lays its passes out, how far
-//! apart they are, the levels it cuts in, the stock it leaves and its tabs.
+//! apart they are, the order they are cut in, the levels, and the stock left.
 
 use camcraft_job::entries::{self, Entry};
 use camcraft_job::{
-    Compensation, ContourOrder, CutDirection, Depths, FINISHING_PASSES, FaceDirection,
-    HolderClearance, HolderMode, Leave, LengthUnit, Links, Operation, Own, PassOrder, Passes,
-    ProjectDirection, RadialDirection, Resolved, SpindleDirection, StandIn, StockToLeave,
-    StrategySpec, ThreadHand, Uses, starting,
+    ContourOrder, CutDirection, Depths, FINISHING_PASSES, FaceDirection, Leave, LengthUnit,
+    Operation, Own, PassOrder, Passes, ProjectDirection, RadialDirection, Resolved,
+    SpindleDirection, StandIn, StockToLeave, StrategySpec, ThreadHand, Uses, starting,
 };
 use eframe::egui;
 
@@ -20,15 +19,8 @@ use camcraft_ui::measure::{Measure, follow_radial};
 use camcraft_ui::theme;
 use camcraft_ui::typed;
 
-use super::left_out;
+use super::{left_out, words_of};
 use camcraft_ui::widgets::{self, form};
-
-/// What `entry`'s setting left out is, in its entry's words ([`entries`]),
-/// the same for every operation: the panel says these, and what they come
-/// to after.
-fn words_of(entry: &entries::Entry) -> &'static str {
-    entry.words().unwrap_or_default()
-}
 
 /// How the operation's passes are laid out. A value left out says what it
 /// comes to for the tool chosen, `diameter` across, as the run would use it,
@@ -46,9 +38,12 @@ pub(super) fn passes(
     form(ui, "passes", |ui| {
         strategy_rows(ui, d, m, (op, r), (spindle, diameter));
         stepover_rows(ui, d, m, (op, uses), diameter);
+        if uses.reorder {
+            reorder(ui, d, op);
+        }
     });
     if uses.depths != Depths::None {
-        widgets::section(ui, "Multiple depths");
+        widgets::section(ui, "Levels");
         multiple_depths(ui, d, m, op, stand_in);
     }
     if uses.stock_to_leave != Leave::None {
@@ -62,17 +57,9 @@ pub(super) fn passes(
         let bore = matches!(op.strategy, StrategySpec::Bore { .. });
         finishing(ui, d, m, (&mut op.passes, r), diameter, bore);
     }
-    if let Some(modes) = holder_modes(&op.strategy) {
-        widgets::section(ui, "Shaft and holder");
-        holder(ui, d, m, &mut op.passes.holder, modes);
-    }
     if uses.smoothing {
         widgets::section(ui, "Smoothing");
         smoothing(ui, d, m, &mut op.passes);
-    }
-    if uses.feed_optimization {
-        widgets::section(ui, "Feed optimization");
-        feed_optimization(ui, d, m, (&mut op.passes, r), diameter);
     }
     if uses.grain && grained {
         widgets::section(ui, "Grain");
@@ -139,10 +126,7 @@ fn strategy_rows(
             });
         }
         StrategySpec::Scallop {
-            direction,
-            order,
-            slope_from,
-            slope_to,
+            direction, order, ..
         } => {
             direction_row(
                 ui,
@@ -152,13 +136,9 @@ fn strategy_rows(
                 BOTH_WAYS_OR_CLIMB,
             );
             order_row(ui, d, &pass::SCALLOP_ORDER, order, OUTSIDE_IN_OR_INSIDE_OUT);
-            slopes(ui, d, m, slope_from, slope_to);
         }
         StrategySpec::Contour {
-            direction,
-            order,
-            slope_from,
-            slope_to,
+            direction, order, ..
         } => {
             direction_row(
                 ui,
@@ -168,20 +148,17 @@ fn strategy_rows(
                 BOTH_WAYS_OR_CLIMB,
             );
             order_row(ui, d, &pass::CONTOUR_ORDER, order, BY_DEPTH_OR_AREA);
-            slopes(ui, d, m, slope_from, slope_to);
         }
         // A ramp's direction is climb or conventional only.
         StrategySpec::Ramp {
             direction,
             flat_areas,
-            slope_from,
-            slope_to,
+            ..
         } => {
             climb_direction(ui, d, &pass::DIRECTION_2D, direction);
             d.row(ui, &pass::RAMP_FLAT_AREAS, "flat_areas", |ui| {
                 choice::toggle(ui, flat_areas, "a level on each flat face");
             });
-            slopes(ui, d, m, slope_from, slope_to);
         }
         StrategySpec::Pencil {
             direction,
@@ -203,22 +180,15 @@ fn strategy_rows(
         StrategySpec::Project {
             direction,
             axial_offset,
-            slope_from,
-            slope_to,
+            ..
         } => {
             direction_row(ui, d, &pass::DIRECTION_PROJECT, direction, PROJECTED_WAYS);
             d.row(ui, &pass::PROJECT_AXIAL_OFFSET, "axial_offset", |ui| {
                 ui.add(m.entry(axial_offset, &entries::PROJECT_AXIAL_OFFSET));
             });
-            slopes(ui, d, m, slope_from, slope_to);
         }
-        StrategySpec::Morph {
-            direction,
-            slope_from,
-            slope_to,
-        } => {
+        StrategySpec::Morph { direction, .. } => {
             direction_row(ui, d, &pass::DIRECTION_MORPH, direction, PROJECTED_WAYS);
-            slopes(ui, d, m, slope_from, slope_to);
         }
         StrategySpec::Flat { direction, order } => {
             climb_direction(ui, d, &pass::DIRECTION_2D, direction);
@@ -230,8 +200,7 @@ fn strategy_rows(
             outer_radius,
             direction,
             order,
-            slope_from,
-            slope_to,
+            ..
         } => {
             centred(ui, d, m, centre, inner_radius, outer_radius);
             direction_row(
@@ -242,7 +211,6 @@ fn strategy_rows(
                 BOTH_WAYS_OR_CLIMB,
             );
             order_row(ui, d, &pass::SPIRAL_ORDER, order, OUTSIDE_IN_OR_INSIDE_OUT);
-            slopes(ui, d, m, slope_from, slope_to);
         }
         StrategySpec::Radial {
             centre,
@@ -251,20 +219,17 @@ fn strategy_rows(
             angle_from,
             angle_to,
             direction,
-            slope_from,
-            slope_to,
+            ..
         } => {
             centred(ui, d, m, centre, inner_radius, outer_radius);
             radial_angles(ui, d, m, angle_from, angle_to);
             direction_row(ui, d, &pass::RADIAL_DIRECTION, direction, RADIAL_WAYS);
-            slopes(ui, d, m, slope_from, slope_to);
         }
         StrategySpec::MorphedSpiral {
             centre,
             direction,
             order,
-            slope_from,
-            slope_to,
+            ..
         } => {
             d.row(ui, &pass::MORPH_CENTRE, "centre", |ui| {
                 centre_field(ui, m, centre, &entries::MORPH_CENTRE);
@@ -277,7 +242,6 @@ fn strategy_rows(
                 BOTH_WAYS_OR_CLIMB,
             );
             order_row(ui, d, &pass::SPIRAL_ORDER, order, OUTSIDE_IN_OR_INSIDE_OUT);
-            slopes(ui, d, m, slope_from, slope_to);
         }
         StrategySpec::PocketClearing {
             min_ring_length,
@@ -293,20 +257,12 @@ fn strategy_rows(
         StrategySpec::Adaptive {
             direction,
             flat_areas,
-            machine_cavities,
             min_cutting_radius,
             order,
-            slot_clearing,
             min_flat_stepdown,
             ..
         } => {
             min_cutting_radius_row(ui, d, m, min_cutting_radius);
-            d.row(ui, &pass::MACHINE_CAVITIES, "machine_cavities", |ui| {
-                choice::toggle(ui, machine_cavities, "go down into closed pockets");
-            });
-            widgets::dependent(ui, *machine_cavities, |ui| {
-                slot_clearing_row(ui, d, slot_clearing);
-            });
             adaptive_direction_and_order(ui, d, direction, order);
             flat_areas_row(ui, d, flat_areas);
             widgets::dependent(ui, *flat_areas, |ui| {
@@ -329,11 +285,9 @@ fn strategy_rows(
             direction,
             min_cutting_radius,
             order,
-            slot_clearing,
             ..
         } => {
             min_cutting_radius_row(ui, d, m, min_cutting_radius);
-            slot_clearing_row(ui, d, slot_clearing);
             adaptive_direction_and_order(ui, d, direction, order);
         }
         StrategySpec::Chamfer2d {
@@ -533,7 +487,6 @@ fn thread_rows(
 /// far off it and past its ends, and how its passes go.
 fn trace_rows(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, strategy: &mut StrategySpec) {
     let StrategySpec::Trace {
-        compensation,
         axial_offset,
         pass_extension,
         max_angle,
@@ -544,17 +497,6 @@ fn trace_rows(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, strategy: 
     else {
         return;
     };
-    d.row(ui, &pass::COMPENSATION, "compensation", |ui| {
-        choice::segmented(
-            ui,
-            compensation,
-            &[
-                (Compensation::Center, "on the curve"),
-                (Compensation::Left, "left"),
-                (Compensation::Right, "right"),
-            ],
-        );
-    });
     d.row(ui, &pass::AXIAL_OFFSET, "axial_offset", |ui| {
         ui.add(m.entry(axial_offset, &entries::TRACE_AXIAL_OFFSET));
     });
@@ -762,201 +704,6 @@ fn radial_angles(
     });
 }
 
-/// Feed optimisation: ticked to slow the cuts at their corners,
-/// then where and to what. A value left out is camcraft's default, and says
-/// what it comes to.
-fn feed_optimization(
-    ui: &mut egui::Ui,
-    d: &mut Form<Operation>,
-    m: Measure,
-    (passes, r): (&mut Passes, &Resolved),
-    diameter: Option<f64>,
-) {
-    d.optional_group(
-        ui,
-        &pass::FEED_OPTIMIZATION,
-        "passes.feed_optimization",
-        "Slow down in corners",
-        &mut passes.feed_optimization,
-    );
-    let Some(f) = passes.feed_optimization.as_mut() else {
-        return;
-    };
-    // What each value left out comes to, as the run would use it: none just
-    // ticked, which the next frame has.
-    let Some(given) = r.passes.feed_optimization else {
-        ui.ctx().request_repaint();
-        return;
-    };
-    let shown = diameter.is_some();
-    let twentieth = left_out(
-        m,
-        shown,
-        given.radius,
-        words_of(&entries::REDUCED_FEED_RADIUS),
-    );
-    let fifth = left_out(
-        m,
-        shown,
-        given.distance,
-        words_of(&entries::REDUCED_FEED_DISTANCE),
-    );
-    widgets::sub_form(ui, "feed_optimization", |ui| {
-        d.row(
-            ui,
-            &pass::MAX_DIRECTIONAL_CHANGE,
-            "passes.feed_optimization.max_directional_change",
-            |ui| {
-                ui.add(m.entry(
-                    &mut f.max_directional_change,
-                    &entries::MAX_DIRECTIONAL_CHANGE,
-                ));
-            },
-        );
-        d.row(
-            ui,
-            &pass::REDUCED_FEED_RADIUS,
-            "passes.feed_optimization.reduced_feed_radius",
-            |ui| {
-                choice::optional(
-                    ui,
-                    &mut f.reduced_feed_radius,
-                    given.radius,
-                    &twentieth,
-                    |ui, v| {
-                        ui.add(m.entry(v, &entries::REDUCED_FEED_RADIUS));
-                    },
-                );
-            },
-        );
-        d.row(
-            ui,
-            &pass::REDUCED_FEED_DISTANCE,
-            "passes.feed_optimization.reduced_feed_distance",
-            |ui| {
-                choice::optional(
-                    ui,
-                    &mut f.reduced_feed_distance,
-                    given.distance,
-                    &fifth,
-                    |ui, v| {
-                        ui.add(m.entry(v, &entries::REDUCED_FEED_DISTANCE));
-                    },
-                );
-            },
-        );
-        d.row(
-            ui,
-            &pass::REDUCED_FEED,
-            "passes.feed_optimization.reduced_feed",
-            |ui| {
-                let half = format!(
-                    "{}: {} {}",
-                    words_of(&entries::REDUCED_FEED),
-                    m.feed_number(given.feed),
-                    m.feed_unit()
-                );
-                choice::optional(ui, &mut f.reduced_feed, given.feed, &half, |ui, v| {
-                    ui.add(m.entry(v, &entries::REDUCED_FEED));
-                });
-            },
-        );
-        d.row(
-            ui,
-            &pass::ONLY_INNER_CORNERS,
-            "passes.feed_optimization.only_inner_corners",
-            |ui| {
-                choice::toggle(
-                    ui,
-                    &mut f.only_inner_corners,
-                    "those turning into the stock",
-                );
-            },
-        );
-    });
-}
-
-/// How a strategy may keep its shank and holder clear, each way named as it
-/// is for it: `None` for one that does not (facing, 2D cutting).
-fn holder_modes(strategy: &StrategySpec) -> Option<&'static [(HolderMode, &'static str)]> {
-    const OVER_PART: &[(HolderMode, &str)] = &[
-        (HolderMode::Off, "off"),
-        (HolderMode::PullAway, "pull away"),
-        (HolderMode::Trim, "trim"),
-        (HolderMode::Fail, "fail"),
-    ];
-    // At a fixed height there is nothing to lift to: trimming is all.
-    const LEVELS: &[(HolderMode, &str)] = &[
-        (HolderMode::Off, "off"),
-        (HolderMode::Trim, "trim"),
-        (HolderMode::Fail, "fail"),
-    ];
-    const HOLES: &[(HolderMode, &str)] = &[
-        (HolderMode::Off, "off"),
-        (HolderMode::Trim, "skip holes"),
-        (HolderMode::Fail, "fail"),
-    ];
-    match strategy {
-        // A trace has no shaft and holder settings, though it follows its
-        // curves as a finish follows the part; nor have 2D adaptive, engrave
-        // and thread.
-        StrategySpec::Trace { .. }
-        | StrategySpec::Adaptive2d { .. }
-        | StrategySpec::Engrave { .. }
-        | StrategySpec::Thread { .. } => None,
-        // Its 2D Chamfer has one, over the part, as a finish's.
-        _ if strategy.uses().links == Links::OverPart => Some(OVER_PART),
-        StrategySpec::Contour { .. }
-        | StrategySpec::Ramp { .. }
-        | StrategySpec::Flat { .. }
-        | StrategySpec::Adaptive { .. }
-        | StrategySpec::PocketClearing { .. } => Some(LEVELS),
-        StrategySpec::Drill { .. } => Some(HOLES),
-        _ => None,
-    }
-}
-
-/// Shaft and holder: what generating does where the rest of the
-/// tool would meet the material, and how near each part of it may come.
-fn holder(
-    ui: &mut egui::Ui,
-    d: &mut Form<Operation>,
-    m: Measure,
-    h: &mut HolderClearance,
-    modes: &[(HolderMode, &str)],
-) {
-    form(ui, "holder", |ui| {
-        d.row(ui, &pass::HOLDER_MODE, "passes.holder.mode", |ui| {
-            // A mode this strategy has no use for, from another it was, is
-            // trimming, as the run takes it; shown so, and kept until changed.
-            let known = modes.iter().any(|(mode, _)| *mode == h.mode);
-            let mut shown = if known { h.mode } else { HolderMode::Trim };
-            choice::segmented(ui, &mut shown, modes);
-            if shown != h.mode && (known || shown != HolderMode::Trim) {
-                h.mode = shown;
-            }
-        });
-        widgets::dependent(ui, h.mode != HolderMode::Off, |ui| {
-            d.row(
-                ui,
-                &pass::SHANK_CLEARANCE,
-                "passes.holder.shank_clearance",
-                |ui| {
-                    ui.add(m.entry(&mut h.shank_clearance, &entries::SHANK_CLEARANCE));
-                },
-            );
-            d.row(
-                ui,
-                &pass::HOLDER_CLEARANCE,
-                "passes.holder.holder_clearance",
-                |ui| {
-                    ui.add(m.entry(&mut h.holder_clearance, &entries::HOLDER_CLEARANCE));
-                },
-            );
-        });
-    });
-}
-
 /// Smoothing: ticked to fit the passes with arcs and longer lines,
 /// then how far they may stray, the job's tolerance unless given.
 fn smoothing(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, passes: &mut Passes) {
@@ -1132,15 +879,6 @@ fn min_cutting_radius_row(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure
     });
 }
 
-/// Adaptive clearing's slot down a closed area's middle, 3D or 2D. Its
-/// width, once a setting, is the tool's: a saved `slot_width` is kept and
-/// not shown.
-fn slot_clearing_row(ui: &mut egui::Ui, d: &mut Form<Operation>, slot_clearing: &mut bool) {
-    d.row(ui, &pass::SLOT_CLEARING, "slot_clearing", |ui| {
-        choice::toggle(ui, slot_clearing, "open each area along its middle first");
-    });
-}
-
 /// Which way adaptive clearing's passes cut, 3D or 2D, and whether it clears
 /// level by level or area by area.
 fn adaptive_direction_and_order(
@@ -1194,7 +932,7 @@ pub(super) fn starting_stepdown(op: &Operation, unit: LengthUnit) -> f64 {
     stepdown
 }
 
-/// Multiple depths, on the Passes tab: ticked to cut in levels,
+/// Levels, on the Passes tab: ticked to cut in levels,
 /// then the deepest each may be. Unticked is the bottom in one pass. A strategy
 /// that always cuts in levels, as roughing does, cannot be unticked.
 fn multiple_depths(
@@ -1344,7 +1082,7 @@ fn shallow(
     (on, min_stepdown, max_stepover): (&mut bool, &mut f64, &mut f64),
 ) {
     d.row(ui, &pass::SHALLOW_AREAS, "shallow_areas", |ui| {
-        choice::toggle(ui, on, "levels between where the slope is shallow");
+        choice::toggle(ui, on, "between the stepdowns");
     });
     widgets::dependent(ui, *on, |ui| {
         d.row(
@@ -1606,6 +1344,26 @@ fn spiral_3d_walls(spindle: SpindleDirection, anticlockwise: bool) -> &'static s
     }
 }
 
+/// Whether the cuts are put in another order to shorten travel, and turned
+/// round to do it.
+fn reorder(ui: &mut egui::Ui, d: &mut Form<Operation>, op: &mut Operation) {
+    d.row(ui, &pass::REORDER, "linking.reorder", |ui| {
+        choice::toggle(ui, &mut op.linking.reorder, "to shorten travel");
+    });
+    // One that cuts both ways turns a pass round wherever that is
+    // nearer, asked or not.
+    let one_way = !op.strategy.cuts_both_ways();
+    widgets::dependent(ui, op.linking.reorder && one_way, |ui| {
+        d.row(ui, &pass::REVERSE, "linking.allow_reverse", |ui| {
+            choice::toggle(
+                ui,
+                &mut op.linking.allow_reverse,
+                "cut a pass backwards (changes climb)",
+            );
+        });
+    });
+}
+
 /// The order passes or levels are cut in, as one of `orders`, `topic` saying
 /// what each means for it.
 fn order_row<T: Clone + PartialEq>(
@@ -1643,36 +1401,6 @@ const BY_DEPTH_OR_CURVE: &[(ContourOrder, &str)] = &[
     (ContourOrder::ByDepth, "by depth"),
     (ContourOrder::ByArea, "by curve"),
 ];
-
-/// The range of slopes a finishing pass keeps to: from at least level to
-/// less than the end, which is at most upright, as the job's check has
-/// them. Each is held to the other as it is typed, and one typed past the
-/// other is refused with why.
-fn slopes(
-    ui: &mut egui::Ui,
-    d: &mut Form<Operation>,
-    m: Measure,
-    slope_from: &mut f64,
-    slope_to: &mut f64,
-) {
-    let (from, to) = (*slope_from, *slope_to);
-    d.row(ui, &pass::SLOPES, "slope_from,slope_to", |ui| {
-        field::narrow(ui, |ui| {
-            ui.add(
-                m.entry(slope_from, &entries::SLOPE_FROM)
-                    .less_than(to)
-                    .prefix("from")
-                    .setting("slope_from"),
-            );
-            ui.add(
-                m.entry(slope_to, &entries::SLOPE_TO)
-                    .more_than(from)
-                    .prefix("to")
-                    .setting("slope_to"),
-            );
-        });
-    });
-}
 
 /// A pattern's centre, given or `absent`, as X and Y from the work zero.
 fn centre_field(ui: &mut egui::Ui, m: Measure, centre: &mut Option<[f64; 2]>, entry: &Entry) {

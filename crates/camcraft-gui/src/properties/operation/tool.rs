@@ -1,12 +1,16 @@
 //! An operation's Tool tab: the tool it cuts with and its preset, where the
-//! tool follows the tool library, then the speeds and feeds it cuts at.
+//! tool follows the tool library, then the speeds and feeds it cuts at, where
+//! it slows down, and how its shaft and holder are kept clear.
 
 use camcraft_job::entries::{self, RPM};
-use camcraft_job::{Operation, Preset, Resolved, StrategySpec};
+use camcraft_job::{
+    HolderClearance, HolderMode, Links, Operation, Passes, Preset, Resolved, StrategySpec,
+};
 use camcraft_session::library::follow::{Libraries, Standing};
 use camcraft_session::library::presets;
 use eframe::egui;
 
+use super::{left_out, said, words_of};
 use crate::document::Document;
 use crate::properties::program_tools::REPLACE_SAID;
 use crate::properties::{PropAction, number_said};
@@ -29,7 +33,7 @@ pub(super) fn tool(
     doc: &mut Document,
     (m, libraries): (Measure, &Libraries<'_>),
     (setup, index): (&str, usize),
-    (tool_name, r): (Option<&str>, &Resolved),
+    (tool_name, r, started): (Option<&str>, &Resolved, &Operation),
     actions: &mut Vec<PropAction>,
 ) {
     let on = doc.shown_machine_of(setup);
@@ -100,7 +104,6 @@ pub(super) fn tool(
     };
     paint_tool(ui, spec, None, m);
     let cutter = (spec.diameter, spec.flutes);
-    let turning = r.feeds.rpm;
     widgets::section(ui, "Feed and speed");
     // What the preset, or a fresh operation, gives each: what it shows as
     // changed from, and goes back to.
@@ -117,10 +120,19 @@ pub(super) fn tool(
         return;
     };
     if let Some(op) = doc.operation_mut(setup, index) {
-        let mut d = Form::of(&*op, &def).formulas(formulas);
+        let mut d = Form::of(&*op, &def).started(started).formulas(formulas);
         form(ui, "feed-speed", |ui| {
-            feed_speed(ui, &mut d, m, (op, turning), cutter);
+            feed_speed(ui, &mut d, m, (op, r), cutter);
         });
+        let uses = op.strategy.uses();
+        if uses.feed_optimization {
+            widgets::section(ui, "Corners");
+            corner_feeds(ui, &mut d, m, (&mut op.passes, r));
+        }
+        if let Some(modes) = holder_modes(&op.strategy) {
+            widgets::section(ui, "Shaft and holder");
+            holder(ui, &mut d, m, &mut op.passes.holder, modes);
+        }
         d.apply(op);
     }
 }
@@ -176,15 +188,16 @@ fn library_line(ui: &mut egui::Ui, tool: &str, standing: &Standing, actions: &mu
 }
 
 /// The spindle speed and the feeds the operation cuts at, with the surface speed
-/// and chip load they come to, which set them when edited: the spindle
-/// `turning` as the run would turn it.
+/// and chip load they come to, which set them when edited: those left out as the
+/// run would use them, `r`.
 fn feed_speed(
     ui: &mut egui::Ui,
     d: &mut Form<Operation>,
     m: Measure,
-    (op, turning): (&mut Operation, u32),
+    (op, r): (&mut Operation, &Resolved),
     (diameter, flutes): (f64, Option<u32>),
 ) {
+    let turning = r.feeds.rpm;
     let absent = format!("{}, {turning} rev/min", RPM.words().unwrap_or_default());
     d.row(ui, &feeds::SPINDLE, "passes.rpm", |ui| {
         choice::optional(ui, &mut op.passes.rpm, turning, &absent, |ui, rpm| {
@@ -221,6 +234,216 @@ fn feed_speed(
             op.linking.plunge_feed = f;
         }
     }
+    if r.uses.ramp {
+        let start = r.feeds.ramp;
+        let absent = format!(
+            "{}: {} {}",
+            said(&entries::RAMP_FEED, op),
+            m.feed_number(start),
+            m.feed_unit()
+        );
+        d.row(ui, &feeds::RAMP_FEED, "linking.ramp_feed", |ui| {
+            choice::optional(ui, &mut op.linking.ramp_feed, start, &absent, |ui, v| {
+                ui.add(m.entry(v, &entries::RAMP_FEED));
+            });
+        });
+    }
+    d.row(ui, &feeds::RETRACT_FEED, "linking.retract_feed", |ui| {
+        ui.add(m.entry(&mut op.linking.retract_feed, &entries::RETRACT_FEED));
+    });
+}
+
+/// Slower corners: ticked to slow the cuts at their corners,
+/// then where and to what. A value left out is camcraft's default, and says
+/// what it comes to.
+fn corner_feeds(
+    ui: &mut egui::Ui,
+    d: &mut Form<Operation>,
+    m: Measure,
+    (passes, r): (&mut Passes, &Resolved),
+) {
+    d.optional_group(
+        ui,
+        &feeds::FEED_OPTIMIZATION,
+        "passes.feed_optimization",
+        "Slow down in corners",
+        &mut passes.feed_optimization,
+    );
+    let Some(f) = passes.feed_optimization.as_mut() else {
+        return;
+    };
+    // What each value left out comes to, as the run would use it: none just
+    // ticked, which the next frame has.
+    let Some(given) = r.passes.feed_optimization else {
+        ui.ctx().request_repaint();
+        return;
+    };
+    let twentieth = left_out(
+        m,
+        true,
+        given.radius,
+        words_of(&entries::REDUCED_FEED_RADIUS),
+    );
+    let fifth = left_out(
+        m,
+        true,
+        given.distance,
+        words_of(&entries::REDUCED_FEED_DISTANCE),
+    );
+    widgets::sub_form(ui, "feed_optimization", |ui| {
+        d.row(
+            ui,
+            &feeds::MAX_DIRECTIONAL_CHANGE,
+            "passes.feed_optimization.max_directional_change",
+            |ui| {
+                ui.add(m.entry(
+                    &mut f.max_directional_change,
+                    &entries::MAX_DIRECTIONAL_CHANGE,
+                ));
+            },
+        );
+        d.row(
+            ui,
+            &feeds::REDUCED_FEED_RADIUS,
+            "passes.feed_optimization.reduced_feed_radius",
+            |ui| {
+                choice::optional(
+                    ui,
+                    &mut f.reduced_feed_radius,
+                    given.radius,
+                    &twentieth,
+                    |ui, v| {
+                        ui.add(m.entry(v, &entries::REDUCED_FEED_RADIUS));
+                    },
+                );
+            },
+        );
+        d.row(
+            ui,
+            &feeds::REDUCED_FEED_DISTANCE,
+            "passes.feed_optimization.reduced_feed_distance",
+            |ui| {
+                choice::optional(
+                    ui,
+                    &mut f.reduced_feed_distance,
+                    given.distance,
+                    &fifth,
+                    |ui, v| {
+                        ui.add(m.entry(v, &entries::REDUCED_FEED_DISTANCE));
+                    },
+                );
+            },
+        );
+        d.row(
+            ui,
+            &feeds::REDUCED_FEED,
+            "passes.feed_optimization.reduced_feed",
+            |ui| {
+                let half = format!(
+                    "{}: {} {}",
+                    words_of(&entries::REDUCED_FEED),
+                    m.feed_number(given.feed),
+                    m.feed_unit()
+                );
+                choice::optional(ui, &mut f.reduced_feed, given.feed, &half, |ui, v| {
+                    ui.add(m.entry(v, &entries::REDUCED_FEED));
+                });
+            },
+        );
+        d.row(
+            ui,
+            &feeds::ONLY_INNER_CORNERS,
+            "passes.feed_optimization.only_inner_corners",
+            |ui| {
+                choice::toggle(
+                    ui,
+                    &mut f.only_inner_corners,
+                    "those turning into the stock",
+                );
+            },
+        );
+    });
+}
+
+/// How a strategy may keep its shank and holder clear, each way named as it
+/// is for it: `None` for one that does not (facing, 2D cutting).
+fn holder_modes(strategy: &StrategySpec) -> Option<&'static [(HolderMode, &'static str)]> {
+    const OVER_PART: &[(HolderMode, &str)] = &[
+        (HolderMode::Off, "off"),
+        (HolderMode::PullAway, "pull away"),
+        (HolderMode::Trim, "trim"),
+        (HolderMode::Fail, "fail"),
+    ];
+    // At a fixed height there is nothing to lift to: trimming is all.
+    const LEVELS: &[(HolderMode, &str)] = &[
+        (HolderMode::Off, "off"),
+        (HolderMode::Trim, "trim"),
+        (HolderMode::Fail, "fail"),
+    ];
+    const HOLES: &[(HolderMode, &str)] = &[
+        (HolderMode::Off, "off"),
+        (HolderMode::Trim, "skip holes"),
+        (HolderMode::Fail, "fail"),
+    ];
+    match strategy {
+        // A trace has no shaft and holder settings, though it follows its
+        // curves as a finish follows the part; nor have 2D adaptive, engrave
+        // and thread.
+        StrategySpec::Trace { .. }
+        | StrategySpec::Adaptive2d { .. }
+        | StrategySpec::Engrave { .. }
+        | StrategySpec::Thread { .. } => None,
+        // Its 2D Chamfer has one, over the part, as a finish's.
+        _ if strategy.uses().links == Links::OverPart => Some(OVER_PART),
+        StrategySpec::Contour { .. }
+        | StrategySpec::Ramp { .. }
+        | StrategySpec::Flat { .. }
+        | StrategySpec::Adaptive { .. }
+        | StrategySpec::PocketClearing { .. } => Some(LEVELS),
+        StrategySpec::Drill { .. } => Some(HOLES),
+        _ => None,
+    }
+}
+
+/// Shaft and holder: what generating does where the rest of the
+/// tool would meet the material, and how near each part of it may come.
+fn holder(
+    ui: &mut egui::Ui,
+    d: &mut Form<Operation>,
+    m: Measure,
+    h: &mut HolderClearance,
+    modes: &[(HolderMode, &str)],
+) {
+    form(ui, "holder", |ui| {
+        d.row(ui, &feeds::HOLDER_MODE, "passes.holder.mode", |ui| {
+            // A mode this strategy has no use for, from another it was, is
+            // trimming, as the run takes it; shown so, and kept until changed.
+            let known = modes.iter().any(|(mode, _)| *mode == h.mode);
+            let mut shown = if known { h.mode } else { HolderMode::Trim };
+            choice::segmented(ui, &mut shown, modes);
+            if shown != h.mode && (known || shown != HolderMode::Trim) {
+                h.mode = shown;
+            }
+        });
+        widgets::dependent(ui, h.mode != HolderMode::Off, |ui| {
+            d.row(
+                ui,
+                &feeds::SHANK_CLEARANCE,
+                "passes.holder.shank_clearance",
+                |ui| {
+                    ui.add(m.entry(&mut h.shank_clearance, &entries::SHANK_CLEARANCE));
+                },
+            );
+            d.row(
+                ui,
+                &feeds::HOLDER_CLEARANCE,
+                "passes.holder.holder_clearance",
+                |ui| {
+                    ui.add(m.entry(&mut h.holder_clearance, &entries::HOLDER_CLEARANCE));
+                },
+            );
+        });
+    });
 }
 
 /// Which preset the operation's values came from, and why it was that one,

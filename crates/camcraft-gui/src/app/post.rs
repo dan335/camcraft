@@ -187,7 +187,7 @@ impl App {
         }
     }
 
-    /// Post setup `setup` of job `id` from the job its Program tab asked it
+    /// Post setup `setup` of job `id` from the job its G-code tab asked it
     /// posted from, to show in the dock: off this thread, as every posting
     /// is ([`crate::playback::program`]).
     pub(super) fn post_program(&mut self, ctx: &egui::Context, id: DocId, setup: &str) {

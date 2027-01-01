@@ -420,7 +420,7 @@ pub struct SetupState {
     /// What the Analyze tab shows of its last run, once it has been shown.
     pub analysis: Option<crate::analyze::Analysis>,
     /// Its program as posted for the machine shown, and how the dock's
-    /// Program tab looks at it, once the tab has been shown.
+    /// G-code tab looks at it, once the tab has been shown.
     pub program: crate::playback::program::Program,
 }
 
@@ -744,7 +744,13 @@ impl SetupState {
 /// Whether the last run was laid out as the setup is now, so its paths belong on
 /// the part as drawn.
 pub fn paths_fit(state: &SetupState) -> bool {
-    match (&state.ran, &state.ready) {
+    run_fits(state, state.ran.as_ref())
+}
+
+/// Whether `ran`, a run of the setup for any of its machines, was laid out as
+/// the setup is now ([`paths_fit`]).
+pub(super) fn run_fits(state: &SetupState, ran: Option<&RanSetup>) -> bool {
+    match (ran, &state.ready) {
         (Some(ran), Some(ready)) => ready.prepared.as_ref().is_ok_and(|p| {
             let r = &ran.ran.result;
             p.places == r.places && p.stocks == r.stocks && p.standing == r.standing

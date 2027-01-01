@@ -1,4 +1,4 @@
-//! The dock's *Program* tab ([decision 0121]): the setup's program as it is
+//! The dock's *G-code* tab ([decision 0121]): the setup's program as it is
 //! posted for the machine the dock shows its run on, read only, each line
 //! linked to the move it does.
 //!

@@ -14,7 +14,7 @@ topics! {
         "What the cutter is made of. A preset worked out for a metal takes its speed from it. If it is empty, camcraft uses carbide.";
     COATING: "Coating",
         "The coating on the tool's edges, for example TiAlN. It is for your records only. camcraft sets no speed or feed from it.";
-    CENTRE_CUTTING: "Centre cutting",
+    CENTRE_CUTTING: "Center cutting",
         "Whether the tool's end cuts right to the middle, so it can go straight down. If it does not, a run that plunges it into the stock fails.";
     KIND: "Type",
         "The cutter's shape: a flat, ball or bullnose end mill, a V-bit or chamfer mill, or a drill.",

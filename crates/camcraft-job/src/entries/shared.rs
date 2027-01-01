@@ -241,7 +241,7 @@ entries! {
     OPTIMAL_LOAD = Entry::number("passes.stepover", Length, Range::POSITIVE)
         .at(1.0)
         .only(LOAD)
-        .label("Optimal load", "passes::OPTIMAL_LOAD", Tab::Passes);
+        .label("Width of cut", "passes::OPTIMAL_LOAD", Tab::Passes);
     /// A 3D spiral's stepover: the most its turns are apart.
     MAXIMUM_STEPOVER = Entry::number("passes.stepover", Length, Range::POSITIVE)
         .at(1.0)
@@ -300,7 +300,7 @@ entries! {
         },
     )
     .by("Finishing::sizes (FINISHING_PASSES)", "one")
-    .label("Passes", "passes::FINISHING_PASSES", Tab::Passes);
+    .label("Number of passes", "passes::FINISHING_PASSES", Tab::Passes);
     /// How far apart.
     FINISHING_STEPOVER = Entry::number("passes.finishing.stepover", Length, Range::POSITIVE)
         .by("Finishing::sizes (FINISHING_STEPOVER)", resolve::FINISHING_STEPOVER.words)
@@ -311,7 +311,7 @@ entries! {
         .label("Finishing feed", "passes::FINISHING_FEED", Tab::Passes);
     /// The last one cut twice.
     FINISHING_REPEAT = Entry::switch("passes.finishing.repeat")
-        .label("Repeat", "passes::FINISHING_REPEAT", Tab::Passes);
+        .label("Repeat last pass", "passes::FINISHING_REPEAT", Tab::Passes);
     /// Short moves fitted with arcs and longer lines.
     SMOOTHING = Entry::switch("passes.smoothing")
         .label("Smoothing", "passes::SMOOTHING", Tab::Passes);
@@ -321,7 +321,7 @@ entries! {
         .label("Smoothing tolerance", "passes::SMOOTHING_TOLERANCE", Tab::Passes);
     /// Corners and tight arcs slowed.
     FEED_OPTIMIZATION = Entry::other("passes.feed_optimization", Kind::Group, LeftOut::Off("none"))
-        .label("Feed optimization", "passes::FEED_OPTIMIZATION", Tab::Passes);
+        .label("Slow down in corners", "feeds::FEED_OPTIMIZATION", Tab::Tool);
     /// The most a cut turns without slowing.
     MAX_DIRECTIONAL_CHANGE = Entry::number(
         "passes.feed_optimization.max_directional_change",
@@ -333,7 +333,7 @@ entries! {
         },
     )
     .at(25.0)
-    .label("Maximum directional change", "passes::MAX_DIRECTIONAL_CHANGE", Tab::Passes);
+    .label("Slow at turns over", "feeds::MAX_DIRECTIONAL_CHANGE", Tab::Tool);
     /// An arc tighter than this is slowed along.
     REDUCED_FEED_RADIUS = Entry::number(
         "passes.feed_optimization.reduced_feed_radius",
@@ -341,7 +341,7 @@ entries! {
         Range::AT_LEAST_ZERO,
     )
     .by("FeedOptimization::sizes (REDUCED_FEED_RADIUS)", resolve::REDUCED_FEED_RADIUS.words)
-    .label("Reduced feed radius", "passes::REDUCED_FEED_RADIUS", Tab::Passes);
+    .label("Slow on arcs under", "feeds::REDUCED_FEED_RADIUS", Tab::Tool);
     /// How far before and after a corner.
     REDUCED_FEED_DISTANCE = Entry::number(
         "passes.feed_optimization.reduced_feed_distance",
@@ -349,15 +349,15 @@ entries! {
         Range::AT_LEAST_ZERO,
     )
     .by("FeedOptimization::sizes (REDUCED_FEED_DISTANCE)", resolve::REDUCED_FEED_DISTANCE.words)
-    .label("Reduced feed distance", "passes::REDUCED_FEED_DISTANCE", Tab::Passes);
+    .label("Slow-down distance", "feeds::REDUCED_FEED_DISTANCE", Tab::Tool);
     /// The feed slowed to.
     REDUCED_FEED = Entry::number("passes.feed_optimization.reduced_feed", Feed, Range::POSITIVE)
         .by("FeedOptimization::sizes (REDUCED_FEED)", resolve::REDUCED_FEED.words)
-        .label("Reduced feedrate", "passes::REDUCED_FEED", Tab::Passes);
+        .label("Corner feed", "feeds::REDUCED_FEED", Tab::Tool);
     /// Only the corners that turn into the material.
     ONLY_INNER_CORNERS = Entry::switch("passes.feed_optimization.only_inner_corners")
         .is(Value::Switch(true))
-        .label("Only inner corners", "passes::ONLY_INNER_CORNERS", Tab::Passes);
+        .label("Only inner corners", "feeds::ONLY_INNER_CORNERS", Tab::Tool);
     /// Feeds eased through the stretches cut against the grain.
     USE_GRAIN = Entry::switch("passes.use_grain")
         .label("Use grain direction", "passes::USE_GRAIN", Tab::Passes);
@@ -374,27 +374,27 @@ entries! {
     .at(50.0)
     .label("Feed against the grain", "passes::AGAINST_GRAIN_FEED", Tab::Passes);
     /// How the shank and holder are kept off the material.
-    HOLDER = Entry::other("passes.holder", Kind::Group, LeftOut::Is(Value::On)).on(Tab::Passes);
+    HOLDER = Entry::other("passes.holder", Kind::Group, LeftOut::Is(Value::On)).on(Tab::Tool);
     /// What is done where they would touch.
     HOLDER_MODE = Entry::choice("passes.holder.mode", &["off", "pull-away", "trim", "fail"])
         .named("off")
-        .label("Shaft and holder", "passes::HOLDER_MODE", Tab::Passes);
+        .label("Shaft and holder", "feeds::HOLDER_MODE", Tab::Tool);
     /// How close the neck and shank may come.
     SHANK_CLEARANCE = Entry::any("passes.holder.shank_clearance", Length)
         .at(1.0)
-        .label("Shaft clearance", "passes::SHANK_CLEARANCE", Tab::Passes);
+        .label("Shaft clearance", "feeds::SHANK_CLEARANCE", Tab::Tool);
     /// How close the holder may come.
     HOLDER_CLEARANCE = Entry::any("passes.holder.holder_clearance", Length)
         .at(5.0)
-        .label("Holder clearance", "passes::HOLDER_CLEARANCE", Tab::Passes);
+        .label("Holder clearance", "feeds::HOLDER_CLEARANCE", Tab::Tool);
 
     // Linking.
     /// How it moves between cuts.
-    LINKING = Entry::other("linking", Kind::Group, LeftOut::Is(Value::On)).on(Tab::Linking);
+    LINKING = Entry::other("linking", Kind::Group, LeftOut::Is(Value::On)).on(Tab::EntryTravel);
     /// The feed up out of a cut.
     RETRACT_FEED = Entry::number("linking.retract_feed", Feed, Range::POSITIVE)
         .at(1500.0)
-        .label("Retract feed", "linking::RETRACT_FEED", Tab::Linking);
+        .label("Retract feed", "feeds::RETRACT_FEED", Tab::Tool);
     /// The feed down into material.
     PLUNGE_FEED = Entry::number("linking.plunge_feed", Feed, Range::POSITIVE)
         .at(300.0)
@@ -403,37 +403,37 @@ entries! {
     /// Its passes put in the nearest-next order.
     REORDER = Entry::switch("linking.reorder")
         .is(Value::Switch(true))
-        .label("Reorder passes", "linking::REORDER", Tab::Linking);
+        .label("Reorder passes", "passes::REORDER", Tab::Passes);
     /// A pass turned round to be nearer.
     ALLOW_REVERSE = Entry::switch("linking.allow_reverse")
-        .label("Reverse passes", "linking::REVERSE", Tab::Linking);
+        .label("Allow reversing", "passes::REVERSE", Tab::Passes);
     /// Where rapid down turns to feed.
     SAFE_DISTANCE = Entry::number("linking.safe_distance", Length, Range::AT_LEAST_ZERO)
         .at(2.0)
-        .label("Safe distance", "linking::SAFE_DISTANCE", Tab::Linking);
+        .label("Rapid clearance", "entry_travel::SAFE_DISTANCE", Tab::EntryTravel);
     /// The longest link made staying down.
     STAY_DOWN = Entry::number("linking.stay_down", Length, Range::AT_LEAST_ZERO)
         .by_said("Operation::stay_down (Uses::reach)", STAY_DOWN_WORDS, stay_down_said)
-        .label("Stay down", "linking::STAY_DOWN", Tab::Linking);
+        .label("Stay-down distance", "entry_travel::STAY_DOWN", Tab::EntryTravel);
     /// The vertical arcs onto and off each pass.
     LEAD_RADIUS = Entry::number("linking.lead_radius", Length, Range::AT_LEAST_ZERO)
         .by("Operation::lead_radius (LEAD_SIZE)", LEAD_SIZE.words)
-        .label("Lead radius", "linking::LEAD_RADIUS", Tab::Linking);
+        .label("Vertical lead radius", "entry_travel::LEAD_RADIUS", Tab::EntryTravel);
     /// How steeply a ramp or helix goes down.
     RAMP_ANGLE = Entry::number("linking.ramp_angle", Angle, crate::limits::RAMP_ANGLE)
     .at(2.0)
-    .label("Ramp angle", "linking::RAMP_ANGLE", Tab::Linking);
+    .label("Ramp angle", "entry_travel::RAMP_ANGLE", Tab::EntryTravel);
     /// The feed along a ramp or helix.
     RAMP_FEED = Entry::number("linking.ramp_feed", Feed, Range::POSITIVE)
         .by("Operation::ramp_feed (RAMP_FEED)", resolve::RAMP_FEED.words)
-        .label("Ramp feed", "linking::RAMP_FEED", Tab::Linking);
+        .label("Ramp feed", "feeds::RAMP_FEED", Tab::Tool);
     /// A profile's or round wall's level leads.
     LEADS = Entry::other("linking.leads", Kind::Group, LeftOut::Is(Value::On))
-        .label("Leads", "linking::LEADS", Tab::Linking);
+        .label("Leads", "entry_travel::LEADS", Tab::EntryTravel);
     /// The level arc's radius.
     LEAD_ARC = Entry::number("linking.leads.radius", Length, Range::POSITIVE)
         .by("Leads::sizes (LEAD_SIZE)", LEAD_SIZE.words)
-        .label("Arc radius", "linking::LEAD_ARC", Tab::Linking);
+        .label("Arc radius", "entry_travel::LEAD_ARC", Tab::EntryTravel);
     /// How far round it turns.
     LEAD_SWEEP = Entry::number(
         "linking.leads.sweep",
@@ -445,27 +445,27 @@ entries! {
         },
     )
     .at(90.0)
-    .label("Arc sweep", "linking::LEAD_SWEEP", Tab::Linking);
+    .label("Arc sweep", "entry_travel::LEAD_SWEEP", Tab::EntryTravel);
     /// A straight before the arc in and after the arc out.
     LEAD_STRAIGHT = Entry::number("linking.leads.straight", Length, Range::AT_LEAST_ZERO)
         .by("Leads::sizes (LEAD_SIZE)", LEAD_SIZE.words)
-        .label("Straight", "linking::LEAD_STRAIGHT", Tab::Linking);
+        .label("Straight length", "entry_travel::LEAD_STRAIGHT", Tab::EntryTravel);
     /// The arc down onto the lead and up off it.
     LEAD_VERTICAL = Entry::number("linking.leads.vertical", Length, Range::AT_LEAST_ZERO)
         .by("Leads::sizes (LEAD_SIZE)", LEAD_SIZE.words)
-        .label("Vertical radius", "linking::LEAD_VERTICAL", Tab::Linking);
+        .label("Vertical radius", "entry_travel::LEAD_VERTICAL", Tab::EntryTravel);
     /// How high it lifts between cuts.
     RETRACTION = Entry::choice("linking.retraction", &["minimum", "full"])
         .named("minimum")
-        .label("Retraction", "linking::RETRACTION", Tab::Linking);
+        .label("Lift to", "entry_travel::RETRACTION", Tab::EntryTravel);
     /// How it goes into material.
     ENTRY = Entry::choice("linking.entry", &["helix", "plunge", "ramp"])
         .by("Operation::entry (Uses::entries)", "the strategy's first")
-        .label("Entry", "linking::ENTRY", Tab::Linking);
+        .label("Entry", "entry_travel::ENTRY", Tab::EntryTravel);
     /// A helix's circle.
     HELIX_DIAMETER = Entry::number("linking.helix_diameter", Length, Range::POSITIVE)
         .by_said("Operation::helix_diameter (Uses::helix)", "the strategy's own for the tool", helix_said)
-        .label("Helix diameter", "linking::HELIX_DIAMETER", Tab::Linking);
+        .label("Helix diameter", "entry_travel::HELIX_DIAMETER", Tab::EntryTravel);
     /// The most a helix or ramp goes down a lap.
     RAMP_STEPDOWN = Entry::number("linking.ramp_stepdown", Length, Range::POSITIVE)
         .except(&["slot"])
@@ -474,7 +474,7 @@ entries! {
             "the stepdown, else the tool's diameter",
             ramp_stepdown_said,
         )
-        .label("Most per lap", "linking::MOST_PER_LAP", Tab::Linking);
+        .label("Maximum depth per lap", "entry_travel::MOST_PER_LAP", Tab::EntryTravel);
     /// A slot's: the most its ramp goes down there and back.
     MOST_PER_LEG = Entry::number("linking.ramp_stepdown", Length, Range::POSITIVE)
         .only(&["slot"])
@@ -483,5 +483,5 @@ entries! {
             "the stepdown, else a tenth of the tool or 0.75 of its flutes if less",
             ramp_stepdown_said,
         )
-        .label("Maximum ramp stepdown", "linking::MOST_PER_LEG", Tab::Linking);
+        .label("Maximum ramp depth", "entry_travel::MOST_PER_LEG", Tab::EntryTravel);
 }

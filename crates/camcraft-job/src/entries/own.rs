@@ -71,7 +71,7 @@ entries! {
         },
     )
     .only(SLOPED)
-    .label("Slopes", "passes::SLOPES", Tab::Passes);
+    .label("Slopes", "geometry::SLOPES", Tab::Geometry);
     /// And at most this steep: above `slope_from`, which the check of the
     /// two holds by hand.
     SLOPE_TO = Entry::number(
@@ -85,7 +85,7 @@ entries! {
     )
     .at(90.0)
     .only(SLOPED)
-    .label("Slopes", "passes::SLOPES", Tab::Passes);
+    .label("Slopes", "geometry::SLOPES", Tab::Geometry);
 
     // Adaptive clearing.
     /// Which way its passes cut.
@@ -97,17 +97,17 @@ entries! {
     FLAT_AREAS = Entry::switch("flat_areas")
         .is(Value::Switch(true))
         .only(&["adaptive", "pocket-clearing"])
-        .label("Flat areas", "passes::FLAT_AREAS", Tab::Passes);
+        .label("Levels at flats", "passes::FLAT_AREAS", Tab::Passes);
     /// Down into what cannot be reached from the side.
     MACHINE_CAVITIES = Entry::switch("machine_cavities")
         .is(Value::Switch(true))
         .only(&["adaptive"])
-        .label("Machine cavities", "passes::MACHINE_CAVITIES", Tab::Passes);
+        .label("Enter closed pockets", "entry_travel::MACHINE_CAVITIES", Tab::EntryTravel);
     /// The tightest it turns in an inside corner.
     MIN_CUTTING_RADIUS = Entry::number("min_cutting_radius", Length, Range::AT_LEAST_ZERO)
         .stands(Value::Number(0.0), "none: into every corner")
         .only(ADAPTIVE)
-        .label("Minimum cutting radius", "passes::MIN_CUTTING_RADIUS", Tab::Passes);
+        .label("Minimum corner radius", "passes::MIN_CUTTING_RADIUS", Tab::Passes);
     /// Level by level, or each area all the way down.
     ADAPTIVE_ORDER = Entry::choice("order", BY_DEPTH_OR_AREA)
         .named("by-depth")
@@ -126,30 +126,30 @@ entries! {
     MIN_FLAT_STEPDOWN = Entry::number("min_flat_stepdown", Length, Range::AT_LEAST_ZERO)
         .stands(Value::Number(0.0), "none")
         .only(&["adaptive"])
-        .label("Minimum stepdown", "passes::MIN_FLAT_STEPDOWN", Tab::Passes);
+        .label("Smallest step to a flat", "passes::MIN_FLAT_STEPDOWN", Tab::Passes);
     /// A level cutting less deep than this left out.
     MIN_AXIAL_ENGAGEMENT = Entry::number("min_axial_engagement", Length, Range::AT_LEAST_ZERO)
         .stands(Value::Number(0.0), "none")
         .only(&["adaptive"])
-        .label("Minimum axial engagement", "passes::MIN_AXIAL_ENGAGEMENT", Tab::Passes);
+        .label("Minimum depth of cut", "passes::MIN_AXIAL_ENGAGEMENT", Tab::Passes);
     /// Levels added where the terraces are wide.
     SHALLOW_AREAS = Entry::switch("shallow_areas")
         .only(&["adaptive"])
-        .label("Shallow areas", "passes::SHALLOW_AREAS", Tab::Passes);
+        .label("Extra levels on shallow slopes", "passes::SHALLOW_AREAS", Tab::Passes);
     /// The closest an added level comes to another.
     MIN_SHALLOW_STEPDOWN = Entry::number("min_shallow_stepdown", Length, Range::POSITIVE)
         .at(0.5)
         .only(&["adaptive"])
-        .label("Minimum shallow stepdown", "passes::MIN_SHALLOW_STEPDOWN", Tab::Passes);
+        .label("Closest extra levels", "passes::MIN_SHALLOW_STEPDOWN", Tab::Passes);
     /// The widest a terrace may be before a level is added.
     MAX_SHALLOW_STEPOVER = Entry::number("max_shallow_stepover", Length, Range::POSITIVE)
         .at(2.0)
         .only(&["adaptive"])
-        .label("Maximum shallow stepover", "passes::MAX_SHALLOW_STEPOVER", Tab::Passes);
+        .label("Widest terrace", "passes::MAX_SHALLOW_STEPOVER", Tab::Passes);
     /// Down a slot along a closed area's middle.
     SLOT_CLEARING = Entry::switch("slot_clearing")
         .only(ADAPTIVE)
-        .label("Slot clearing", "passes::SLOT_CLEARING", Tab::Passes);
+        .label("Slot clearing", "entry_travel::SLOT_CLEARING", Tab::EntryTravel);
     /// How wide the slot was: read and kept, used by nothing.
     SLOT_WIDTH = Entry::any("slot_width", Length)
         .stands(Value::Number(0.0), "the tool's width")
@@ -166,7 +166,7 @@ entries! {
     )
     .at(100.0)
     .only(&["adaptive"])
-    .label("Stay-down level", "linking::STAY_DOWN_LEVEL", Tab::Linking);
+    .label("Stay-down detour", "entry_travel::STAY_DOWN_LEVEL", Tab::EntryTravel);
     /// How hard a 2D adaptive's link tries to stay down: least, unless asked.
     ADAPTIVE_2D_STAY_DOWN_LEVEL = Entry::number(
         "stay_down_level",
@@ -178,15 +178,15 @@ entries! {
         },
     )
     .only(&["adaptive-2d"])
-    .label("Stay-down level", "linking::STAY_DOWN_LEVEL", Tab::Linking);
+    .label("Stay-down detour", "entry_travel::STAY_DOWN_LEVEL", Tab::EntryTravel);
     /// How far a link it stays down for keeps off the material.
     STAY_DOWN_CLEARANCE = Entry::number("stay_down_clearance", Length, Range::AT_LEAST_ZERO)
         .only(ADAPTIVE)
-        .label("Stay-down clearance", "linking::STAY_DOWN_CLEARANCE", Tab::Linking);
+        .label("Stay-down clearance", "entry_travel::STAY_DOWN_CLEARANCE", Tab::EntryTravel);
     /// How far it rises for a link it stays down for.
     LIFT_HEIGHT = Entry::number("lift_height", Length, Range::AT_LEAST_ZERO)
         .only(ADAPTIVE)
-        .label("Lift height", "linking::LIFT_HEIGHT", Tab::Linking);
+        .label("Stay-down lift", "entry_travel::LIFT_HEIGHT", Tab::EntryTravel);
     /// Narrower cuts fed faster.
     FEED_FROM_CUT = Entry::switch("feed_from_cut").only(ADAPTIVE);
 
@@ -213,7 +213,7 @@ entries! {
     )
     .at(crate::GRAIN_SPLIT)
     .only(&[GRAIN_FINISH])
-    .label("Split", "passes::GRAIN_SPLIT", Tab::Passes);
+    .label("Lines on slopes under", "passes::GRAIN_SPLIT", Tab::Passes);
 
     // Contour.
     /// Which way each pass cuts.
@@ -287,7 +287,7 @@ entries! {
     RAMP_FLAT_AREAS = Entry::switch("flat_areas")
         .is(Value::Switch(true))
         .only(&["ramp"])
-        .label("Flat areas", "passes::RAMP_FLAT_AREAS", Tab::Passes);
+        .label("Levels at flats", "passes::RAMP_FLAT_AREAS", Tab::Passes);
 
     // Pencil.
     /// Which way each pass cuts.
@@ -316,7 +316,7 @@ entries! {
     PENCIL_STEPOVERS = Entry::any("stepovers", Count)
         .is(Value::Whole(0))
         .only(&["pencil"])
-        .label("Number of stepovers", "passes::PENCIL_STEPOVERS", Tab::Passes);
+        .label("Passes each side", "passes::PENCIL_STEPOVERS", Tab::Passes);
 
     // Project.
     /// Which way each pass cuts, or one way only.
@@ -341,12 +341,12 @@ entries! {
     CENTRE = Entry::number("centre", Length, Range::FINITE)
         .off("the boundary's middle")
         .only(&["spiral", "radial"])
-        .label("Centre", "passes::CENTRE", Tab::Passes);
+        .label("Center", "passes::CENTRE", Tab::Passes);
     /// Where a morphed spiral turns into.
     MORPH_CENTRE = Entry::number("centre", Length, Range::FINITE)
         .off("the point furthest inside")
         .only(&["morphed-spiral"])
-        .label("Centre", "passes::MORPH_CENTRE", Tab::Passes);
+        .label("Center", "passes::MORPH_CENTRE", Tab::Passes);
     /// Nothing cut nearer the centre.
     INNER_RADIUS = Entry::number("inner_radius", Length, Range::AT_LEAST_ZERO)
         .only(&["spiral", "radial"])
@@ -470,7 +470,7 @@ entries! {
     STEPOVERS = Entry::number("stepovers", Count, MOST_STEPOVERS)
         .is(Value::Whole(2))
         .only(&["bore", "circular"])
-        .label("Number of stepovers", "passes::STEPOVERS", Tab::Passes);
+        .label("Number of passes", "passes::STEPOVERS", Tab::Passes);
     /// Climbing, or conventional.
     ROUND_CONVENTIONAL = Entry::switch("conventional")
         .only(&["bore", "circular"])
@@ -478,11 +478,11 @@ entries! {
     /// The last pass cut twice.
     ROUND_REPEAT = Entry::switch("repeat")
         .only(&["bore", "circular"])
-        .label("Repeat passes", "passes::REPEAT_PASS", Tab::Passes);
+        .label("Repeat last pass", "passes::REPEAT_PASS", Tab::Passes);
     /// Onto each pass from the hole's centre.
     LEAD_TO_CENTER = Entry::switch("lead_to_center")
         .only(&["bore", "circular"])
-        .label("Lead to center", "linking::LEAD_TO_CENTER", Tab::Linking);
+        .label("Lead to center", "entry_travel::LEAD_TO_CENTER", Tab::EntryTravel);
     /// Its levels all as deep.
     EVEN_STEPDOWNS = Entry::switch("even_stepdowns")
         .only(&["circular", "adaptive-2d"])
@@ -513,17 +513,17 @@ entries! {
     THREAD_STEPOVERS = Entry::number("stepovers", Count, MOST_STEPOVERS)
         .is(Value::Whole(2))
         .only(&["thread"])
-        .label("Number of stepovers", "passes::THREAD_STEPOVERS", Tab::Passes);
+        .label("Number of passes", "passes::THREAD_STEPOVERS", Tab::Passes);
     /// Leads rising as the helix does.
     HELICAL_LEADS = Entry::switch("helical_leads")
         .is(Value::Switch(true))
         .only(&["thread"])
-        .label("Helical leads", "linking::HELICAL_LEADS", Tab::Linking);
+        .label("Helical leads", "entry_travel::HELICAL_LEADS", Tab::EntryTravel);
     /// Down the hole's centre and along to the lead.
     THREAD_TO_CENTER = Entry::switch("lead_to_center")
         .is(Value::Switch(true))
         .only(&["thread"])
-        .label("Lead to center", "linking::THREAD_TO_CENTER", Tab::Linking);
+        .label("Lead to center", "entry_travel::THREAD_TO_CENTER", Tab::EntryTravel);
 
     // Slot.
     /// How far back along the slot it starts its finishing pass.
@@ -534,11 +534,11 @@ entries! {
     RAMP_CLEARANCE_HEIGHT = Entry::number("ramp_clearance_height", Length, Range::AT_LEAST_ZERO)
         .at(2.5)
         .only(&["slot"])
-        .label("Ramp clearance height", "linking::RAMP_CLEARANCE", Tab::Linking);
+        .label("Ramp starts above Top", "entry_travel::RAMP_CLEARANCE", Tab::EntryTravel);
     /// The finishing pass cut twice.
     SLOT_REPEAT = Entry::switch("repeat")
         .only(&["slot"])
-        .label("Repeat finishing pass", "passes::SLOT_REPEAT", Tab::Passes);
+        .label("Repeat last pass", "passes::SLOT_REPEAT", Tab::Passes);
     /// The curves cut in the order picked.
     PRESERVE_ORDER = Entry::switch("preserve_order")
         .only(&["slot", "trace", "chamfer-2d"])
@@ -549,7 +549,7 @@ entries! {
     COMPENSATION = Entry::choice("compensation", &["center", "left", "right"])
         .named("center")
         .only(&["trace"])
-        .label("Sideways compensation", "passes::COMPENSATION", Tab::Passes);
+        .label("Sideways compensation", "geometry::COMPENSATION", Tab::Geometry);
     /// How far below the curve.
     TRACE_AXIAL_OFFSET = Entry::number("axial_offset", Length, Range::FINITE)
         .only(&["trace"])
@@ -588,19 +588,19 @@ entries! {
     /// Each pass cut twice.
     TRACE_REPEAT = Entry::switch("repeat")
         .only(&["trace"])
-        .label("Repeat passes", "passes::TRACE_REPEAT", Tab::Passes);
+        .label("Repeat last pass", "passes::TRACE_REPEAT", Tab::Passes);
     /// Down between passes that are near.
     KEEP_TOOL_DOWN = Entry::switch("keep_tool_down")
         .only(&["trace"])
-        .label("Keep tool down", "linking::KEEP_TOOL_DOWN", Tab::Linking);
+        .label("Keep tool down", "entry_travel::KEEP_TOOL_DOWN", Tab::EntryTravel);
     /// Down onto each pass along an arc.
     LEAD_IN = Entry::switch("lead_in")
         .only(&["trace"])
-        .label("Lead-in", "linking::LEAD_IN", Tab::Linking);
+        .label("Lead-in", "entry_travel::LEAD_IN", Tab::EntryTravel);
     /// Up off each pass along an arc.
     LEAD_OUT = Entry::switch("lead_out")
         .only(&["trace"])
-        .label("Lead-out", "linking::LEAD_OUT", Tab::Linking);
+        .label("Lead-out", "entry_travel::LEAD_OUT", Tab::EntryTravel);
 
     // 2D chamfer.
     /// How wide the chamfer is.

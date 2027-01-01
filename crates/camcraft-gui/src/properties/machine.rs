@@ -210,6 +210,7 @@ pub(super) fn show_program(
     let state = doc.program_state(&program);
     let blocker = doc.program_blocker(&program);
     let held = doc.program_held(&program).map(str::to_string);
+    let unseen = doc.gcode_blocker(&program);
     let operations: Vec<String> = doc
         .setup(setup)
         .map(|s| s.operations.iter().map(|o| o.name.clone()).collect())
@@ -236,7 +237,7 @@ pub(super) fn show_program(
             .clicked();
     });
     ui.add_space(theme::SPACE_3);
-    standing(ui, &program, &state, (blocker, held), actions);
+    standing(ui, &program, &state, (blocker, held, unseen), actions);
     ui.add_space(theme::SPACE_4);
     if let Some(entry) = doc.machine_mut(machine).and_then(|m| m.program_mut(setup)) {
         let mut d = Form::of(&*entry, &def).keeps_none("a program keeps no formula");
@@ -626,6 +627,11 @@ fn machine_line(
     }
 }
 
+/// What shows a program's G-code is called, and says, here and in the tree.
+pub const VIEW_GCODE: &str = "View G-code";
+pub const VIEW_GCODE_SAID: &str =
+    "Shows this program's G-code under the view. Click a line to see the cut it makes.";
+
 /// Program state `state` in words, the one wording of it, on its panel
 /// and over its dot in the tree alike: its headline, and a sentence saying
 /// why, where that is known.
@@ -668,12 +674,13 @@ pub fn state_words(state: &ProgramState) -> (&'static str, Option<String>) {
 /// Where `program` stands, `state`, in a sentence, and the Post and Show in
 /// folder buttons, with why Post cannot write it, `blocker`, under them where it
 /// cannot and there is something to write: not while it is up to date, nor while
-/// it is being written; or why it did not post by itself, `held`.
+/// it is being written; or why it did not post by itself, `held`. Between them, View
+/// G-code, off where there is none to show, `unseen` saying why.
 fn standing(
     ui: &mut egui::Ui,
     program: &ProgramId,
     state: &ProgramState,
-    (blocker, held): (Option<String>, Option<String>),
+    (blocker, held, unseen): (Option<String>, Option<String>, Option<String>),
     actions: &mut Vec<PropAction>,
 ) {
     let (text, why) = state_words(state);
@@ -695,6 +702,16 @@ fn standing(
             .on_disabled_hover_text(blocker.clone().unwrap_or_default());
         if post.clicked() {
             actions.push(PropAction::Post(program.clone()));
+        }
+        let view = ui
+            .add_enabled_ui(unseen.is_none(), |ui| {
+                widgets::button(ui, Variant::Secondary, Size::Md, None, VIEW_GCODE)
+            })
+            .inner
+            .on_hover_text(VIEW_GCODE_SAID)
+            .on_disabled_hover_text(unseen.unwrap_or_default());
+        if view.clicked() {
+            actions.push(PropAction::ShowGcode(program.clone()));
         }
         if widgets::button(ui, Variant::Secondary, Size::Md, None, file_manager::SHOW).clicked() {
             actions.push(PropAction::ShowFolder(program.clone()));

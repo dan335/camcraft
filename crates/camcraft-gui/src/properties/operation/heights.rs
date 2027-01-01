@@ -104,8 +104,8 @@ fn about(op: &Operation) -> Option<&'static str> {
     match op.strategy {
         StrategySpec::Trace { .. } => Some(
             "It follows each picked edge at its own height, moved by the axial offset. \
-             It has no Top or Bottom. With a full retraction it lifts to the Retract \
-             height between passes.",
+             It has no Top or Bottom. With Lift to set to the Retract height, it goes up \
+             there between passes.",
         ),
         StrategySpec::Chamfer2d { .. } => Some(
             "It chamfers each picked edge at its own height, the tip the chamfer's depth \
@@ -115,8 +115,8 @@ fn about(op: &Operation) -> Option<&'static str> {
         StrategySpec::Engrave { .. } => Some(
             "It engraves each shape from its own top, the height of its picked rim or of \
             the walls round its picked floor, down to its depth, set on the Passes tab. It \
-            has no Top or Bottom. With a full retraction it lifts to the Retract height \
-            between shapes.",
+            has no Top or Bottom. With Lift to set to the Retract height, it goes up \
+            there between shapes.",
         ),
         StrategySpec::Slot { .. } => Some(
             "Each slot is cut from the Top, the stock's top unless set, down to its own \

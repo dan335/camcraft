@@ -8,7 +8,7 @@ use eframe::egui;
 use glam::DVec3;
 
 use super::App;
-use crate::document::{Document, Selection, Showing};
+use crate::document::{Document, ProgramId, Selection, Showing};
 use crate::playback::GoneTo;
 use crate::playback::transport::RunOn;
 use crate::worker::DocId;
@@ -49,6 +49,24 @@ impl App {
             }
         });
         ctx.request_repaint();
+    }
+
+    /// Show the G-code of `program` of job `id` in the dock: the program
+    /// selected, so the view shows its setup, run on its machine and
+    /// simulated, and the dock opened on its *G-code* tab.
+    pub(super) fn show_gcode(&mut self, ctx: &egui::Context, id: DocId, program: ProgramId) {
+        self.once_taken(ctx, false, move |app, ctx| {
+            let Some(doc) = app.find(id) else {
+                return;
+            };
+            let (machine, setup) = program;
+            doc.run_on(&setup, &machine);
+            doc.select(Selection::Program(machine, setup));
+            doc.simulate(true);
+            crate::dock::set_tab(ctx, crate::dock::GCODE);
+            crate::dock::set_opened(ctx, true);
+            ctx.request_repaint();
+        });
     }
 
     /// Bring the view in where a "go there" asked, once it shows the setup

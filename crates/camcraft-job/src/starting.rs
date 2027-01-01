@@ -363,18 +363,14 @@ pub fn table() -> Vec<Row> {
         ),
         one("Operation", "Shank clearance", SHANK_CLEARANCE),
         one("Operation", "Holder clearance", HOLDER_CLEARANCE),
-        one("Operation", "Safe distance", SAFE_DISTANCE),
-        one("Operation", "Adaptive lift height", LIFT_HEIGHT),
+        one("Operation", "Rapid clearance", SAFE_DISTANCE),
+        one("Operation", "Adaptive stay-down lift", LIFT_HEIGHT),
         one(
             "Operation",
-            "Adaptive minimum shallow stepdown",
+            "Adaptive closest extra levels",
             MIN_SHALLOW_STEPDOWN,
         ),
-        one(
-            "Operation",
-            "Adaptive maximum shallow stepover",
-            MAX_SHALLOW_STEPOVER,
-        ),
+        one("Operation", "Adaptive widest terrace", MAX_SHALLOW_STEPOVER),
         one(
             "Operation",
             "Pocket clearing's shortest ring",
@@ -386,7 +382,7 @@ pub fn table() -> Vec<Row> {
         one("Operation", "Thread pitch", THREAD_PITCH),
         one(
             "Operation",
-            "Slot ramp clearance height",
+            "Slot ramp's start above Top",
             SLOT_RAMP_CLEARANCE,
         ),
         one("Operation", "Chamfer tip offset", CHAMFER_TIP_OFFSET),

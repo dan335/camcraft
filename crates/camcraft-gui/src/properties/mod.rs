@@ -31,7 +31,7 @@ mod variables;
 mod work_zero;
 
 pub(crate) use fixtures::{FixtureAdd, add_menu as add_fixture_menu};
-pub use machine::{CHANGE_MACHINE, program_dot};
+pub use machine::{CHANGE_MACHINE, VIEW_GCODE, VIEW_GCODE_SAID, program_dot};
 pub use operation::{HeightPlanes, OperationTab, show_tab_of};
 pub(crate) use parts::size_text;
 /// Where a sheet's chosen part is kept: the snapshots choose one.
@@ -72,6 +72,8 @@ pub enum PropAction {
     Post(ProgramId),
     /// Write every program.
     PostAll,
+    /// Show this program's G-code in the dock.
+    ShowGcode(ProgramId),
     /// Show the folder this program is written into in the system's file
     /// manager.
     ShowFolder(ProgramId),

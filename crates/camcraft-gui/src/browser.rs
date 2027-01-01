@@ -36,7 +36,7 @@ use crate::document::{
 };
 use crate::machines::choice::{CHOOSE_A_MACHINE, MachineChoice, machine_items};
 use crate::progress;
-use crate::properties::{CHANGE_MACHINE, FixtureAdd, program_dot};
+use crate::properties::{CHANGE_MACHINE, FixtureAdd, VIEW_GCODE, VIEW_GCODE_SAID, program_dot};
 use camcraft_ui::file_manager;
 use camcraft_ui::help::{Help as _, topics};
 use camcraft_ui::measure::Measure;
@@ -85,6 +85,8 @@ pub enum BrowserAction {
     Post(ProgramId),
     /// Write every program.
     PostAll,
+    /// Show this program's G-code in the dock.
+    ShowGcode(ProgramId),
     /// Show the folder this program is written into in the system's file
     /// manager.
     ShowFolder(ProgramId),
@@ -1697,6 +1699,18 @@ fn program_row(
             actions
                 .borrow_mut()
                 .push(BrowserAction::Post(program.clone()));
+            ui.close();
+        }
+        let why_not = d.gcode_blocker(&program);
+        if ui
+            .add_enabled(why_not.is_none(), egui::Button::new(VIEW_GCODE))
+            .on_hover_text(VIEW_GCODE_SAID)
+            .on_disabled_hover_text(why_not.unwrap_or_default())
+            .clicked()
+        {
+            actions
+                .borrow_mut()
+                .push(BrowserAction::ShowGcode(program.clone()));
             ui.close();
         }
         item(ui, file_manager::SHOW, actions, || {

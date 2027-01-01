@@ -1,5 +1,6 @@
-//! An operation's Linking tab: how it moves between cuts, and into and out of
-//! them.
+//! An operation's Entry & travel tab: how the tool goes into the stock, onto
+//! and off its passes, and between them. The job file keeps most of it under
+//! `linking`.
 
 use camcraft_job::entries;
 use camcraft_job::{
@@ -13,14 +14,14 @@ use camcraft_ui::field::choice;
 use camcraft_ui::form::Form;
 use eframe::egui;
 
-use camcraft_ui::help::topics::linking as link;
+use camcraft_ui::help::topics::entry_travel as travel;
 use camcraft_ui::measure::Measure;
 use camcraft_ui::widgets::{self, form};
 
 /// How the operation moves between cuts. A value left out is the strategy's own,
 /// and says what that comes to for the tool chosen, `diameter` across, as
 /// the run would use it, `r`.
-pub(super) fn linking(
+pub(super) fn entry_travel(
     ui: &mut egui::Ui,
     m: Measure,
     (op, r): (&mut Operation, &Resolved),
@@ -28,39 +29,86 @@ pub(super) fn linking(
     diameter: Option<f64>,
 ) {
     let uses = op.strategy.uses();
-    form(ui, "linking", |ui| {
-        d.row(ui, &link::RETRACT_FEED, "linking.retract_feed", |ui| {
-            ui.add(m.entry(&mut op.linking.retract_feed, &entries::RETRACT_FEED));
+    let adaptive = matches!(
+        op.strategy,
+        StrategySpec::Adaptive { .. } | StrategySpec::Adaptive2d { .. }
+    );
+    if adaptive || uses.ramp || !uses.entries.is_empty() {
+        widgets::section(ui, "Entry");
+        form(ui, "entry", |ui| {
+            closed_pockets(ui, d, &mut op.strategy);
+            entry(ui, d, m, (op, r), diameter);
+            if uses.ramp {
+                ramp(ui, d, m, (op, r), diameter);
+            }
         });
+    }
+    let traced = matches!(op.strategy, StrategySpec::Trace { .. });
+    if traced || uses.lead_radius || offers_leads(op, r) {
+        widgets::section(ui, "Leads");
+        form(ui, "leads", |ui| {
+            lead_radius(ui, d, m, (op, r), diameter);
+            leads(ui, d, m, (op, r), diameter);
+        });
+    }
+    widgets::section(ui, "Between cuts");
+    form(ui, "between-cuts", |ui| {
         if uses.stay_down {
-            d.row(ui, &link::RETRACTION, "linking.retraction", |ui| {
+            d.row(ui, &travel::RETRACTION, "linking.retraction", |ui| {
                 choice::select(
                     ui,
                     "retraction",
                     &mut op.linking.retraction,
                     &[Retraction::Minimum, Retraction::Full],
                     |r| match r {
-                        Retraction::Minimum => "minimum, clear of the stock",
-                        Retraction::Full => "full, to the retract height",
+                        Retraction::Minimum => "just clear of the stock",
+                        Retraction::Full => "the Retract height",
                     },
                 );
             });
         }
-        d.row(ui, &link::SAFE_DISTANCE, "linking.safe_distance", |ui| {
+        d.row(ui, &travel::SAFE_DISTANCE, "linking.safe_distance", |ui| {
             ui.add(m.entry(&mut op.linking.safe_distance, &entries::SAFE_DISTANCE));
         });
         stay_down(ui, d, m, (op, r), diameter);
         adaptive_stay_down(ui, d, m, &mut op.strategy);
-        lead_radius(ui, d, m, (op, r), diameter);
-        if uses.ramp {
-            ramp(ui, d, m, (op, r), diameter);
-        }
-        entry(ui, d, m, (op, r), diameter);
-        leads(ui, d, m, (op, r), diameter);
-        if uses.reorder {
-            reorder(ui, d, op);
-        }
     });
+}
+
+/// Adaptive clearing's closed pockets, which it cannot reach from the side:
+/// whether it goes down into them, which 2D always does, and whether by a slot
+/// along the middle. The slot's width, once a setting, is the tool's: a saved
+/// `slot_width` is kept and not shown.
+fn closed_pockets(ui: &mut egui::Ui, d: &mut Form<Operation>, strategy: &mut StrategySpec) {
+    let (enters, slot_clearing) = match strategy {
+        StrategySpec::Adaptive {
+            machine_cavities,
+            slot_clearing,
+            ..
+        } => {
+            d.row(ui, &travel::MACHINE_CAVITIES, "machine_cavities", |ui| {
+                choice::toggle(ui, machine_cavities, "go down into them from above");
+            });
+            (*machine_cavities, slot_clearing)
+        }
+        StrategySpec::Adaptive2d { slot_clearing, .. } => (true, slot_clearing),
+        _ => return,
+    };
+    widgets::dependent(ui, enters, |ui| {
+        d.row(ui, &travel::SLOT_CLEARING, "slot_clearing", |ui| {
+            choice::toggle(ui, slot_clearing, "open each area along its middle first");
+        });
+    });
+}
+
+/// Rows under a switch of a trace's, which has it just above them, off while
+/// `on` is not; of any other strategy, which has no such switch, rows as any.
+fn under(ui: &mut egui::Ui, traced: bool, on: bool, rows: impl FnOnce(&mut egui::Ui)) {
+    if traced {
+        widgets::dependent(ui, on, rows);
+    } else {
+        rows(ui);
+    }
 }
 
 /// How far the tool may go between cuts without lifting: a trace's only when
@@ -73,13 +121,14 @@ fn stay_down(
     diameter: Option<f64>,
 ) {
     let uses = r.uses;
+    let traced = matches!(op.strategy, StrategySpec::Trace { .. });
     // A trace stays down only when it keeps the tool down.
     let mut kept_down = true;
     // What it was resolved with, before this frame's click.
     let mut as_resolved = true;
     if let StrategySpec::Trace { keep_tool_down, .. } = &mut op.strategy {
         as_resolved = *keep_tool_down;
-        d.row(ui, &link::KEEP_TOOL_DOWN, "keep_tool_down", |ui| {
+        d.row(ui, &travel::KEEP_TOOL_DOWN, "keep_tool_down", |ui| {
             choice::toggle(ui, keep_tool_down, "between passes, where they are near");
         });
         kept_down = *keep_tool_down;
@@ -106,8 +155,8 @@ fn stay_down(
             &words,
         ),
     };
-    widgets::dependent(ui, kept_down, |ui| {
-        d.row(ui, &link::STAY_DOWN, "linking.stay_down", |ui| {
+    under(ui, traced, kept_down, |ui| {
+        d.row(ui, &travel::STAY_DOWN, "linking.stay_down", |ui| {
             choice::optional(ui, &mut op.linking.stay_down, start, &absent, |ui, v| {
                 ui.add(m.entry(v, &entries::STAY_DOWN).prefix("up to"));
             });
@@ -138,7 +187,7 @@ fn adaptive_stay_down(
     else {
         return;
     };
-    d.row(ui, &link::STAY_DOWN_LEVEL, "stay_down_level", |ui| {
+    d.row(ui, &travel::STAY_DOWN_LEVEL, "stay_down_level", |ui| {
         // A level is a rough choice between the least and the most: a
         // percent a press would take a hundred to cross it.
         ui.add(
@@ -157,13 +206,13 @@ fn adaptive_stay_down(
     });
     d.row(
         ui,
-        &link::STAY_DOWN_CLEARANCE,
+        &travel::STAY_DOWN_CLEARANCE,
         "stay_down_clearance",
         |ui| {
             ui.add(m.entry(stay_down_clearance, &entries::STAY_DOWN_CLEARANCE));
         },
     );
-    d.row(ui, &link::LIFT_HEIGHT, "lift_height", |ui| {
+    d.row(ui, &travel::LIFT_HEIGHT, "lift_height", |ui| {
         ui.add(m.entry(lift_height, &entries::LIFT_HEIGHT));
     });
 }
@@ -178,6 +227,7 @@ fn lead_radius(
     diameter: Option<f64>,
 ) {
     let uses = r.uses;
+    let traced = matches!(op.strategy, StrategySpec::Trace { .. });
     // A trace's vertical leads are each on or off, the radius the same.
     let mut leads_on = true;
     // What it was resolved with, before this frame's click.
@@ -187,10 +237,10 @@ fn lead_radius(
     } = &mut op.strategy
     {
         let was = (*lead_in, *lead_out);
-        d.row(ui, &link::LEAD_IN, "lead_in", |ui| {
+        d.row(ui, &travel::LEAD_IN, "lead_in", |ui| {
             choice::toggle(ui, lead_in, "down onto each pass along an arc");
         });
-        d.row(ui, &link::LEAD_OUT, "lead_out", |ui| {
+        d.row(ui, &travel::LEAD_OUT, "lead_out", |ui| {
             choice::toggle(ui, lead_out, "up off each pass along an arc");
         });
         leads_on = *lead_in || *lead_out;
@@ -211,8 +261,8 @@ fn lead_radius(
         start,
         &said(&entries::LEAD_RADIUS, op),
     );
-    widgets::dependent(ui, leads_on, |ui| {
-        d.row(ui, &link::LEAD_RADIUS, "linking.lead_radius", |ui| {
+    under(ui, traced, leads_on, |ui| {
+        d.row(ui, &travel::LEAD_RADIUS, "linking.lead_radius", |ui| {
             choice::optional(ui, &mut op.linking.lead_radius, start, &absent, |ui, v| {
                 ui.add(m.entry(v, &entries::LEAD_RADIUS));
             });
@@ -220,7 +270,7 @@ fn lead_radius(
     });
 }
 
-/// How it ramps down into the material: the angle, the feed, the most it goes
+/// How it ramps down into the material: the angle, the most it goes
 /// down on a lap (a slot's, on a leg), and a slot's height to start from.
 fn ramp(
     ui: &mut egui::Ui,
@@ -229,20 +279,8 @@ fn ramp(
     (op, r): (&mut Operation, &Resolved),
     diameter: Option<f64>,
 ) {
-    d.row(ui, &link::RAMP_ANGLE, "linking.ramp_angle", |ui| {
+    d.row(ui, &travel::RAMP_ANGLE, "linking.ramp_angle", |ui| {
         ui.add(m.entry(&mut op.linking.ramp_angle, &entries::RAMP_ANGLE));
-    });
-    let start = r.feeds.ramp;
-    let absent = format!(
-        "{}: {} {}",
-        said(&entries::RAMP_FEED, op),
-        m.feed_number(start),
-        m.feed_unit()
-    );
-    d.row(ui, &link::RAMP_FEED, "linking.ramp_feed", |ui| {
-        choice::optional(ui, &mut op.linking.ramp_feed, start, &absent, |ui, v| {
-            ui.add(m.entry(v, &entries::RAMP_FEED));
-        });
     });
     // A slot's ramp goes back and forth along it: its most is there
     // and back, half of it each leg, by its own rule.
@@ -279,9 +317,9 @@ fn ramp(
         absent = format!("{absent}; {down_a_slot}");
     }
     let topic = if slot {
-        &link::MOST_PER_LEG
+        &travel::MOST_PER_LEG
     } else {
-        &link::MOST_PER_LAP
+        &travel::MOST_PER_LAP
     };
     d.row(ui, topic, "linking.ramp_stepdown", |ui| {
         choice::optional(
@@ -299,7 +337,7 @@ fn ramp(
         ..
     } = &mut op.strategy
     {
-        d.row(ui, &link::RAMP_CLEARANCE, "ramp_clearance_height", |ui| {
+        d.row(ui, &travel::RAMP_CLEARANCE, "ramp_clearance_height", |ui| {
             ui.add(m.entry(ramp_clearance_height, &entries::RAMP_CLEARANCE_HEIGHT));
         });
     }
@@ -318,7 +356,7 @@ fn entry(
     let (Some(mut entry), Some(&first)) = (r.linking.entry, uses.entries.first()) else {
         return;
     };
-    d.row(ui, &link::ENTRY, "linking.entry", |ui| {
+    d.row(ui, &travel::ENTRY, "linking.entry", |ui| {
         // A profile goes down beside its lead; a pocket where its
         // first ring starts.
         choice::select(ui, "entry", &mut entry, uses.entries, |e| {
@@ -342,18 +380,33 @@ fn entry(
             start,
             &said(&entries::HELIX_DIAMETER, op),
         );
-        d.row(ui, &link::HELIX_DIAMETER, "linking.helix_diameter", |ui| {
-            choice::optional(
-                ui,
-                &mut op.linking.helix_diameter,
-                start,
-                &absent,
-                |ui, v| {
-                    ui.add(m.entry(v, &entries::HELIX_DIAMETER));
-                },
-            );
-        });
+        d.row(
+            ui,
+            &travel::HELIX_DIAMETER,
+            "linking.helix_diameter",
+            |ui| {
+                choice::optional(
+                    ui,
+                    &mut op.linking.helix_diameter,
+                    start,
+                    &absent,
+                    |ui, v| {
+                        ui.add(m.entry(v, &entries::HELIX_DIAMETER));
+                    },
+                );
+            },
+        );
     });
+}
+
+/// Whether `op` has leads to set. A pocket's take the tool onto its finishing
+/// passes and off: a pocket's alone, a contour's and a bore's finishing passes
+/// having none.
+fn offers_leads(op: &Operation, r: &Resolved) -> bool {
+    let pocket = matches!(op.strategy, StrategySpec::Pocket { .. })
+        && r.uses.finishing
+        && op.passes.finishing.is_some();
+    r.uses.leads || pocket
 }
 
 /// The leads onto and off each ring, a pocket's finishing passes or a thread,
@@ -366,19 +419,14 @@ fn leads(
     diameter: Option<f64>,
 ) {
     let uses = r.uses;
-    // A pocket's leads take the tool onto its finishing passes and off: a
-    // pocket's alone, a contour's and a bore's finishing passes having none.
-    let pocket_leads = matches!(op.strategy, StrategySpec::Pocket { .. })
-        && uses.finishing
-        && op.passes.finishing.is_some();
     // A thread comes straight down its hole's centre and up from it: its
     // leads have no vertical arc.
     let threading = matches!(op.strategy, StrategySpec::Thread { .. });
-    if !(uses.leads || pocket_leads) {
+    if !offers_leads(op, r) {
         return;
     }
     let mut on = op.linking.leads.is_some();
-    d.group_row(ui, &link::LEADS, "linking.leads", |ui| {
+    d.group_row(ui, &travel::LEADS, "linking.leads", |ui| {
         let what = if threading {
             "on and off the thread"
         } else if uses.leads {
@@ -413,19 +461,19 @@ fn leads(
                 ..
             } = sizes;
             let vertical = (uses.leads && !threading).then_some((
-                &link::LEAD_VERTICAL,
+                &travel::LEAD_VERTICAL,
                 &entries::LEAD_VERTICAL,
                 &mut l.vertical,
                 upright,
             ));
             for (topic, entry, v, start) in vertical.into_iter().chain([
                 (
-                    &link::LEAD_STRAIGHT,
+                    &travel::LEAD_STRAIGHT,
                     &entries::LEAD_STRAIGHT,
                     &mut l.straight,
                     straight,
                 ),
-                (&link::LEAD_ARC, &entries::LEAD_ARC, &mut l.radius, radius),
+                (&travel::LEAD_ARC, &entries::LEAD_ARC, &mut l.radius, radius),
             ]) {
                 // A rule of the tool's alone, the same whatever the
                 // operation.
@@ -437,7 +485,7 @@ fn leads(
                     });
                 });
             }
-            d.row(ui, &link::LEAD_SWEEP, "linking.leads.sweep", |ui| {
+            d.row(ui, &travel::LEAD_SWEEP, "linking.leads.sweep", |ui| {
                 ui.add(m.entry(&mut l.sweep, &entries::LEAD_SWEEP));
             });
         });
@@ -448,8 +496,8 @@ fn leads(
     | StrategySpec::Circular { lead_to_center, .. } = &mut op.strategy
     {
         widgets::dependent(ui, leads_on, |ui| {
-            d.row(ui, &link::LEAD_TO_CENTER, "lead_to_center", |ui| {
-                choice::toggle(ui, lead_to_center, "from the hole's centre and back");
+            d.row(ui, &travel::LEAD_TO_CENTER, "lead_to_center", |ui| {
+                choice::toggle(ui, lead_to_center, "from the hole's center and back");
             });
         });
     }
@@ -462,28 +510,12 @@ fn leads(
     } = &mut op.strategy
     {
         widgets::dependent(ui, leads_on, |ui| {
-            d.row(ui, &link::HELICAL_LEADS, "helical_leads", |ui| {
+            d.row(ui, &travel::HELICAL_LEADS, "helical_leads", |ui| {
                 choice::toggle(ui, helical_leads, "rising with the thread, at its pitch");
             });
         });
-        d.row(ui, &link::THREAD_TO_CENTER, "lead_to_center", |ui| {
-            choice::toggle(ui, lead_to_center, "from the hole's centre and back");
+        d.row(ui, &travel::THREAD_TO_CENTER, "lead_to_center", |ui| {
+            choice::toggle(ui, lead_to_center, "from the hole's center and back");
         });
     }
-}
-
-/// Whether the cuts are put in another order to shorten travel, and turned
-/// round to do it.
-fn reorder(ui: &mut egui::Ui, d: &mut Form<Operation>, op: &mut Operation) {
-    d.row(ui, &link::REORDER, "linking.reorder", |ui| {
-        choice::toggle(ui, &mut op.linking.reorder, "to shorten travel");
-    });
-    // One that cuts both ways turns a pass round wherever that is
-    // nearer, asked or not.
-    let one_way = !op.strategy.cuts_both_ways();
-    widgets::dependent(ui, op.linking.reorder && one_way, |ui| {
-        d.row(ui, &link::REVERSE, "linking.allow_reverse", |ui| {
-            choice::toggle(ui, &mut op.linking.allow_reverse, "allow (changes climb)");
-        });
-    });
 }

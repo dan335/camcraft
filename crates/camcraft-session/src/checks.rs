@@ -439,7 +439,7 @@ fn adaptive_leftovers(
         .map(|l| {
             let room = if l.room.0 > 0.0 {
                 format!(
-                    ", with room for the tool's centre of {}, {} wide and {} long",
+                    ", with room for the tool's center of {}, {} wide and {} long",
                     u.area(l.room.0, 2),
                     u.len(l.room.1, 2),
                     u.len(l.room.2, 2)
@@ -1314,7 +1314,7 @@ fn operation_findings(
                         "The spiral's turns are up to {} apart, more than the stepover.",
                         u.len(r.pattern.widest, 3)
                     ),
-                    "The boundary is too far from its centre in places for one spiral to \
+                    "The boundary is too far from its center in places for one spiral to \
                      cover evenly. A rounder boundary, or two operations, would."
                         .into(),
                 ));
@@ -1329,7 +1329,7 @@ fn operation_findings(
                         if r.pattern.in_rings == 1 { "is" } else { "are" }
                     ),
                     "The boundary curves in too much there for one spiral from its edge to its \
-                     centre."
+                     center."
                         .into(),
                 ));
             }

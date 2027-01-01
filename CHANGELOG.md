@@ -4,6 +4,31 @@ What changed in each release, newest first. Each release's page
 ([Releases](https://github.com/dan335/camcraft/releases)) has the downloads and
 the same notes at more length.
 
+## Unreleased
+
+**See a program's G-code from the program.** Click a program under *NC programs*
+and press **View G-code**, or right-click it in the tree. The G-code opens under
+the view. Click a line to see the cut it makes. The tab it opens used to be
+called *Program*, and is now *G-code*.
+
+**An operation's settings are where you would look for them.** *Linking* is now
+**Entry & travel**: how the tool gets into the stock, onto its passes and between
+them. These moved:
+
+- To *Tool*: ramp feed, retract feed, slowing down in corners, and shaft and
+  holder.
+- To *Passes*: reordering and reversing passes, beside the order and direction.
+- To *Entry & travel*: entering closed pockets, and slot clearing.
+- To *Geometry*: slopes, and a trace's sideways compensation.
+
+**Plainer names.** *Optimal load* is *Width of cut*, *Multiple depths* is
+*Levels*, *Machine cavities* is *Enter closed pockets*, *Flat areas* is *Levels
+at flats*, *Shallow areas* is *Extra levels on shallow slopes*, *Feed
+optimization* is *Slow down in corners*, *Retraction* is *Lift to* and *Safe
+distance* is *Rapid clearance*, among others. The [job
+guide](docs/jobs.md) lists every setting with its name and tab. Your saved jobs
+open as they were and post the same G-code.
+
 ## 0.29.0 — 2026-12-30
 
 **NC programs, then machines, then programs.** *NC programs* in the tree now

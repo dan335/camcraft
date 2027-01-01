@@ -36,13 +36,13 @@ macro_rules! topics {
 }
 
 pub mod app;
+pub mod entry_travel;
 pub mod feeds;
 pub mod fixtures;
 pub mod geometry;
 pub mod heights;
 pub mod layout;
 pub mod library;
-pub mod linking;
 pub mod machine;
 pub mod model;
 pub mod passes;
@@ -58,13 +58,13 @@ pub fn named(id: &str) -> Option<&'static crate::help::Topic> {
     let (file, name) = id.split_once("::")?;
     let named = match file {
         "app" => app::NAMED,
+        "entry_travel" => entry_travel::NAMED,
         "feeds" => feeds::NAMED,
         "fixtures" => fixtures::NAMED,
         "geometry" => geometry::NAMED,
         "heights" => heights::NAMED,
         "layout" => layout::NAMED,
         "library" => library::NAMED,
-        "linking" => linking::NAMED,
         "machine" => machine::NAMED,
         "model" => model::NAMED,
         "program" => program::NAMED,
@@ -84,13 +84,13 @@ mod tests {
     fn every() -> impl Iterator<Item = &'static crate::help::Topic> {
         [
             app::ALL,
+            entry_travel::ALL,
             feeds::ALL,
             fixtures::ALL,
             geometry::ALL,
             heights::ALL,
             layout::ALL,
             library::ALL,
-            linking::ALL,
             machine::ALL,
             model::ALL,
             program::ALL,

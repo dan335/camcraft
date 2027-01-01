@@ -4,6 +4,10 @@
 plan); built on branch `program-view`. No program changes. · **Milestone:**
 unreleased
 
+The tab is called *G-code* since
+[decision 0137](0137-what-each-operation-tab-holds.md), and an NC program's
+panel opens it.
+
 ## Question
 
 The app shows a setup cut, move by move, but not the program the machine

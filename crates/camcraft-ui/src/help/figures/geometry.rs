@@ -39,7 +39,7 @@ pub fn containment(painter: &egui::Painter, rect: egui::Rect) {
     let s = Sketch::new(painter, rect, [0.0, 0.0], [100.0, 44.0]);
     let (half, r, y) = (8.0_f32, 4.0_f32, 24.0_f32);
     for (cx, name, shift) in [
-        (17.0_f32, "centre on", 0.0_f32),
+        (17.0_f32, "center on", 0.0_f32),
         (50.0, "inside", -r),
         (83.0, "outside", r),
     ] {

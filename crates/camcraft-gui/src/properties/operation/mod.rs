@@ -1,12 +1,12 @@
 //! An operation's panel, on tabs: the tool it cuts with ([`tool`]), its
 //! geometry, what it is kept to, what it cuts round and what is picked
 //! ([`geometry`]) with the faces it machines and avoids ([`surfaces`]), its
-//! heights ([`heights`]), its passes ([`passes`]), and how its passes are linked
-//! ([`linking`]).
+//! heights ([`heights`]), its passes ([`passes`]), and how the tool goes into
+//! the stock, onto its passes and between them ([`entry_travel`]).
 
+mod entry_travel;
 mod geometry;
 pub(in crate::properties) mod heights;
-mod linking;
 mod passes;
 mod surfaces;
 mod tool;
@@ -30,6 +30,13 @@ use camcraft_ui::form::Form;
 use camcraft_ui::measure::Measure;
 use camcraft_ui::theme;
 use camcraft_ui::widgets::{self, Tab, form};
+
+/// What `entry`'s setting left out is, in its entry's words ([`entries`]),
+/// the same for every operation: the panel says these, and what they come
+/// to after.
+fn words_of(entry: &entries::Entry) -> &'static str {
+    entry.words().unwrap_or_default()
+}
 
 /// Which tab an operation shows: the same for every operation, so moving between
 /// them keeps the place.
@@ -97,8 +104,8 @@ pub enum OperationTab {
     Heights,
     /// Its passes.
     Passes,
-    /// How its passes are linked.
-    Linking,
+    /// How the tool goes into the stock, onto its passes and between them.
+    EntryTravel,
 }
 
 const TABS: [OperationTab; 5] = [
@@ -106,7 +113,7 @@ const TABS: [OperationTab; 5] = [
     OperationTab::Geometry,
     OperationTab::Heights,
     OperationTab::Passes,
-    OperationTab::Linking,
+    OperationTab::EntryTravel,
 ];
 
 /// The tab an operation's setting is on, by its place (`passes.stepover`), as
@@ -118,7 +125,7 @@ pub fn tab_of(setting: &str) -> OperationTab {
         Some(entries::Tab::Tool) => OperationTab::Tool,
         Some(entries::Tab::Geometry) => OperationTab::Geometry,
         Some(entries::Tab::Heights) => OperationTab::Heights,
-        Some(entries::Tab::Linking) => OperationTab::Linking,
+        Some(entries::Tab::EntryTravel) => OperationTab::EntryTravel,
         Some(entries::Tab::Passes) | None => OperationTab::Passes,
     }
 }
@@ -267,11 +274,11 @@ pub(super) fn show(
             || s.boundary.as_ref().is_some_and(Result::is_err)
     });
     let tabs = [
-        Tab::new("Tool").flagged(tool_trouble),
-        Tab::new("Geometry").flagged(lost),
-        Tab::new("Heights"),
-        Tab::new("Passes"),
-        Tab::new("Linking"),
+        Tab::new(entries::Tab::Tool.name()).flagged(tool_trouble),
+        Tab::new(entries::Tab::Geometry.name()).flagged(lost),
+        Tab::new(entries::Tab::Heights.name()),
+        Tab::new(entries::Tab::Passes.name()),
+        Tab::new(entries::Tab::EntryTravel.name()),
     ];
     // Picking faces or edges starts on the tab that lists them.
     let geometry_tab = TABS.iter().position(|t| *t == OperationTab::Geometry);
@@ -292,7 +299,7 @@ pub(super) fn show(
     if picking.is_some_and(|p| p != page) {
         actions.push(PropAction::Disarm);
     }
-    let page = TABS.get(page).copied().unwrap_or(OperationTab::Linking);
+    let page = TABS.get(page).copied().unwrap_or(OperationTab::EntryTravel);
     // What each value comes to as the run would use it, worked out once.
     let resolved = doc
         .operation(setup, index)
@@ -326,7 +333,7 @@ pub(super) fn show(
                 doc,
                 (m, libraries),
                 (setup, index),
-                (tool_name, &resolved),
+                (tool_name, &resolved, &started),
                 actions,
             );
         }
@@ -369,10 +376,10 @@ pub(super) fn show(
             );
             d.apply(op);
         }
-        OperationTab::Linking => {
+        OperationTab::EntryTravel => {
             let op = doc.operation_mut(setup, index)?;
             let mut d = form(op);
-            linking::linking(ui, m, (op, &resolved), &mut d, diameter);
+            entry_travel::entry_travel(ui, m, (op, &resolved), &mut d, diameter);
             d.apply(op);
         }
     }

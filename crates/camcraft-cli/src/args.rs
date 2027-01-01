@@ -196,7 +196,7 @@ pub struct JobArgs {
 
     /// Write, in place of its own programs, one program that resumes the
     /// setup at this operation: its number in the setup, from 1, or its
-    /// name. It is the program the app's Program tab shows, as its machine
+    /// name. It is the program the app's G-code tab shows, as its machine
     /// (`--machine`, or the first that cuts the setup) posts it, from the
     /// operation's start, or the move `--from-move` names, and named for
     /// where it starts: `top-from-03-1520.nc`. Written into the program's

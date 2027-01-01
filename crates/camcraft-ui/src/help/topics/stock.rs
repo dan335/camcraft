@@ -40,7 +40,7 @@ topics! {
     SIZE: "Size",
         "How long the block is along each axis.";
     POSITION: "Position",
-        "Where the block sits along each axis: centred on the models, past one side of them, or at a coordinate.";
+        "Where the block sits along each axis: centered on the models, past one side of them, or at a coordinate.";
     OFFSET: "Offset",
         "How far the block's side is past the models' side, or the coordinate of its low side.";
     MARGIN_X: "X margin",

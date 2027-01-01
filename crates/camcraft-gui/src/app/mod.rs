@@ -997,6 +997,7 @@ impl App {
             }
             BrowserAction::Post(program) => self.post_programs(ctx, id, vec![program], false),
             BrowserAction::PostAll => self.post_all(ctx, id),
+            BrowserAction::ShowGcode(program) => self.show_gcode(ctx, id, program),
             BrowserAction::ShowFolder(program) => self.show_program_folder(id, &program),
             BrowserAction::Resume(setup, op) => {
                 self.resume_from(ctx, id, &setup, camcraft_session::ResumeAt { op, at: 0 });
@@ -1047,6 +1048,7 @@ impl App {
                 }
                 PropAction::Post(program) => self.post_programs(&ctx, id, vec![program], false),
                 PropAction::PostAll => self.post_all(&ctx, id),
+                PropAction::ShowGcode(program) => self.show_gcode(&ctx, id, program),
                 PropAction::ShowFolder(program) => self.show_program_folder(id, &program),
                 PropAction::PickTool(setup, op) => {
                     if let Some(doc) = self.find(id) {
@@ -1515,7 +1517,7 @@ impl App {
         if let Some(doc) = self.doc() {
             let geometry = self.operation_tab == Some(properties::OperationTab::Geometry);
             self.picking.decorate(doc.id, geometry, &mut content);
-            // The move the Program tab's lit line does, lit in the view
+            // The move the G-code tab's lit line does, lit in the view
             // where nothing else is.
             let lit = doc
                 .shown_setup()

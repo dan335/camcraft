@@ -188,7 +188,7 @@ pub(super) fn stock(
                     widgets::button(ui, Variant::Secondary, Size::Sm, None, "Fit to the models")
                 })
                 .inner
-                .on_hover_text("Size it to the models, centred on them")
+                .on_hover_text("Size it to the models, centered on them")
                 .clicked()
                 && let Some(f) = fit
             {
@@ -420,7 +420,7 @@ fn axes(ui: &mut egui::Ui, d: &mut Form<StockSpec>, m: Measure, b: &mut FixedBox
 fn place_choice(ui: &mut egui::Ui, axis: &Axis, p: &mut Place) {
     let at = format!("at {}", axis.letter);
     let text = |p: &Place| match p {
-        Place::Center {} => "centred",
+        Place::Center {} => "centered",
         Place::Min { .. } => axis.low,
         Place::Max { .. } => axis.high,
         Place::At { .. } => at.as_str(),
@@ -430,7 +430,7 @@ fn place_choice(ui: &mut egui::Ui, axis: &Axis, p: &mut Place) {
         .width(PLACE_WIDTH)
         .show(ui, |list| {
             for (choice, why) in [
-                (Place::Center {}, "Centred on the models"),
+                (Place::Center {}, "Centered on the models"),
                 (Place::Min { offset: keep }, axis.low_hint),
                 (Place::Max { offset: keep }, axis.high_hint),
                 (

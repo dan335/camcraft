@@ -22,7 +22,7 @@ use camcraft_job::say::Lengths;
 
 /// CC120 of an operation as the run made it, `made`, cut with `tool`;
 /// `tolerance` the job's, the least material counted. None where the tool
-/// does not say it cannot cut at its centre.
+/// does not say it cannot cut at its center.
 pub(crate) fn finding(
     tool: &ToolSpec,
     made: &OperationResult,
@@ -49,11 +49,11 @@ pub(crate) fn finding(
     };
     let Some(&(at, to, _)) = into.first() else {
         let message = if straight_down == 0 {
-            "The tool does not cut at its centre, and never goes straight down.".to_string()
+            "The tool does not cut at its center, and never goes straight down.".to_string()
         } else {
             let s = if straight_down == 1 { "" } else { "s" };
             format!(
-                "The tool does not cut at its centre, and goes straight down {straight_down} \
+                "The tool does not cut at its center, and goes straight down {straight_down} \
                  time{s}, each into air or what was cut before."
             )
         };
@@ -83,7 +83,7 @@ pub(crate) fn finding(
         code: "CC120",
         message: format!(
             "This operation goes straight down into the stock {times}, first at {}, with a tool \
-             that does not cut at its centre. That breaks the tool. {how_far} Do not run this \
+             that does not cut at its center. That breaks the tool. {how_far} Do not run this \
              program.",
             u.xyz(to)
         ),
@@ -104,18 +104,18 @@ fn what_to_change(r: &Resolved) -> String {
     let ramps = offered
         .iter()
         .any(|e| matches!(e, Entry::Helix | Entry::Ramp));
-    let centre = "or cut with a tool that cuts at its centre";
+    let center = "or cut with a tool that cuts at its center";
     match r.linking.entry {
         Some(Entry::Plunge) if ramps => {
-            format!("Enter by helix or ramp (Linking, Entry), {centre}.")
+            format!("Enter by helix or ramp (Entry & travel, Entry), {center}.")
         }
         Some(_) if ramps => format!(
             "Where it went straight down, no helix or ramp had room. Clear room there first \
-             with a smaller tool, {centre}."
+             with a smaller tool, {center}."
         ),
         _ => format!(
             "This operation has no helix or ramp entry. Clear the stock there first with one \
-             that enters by helix or ramp, {centre}."
+             that enters by helix or ramp, {center}."
         ),
     }
 }
@@ -194,7 +194,7 @@ mod tests {
         assert_eq!(
             failed.message,
             "This operation goes straight down into the stock once, first at X10.000 Y-5.000 \
-             Z-3.000, with a tool that does not cut at its centre. That breaks the tool. It goes \
+             Z-3.000, with a tool that does not cut at its center. That breaks the tool. It goes \
              up to 2.00 mm into the stock. Do not run this program."
         );
         // Parallel finishing has no entry to change.

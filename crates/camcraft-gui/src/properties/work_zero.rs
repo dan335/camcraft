@@ -111,7 +111,7 @@ pub(super) fn show(
                 Some(Icon::MousePointerClick),
                 "Select in view…",
             )
-            .on_hover_text("a corner, a round edge's centre, or a corner or side of the stock")
+            .on_hover_text("a corner, a round edge's center, or a corner or side of the stock")
             .clicked()
             {
                 actions.push(PropAction::Arm(slot.clone()));

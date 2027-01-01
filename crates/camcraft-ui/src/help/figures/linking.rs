@@ -61,7 +61,7 @@ pub fn safe_distance(painter: &egui::Painter, rect: egui::Rect) {
     s.dim(
         [72.0, surface],
         [72.0, safe],
-        "safe distance",
+        "clearance",
         Align2::LEFT_CENTER,
         true,
     );
@@ -84,7 +84,7 @@ pub fn stay_down(painter: &egui::Painter, rect: egui::Rect) {
     s.dim(
         [28.0, 20.0],
         [46.0, 20.0],
-        "stay down",
+        "stay-down distance",
         Align2::CENTER_BOTTOM,
         true,
     );
@@ -266,7 +266,7 @@ pub fn lift_height(painter: &egui::Painter, rect: egui::Rect) {
     s.dim(
         [26.0, y],
         [26.0, y + lift],
-        "lift height",
+        "lift",
         Align2::RIGHT_CENTER,
         true,
     );

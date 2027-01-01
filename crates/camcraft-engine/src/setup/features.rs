@@ -133,7 +133,7 @@ pub enum FeatureError {
     /// The tool does not fit inside the boundary.
     #[error(
         "a {diameter:.3} mm tool does not fit inside the machining boundary; make it larger, \
-         or let the tool's centre reach it"
+         or let the tool's center reach it"
     )]
     NoRoom {
         /// The tool's diameter.

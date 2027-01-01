@@ -58,7 +58,7 @@ const WORKER_QUIET: Duration = Duration::from_secs(600);
 /// job's models, once it has opened) has finished too: for as long as it is
 /// still saying something, however busy the machine is, and until it has
 /// said nothing for [`WORKER_QUIET`].
-fn settle(harness: &mut Harness<'_, App>) {
+pub(crate) fn settle(harness: &mut Harness<'_, App>) {
     let mut heard = harness.state().worker_heard_for_snapshot();
     let mut since = Instant::now();
     loop {
@@ -649,7 +649,7 @@ fn main_window_after_a_run() {
         panic!("the click did not set the work zero: {origin:?}");
     };
     assert_eq!(point.snap, camcraft_job::Snap::CircleCenter);
-    println!("work zero on {point:?}, rim centre was {centre}");
+    println!("work zero on {point:?}, rim center was {centre}");
     // Back as it was, for the shots after.
     h.state_mut().doc_for_snapshot().unwrap().undo();
     h.run_steps(2);
@@ -2132,7 +2132,7 @@ fn setup_panel() {
         (1, "operation_geometry"),
         (2, "operation_heights"),
         (3, "operation_passes"),
-        (4, "operation_linking"),
+        (4, "operation_entry_travel"),
     ] {
         ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), tab));
         h.run_steps(3);
@@ -2259,7 +2259,7 @@ fn setup_panel() {
             *lift_height = 1.0;
         }
         op.passes.smoothing = true;
-        // Its optimal load from the tool, and a stepdown that cannot be
+        // Its width of cut from the tool, and a stepdown that cannot be
         // worked out: the one in the accent, the other in red.
         op.expressions
             .insert("passes.stepover".into(), "tool_diameter * 0.2".into());
@@ -2270,10 +2270,13 @@ fn setup_panel() {
     shoot(&mut h, "operation_passes_adaptive");
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 4_usize));
     h.run_steps(3);
-    shoot(&mut h, "operation_linking_adaptive");
+    shoot(&mut h, "operation_entry_travel_adaptive");
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 1_usize));
     h.run_steps(3);
     shoot(&mut h, "operation_geometry_adaptive");
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 0_usize));
+    h.run_steps(3);
+    shoot(&mut h, "operation_tool_adaptive");
 
     // The finish made a 3D spiral: its passes, a maximum stepover, climb or
     // conventional and middle out or outside in; and its geometry, the
@@ -4929,7 +4932,7 @@ passes = {{ stepdown = 3.0, feed = 1500.0 }}
     shoot(&mut h, "lego_2d_profile_passes");
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 4_usize));
     h.run_steps(4);
-    shoot(&mut h, "lego_2d_profile_linking");
+    shoot(&mut h, "lego_2d_profile_entry_travel");
 
     h.state_mut().start_run(&ctx);
     settle(&mut h);
@@ -5157,7 +5160,7 @@ fn help_popups() {
         topics::geometry::ALL,
         topics::heights::ALL,
         topics::passes::ALL,
-        topics::linking::ALL,
+        topics::entry_travel::ALL,
         topics::library::ALL,
         topics::stock::ALL,
         topics::setup::ALL,
@@ -7803,7 +7806,7 @@ fn the_dock() {
     dock_text_apart(&mut h, "a model, narrow");
 }
 
-/// The dock's Program tab ([decision 0121]) on the example job: posted for
+/// The dock's G-code tab ([decision 0121]) on the example job: posted for
 /// the machine shown, the line the machine is on lit while it plays and
 /// kept in sight; a line clicked, the playhead at the end of its move and
 /// the move lit in the view; finishing selected in the tree, its first line
@@ -7868,7 +7871,7 @@ fn the_program_tab() {
     h.run_steps(3);
     h.get_by_label(crate::dock::OPEN).click();
     h.run_steps(3);
-    h.get_by_label("Program").click();
+    h.get_by_label("G-code").click();
     h.run_steps(3);
     // Posted by the worker.
     settle(&mut h);

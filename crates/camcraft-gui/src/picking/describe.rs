@@ -28,9 +28,9 @@ pub fn describe_box_point(x: Along, y: Along, z: Along) -> String {
         (Some(z), None, Some(x)) => format!("middle of the {z}'s {x} edge"),
         (None, Some(y), Some(x)) => format!("middle of the {y}-{x} upright edge"),
         (Some(s), None, None) | (None, Some(s), None) | (None, None, Some(s)) => {
-            format!("centre of the {s}")
+            format!("center of the {s}")
         }
-        (None, None, None) => "centre".to_string(),
+        (None, None, None) => "center".to_string(),
     }
 }
 
@@ -146,8 +146,8 @@ pub fn describe_point(body: &Body, model: &str, snap: Snap, index: u32, m: Measu
     match snap {
         Snap::Vertex => format!("Corner {index} on '{model}'"),
         Snap::CircleCenter => match describe_circle(body, index, m) {
-            Some(c) => format!("Centre of the {c} on '{model}'"),
-            None => format!("Centre of edge {index} on '{model}'"),
+            Some(c) => format!("Center of the {c} on '{model}'"),
+            None => format!("Center of edge {index} on '{model}'"),
         },
         Snap::EdgeMiddle => {
             let long = body
@@ -185,7 +185,7 @@ mod tests {
             "Ø0.315 circle"
         );
         let centre = describe_point(&body, "p", Snap::CircleCenter, rim, Measure::Imperial);
-        assert_eq!(centre, "Centre of the Ø0.315 circle on 'p'");
+        assert_eq!(centre, "Center of the Ø0.315 circle on 'p'");
         assert!(describe_edge(&body, "p", rim, Measure::Imperial).contains("Ø0.315 circle"));
     }
 

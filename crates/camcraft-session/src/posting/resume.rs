@@ -2,7 +2,7 @@
 //! power went or the job was stopped, a program of the setup that starts at
 //! an operation, or at a move of it, and does the rest.
 //!
-//! It is the program the app's *Program* tab shows, as the program
+//! It is the program the app's *G-code* tab shows, as the program
 //! posts it for the machine the setup was generated for ([`crate::listing`]):
 //! of the files that program writes of the setup, the one that holds the
 //! operation, from the move asked, and the files after it, which posting

@@ -1582,7 +1582,7 @@ passes = { smoothing = true, smoothing_tolerance = 0.01 }
 Helices are fitted too, about Z: a ramp round a ring is a few `G2`s or `G3`s
 falling as they turn.
 
-**Feed optimisation** (`passes.feed_optimization`, off by default):
+**Slowing down in corners** (`passes.feed_optimization`, off by default):
 cuts are slowed into and out of their sharp corners and round
 their tight arcs, where the tool is wrapped in more stock than along the
 walls ([decision 0016](decisions/0016-feed-optimisation.md)). A corner turns by
@@ -1729,22 +1729,23 @@ in along a slot down the area's middle instead, each lap no deeper than
 `ramp_stepdown`, or a third of the tool's diameter where the job gives none.
 
 Neither a helix nor a ramp round a ring goes down more in one lap than the
-*most per lap* (`ramp_stepdown`): the
+*maximum depth per lap* (`ramp_stepdown`): the
 operation's stepdown, or the tool's diameter without one; the
 lesser of that and the ramp angle holds. With a helix or a plunge, from one
 depth of a ring to the next the tool stays down: off the ring along the lead,
 across to where the next depth's way in starts, and down it.
 
-**Linking** is how the tool moves between cuts
+**Linking** is how the tool moves between cuts, most of it on the app's
+*Entry & travel* tab
 ([decision 0004](decisions/0004-linking-and-entries.md), and for 2D
 [decision 0006](decisions/0006-2d-linking-and-arcs.md)). It rapids down to the
-*safe distance* (2 mm) above the stock under it and feeds from there, and feeds
+*rapid clearance* (`safe_distance`, 2 mm) above the stock under it and feeds from there, and feeds
 out of a cut only that far before rapiding. It arrives at the clearance height
 above the first cut, and leaves the last at it, raised where it is lower to
 the highest the stock stands anywhere as the operation starts and the safe
 distance over that: where the tool comes from and goes to is not known, and
-it goes across at that height. Between cuts it goes across as its *retraction*
-says: `"minimum"` (the default), the safe distance over the stock under the
+it goes across at that height. Between cuts it goes across as its *lift to*
+(`retraction`) says: `"minimum"` (the default), the safe distance over the stock under the
 way across as the operation found it; `"full"`, the retract height, or higher
 where the stock is. With the minimum, a link from a cut over one part of the
 setup to a cut over another (copies on a sheet, two models side by side, one
@@ -2480,16 +2481,16 @@ them:
 | Operation | Stock to leave, roughing in metal | 0.2 mm | 0.01 in |
 | Operation | Shank clearance | 1 mm | 0.04 in |
 | Operation | Holder clearance | 5 mm | 0.2 in |
-| Operation | Safe distance | 2 mm | 0.08 in |
-| Operation | Adaptive lift height | 0.2 mm | 0.01 in |
-| Operation | Adaptive minimum shallow stepdown | 0.5 mm | 0.02 in |
-| Operation | Adaptive maximum shallow stepover | 2 mm | 0.08 in |
+| Operation | Rapid clearance | 2 mm | 0.08 in |
+| Operation | Adaptive stay-down lift | 0.2 mm | 0.01 in |
+| Operation | Adaptive closest extra levels | 0.5 mm | 0.02 in |
+| Operation | Adaptive widest terrace | 2 mm | 0.08 in |
 | Operation | Pocket clearing's shortest ring | 3 mm | 0.125 in |
 | Operation | Drilling's peck, when ticked | 2 mm | 0.08 in |
 | Operation | Drilling's break-through | 1 mm | 0.04 in |
 | Operation | Bore pitch | 1 mm | 0.04 in |
 | Operation | Thread pitch | 1 mm | 0.05 in |
-| Operation | Slot ramp clearance height | 2.5 mm | 0.1 in |
+| Operation | Slot ramp's start above Top | 2.5 mm | 0.1 in |
 | Operation | Chamfer tip offset | 1 mm | 0.04 in |
 | Tool | Diameter | 6 mm | 0.25 in |
 | Tool | Thread mill pitch | 1 mm | 0.05 in |
@@ -2709,7 +2710,7 @@ to it ([decision 0085](decisions/0085-an-operation-resolved.md)).
 | `heights.bottom.offset` | every strategy | a length, mm; finite | 0 | (Heights) |
 | `passes` | every strategy | a table | given, each of its settings as left out | (Passes) |
 | `passes.stepover` | all but adaptive, adaptive-2d, 3d-spiral, grain-finish | a length, mm; finite and greater than zero | 1 | Stepover (Passes) |
-| `passes.stepover` | adaptive, adaptive-2d | a length, mm; finite and greater than zero | 1 | Optimal load (Passes) |
+| `passes.stepover` | adaptive, adaptive-2d | a length, mm; finite and greater than zero | 1 | Width of cut (Passes) |
 | `passes.stepover` | 3d-spiral, grain-finish | a length, mm; finite and greater than zero | 1 | Maximum stepover (Passes) |
 | `passes.stepdown` | every strategy | a length, mm; finite and greater than zero | none: the whole depth in one level | Stepdown (Passes) |
 | `passes.fine_stepdown` | every strategy | a length, mm; finite and greater than zero | none | Fine stepdown (Passes) |
@@ -2720,69 +2721,69 @@ to it ([decision 0085](decisions/0085-an-operation-resolved.md)).
 | `passes.max_cut_step` | every strategy | a length, mm; finite and greater than zero | 0.5 | Largest drop while cutting (Passes) |
 | `passes.rpm` | every strategy | a speed, rev/min; greater than zero | the tool's | Spindle or Surface speed (Tool) |
 | `passes.finishing` | every strategy | a table | none | Finishing passes (Passes) |
-| `passes.finishing.passes` | every strategy | a count; at least one | one | Passes (Passes) |
+| `passes.finishing.passes` | every strategy | a count; at least one | one | Number of passes (Passes) |
 | `passes.finishing.stepover` | every strategy | a length, mm; finite and greater than zero | a tenth of the tool | Stepover (Passes) |
 | `passes.finishing.feed` | every strategy | a feed, mm/min; finite and greater than zero | the cutting feed | Finishing feed (Passes) |
-| `passes.finishing.repeat` | every strategy | `true` or `false` | `false` | Repeat (Passes) |
+| `passes.finishing.repeat` | every strategy | `true` or `false` | `false` | Repeat last pass (Passes) |
 | `passes.smoothing` | every strategy | `true` or `false` | `false` | Smoothing (Passes) |
 | `passes.smoothing_tolerance` | every strategy | a length, mm; finite and greater than zero | the job's tolerance | Smoothing tolerance (Passes) |
-| `passes.feed_optimization` | every strategy | a table | none | Feed optimization (Passes) |
-| `passes.feed_optimization.max_directional_change` | every strategy | an angle, degrees; between 0 and 180 degrees | 25 | Maximum directional change (Passes) |
-| `passes.feed_optimization.reduced_feed_radius` | every strategy | a length, mm; finite and at least zero | a twentieth of the tool | Reduced feed radius (Passes) |
-| `passes.feed_optimization.reduced_feed_distance` | every strategy | a length, mm; finite and at least zero | a fifth of the tool | Reduced feed distance (Passes) |
-| `passes.feed_optimization.reduced_feed` | every strategy | a feed, mm/min; finite and greater than zero | half the cutting feed | Reduced feedrate (Passes) |
-| `passes.feed_optimization.only_inner_corners` | every strategy | `true` or `false` | `true` | Only inner corners (Passes) |
+| `passes.feed_optimization` | every strategy | a table | none | Slow down in corners (Tool) |
+| `passes.feed_optimization.max_directional_change` | every strategy | an angle, degrees; between 0 and 180 degrees | 25 | Slow at turns over (Tool) |
+| `passes.feed_optimization.reduced_feed_radius` | every strategy | a length, mm; finite and at least zero | a twentieth of the tool | Slow on arcs under (Tool) |
+| `passes.feed_optimization.reduced_feed_distance` | every strategy | a length, mm; finite and at least zero | a fifth of the tool | Slow-down distance (Tool) |
+| `passes.feed_optimization.reduced_feed` | every strategy | a feed, mm/min; finite and greater than zero | half the cutting feed | Corner feed (Tool) |
+| `passes.feed_optimization.only_inner_corners` | every strategy | `true` or `false` | `true` | Only inner corners (Tool) |
 | `passes.use_grain` | every strategy | `true` or `false` | `false` | Use grain direction (Passes) |
 | `passes.against_grain_feed` | every strategy | a percentage; a percentage above 0, up to 100 | 50 | Feed against the grain (Passes) |
-| `passes.holder` | every strategy | a table | given, each of its settings as left out | (Passes) |
-| `passes.holder.mode` | every strategy | `"off"`, `"pull-away"`, `"trim"`, `"fail"` | `"off"` | Shaft and holder (Passes) |
-| `passes.holder.shank_clearance` | every strategy | a length, mm; any | 1 | Shaft clearance (Passes) |
-| `passes.holder.holder_clearance` | every strategy | a length, mm; any | 5 | Holder clearance (Passes) |
-| `linking` | every strategy | a table | given, each of its settings as left out | (Linking) |
-| `linking.retract_feed` | every strategy | a feed, mm/min; finite and greater than zero | 1500 | Retract feed (Linking) |
+| `passes.holder` | every strategy | a table | given, each of its settings as left out | (Tool) |
+| `passes.holder.mode` | every strategy | `"off"`, `"pull-away"`, `"trim"`, `"fail"` | `"off"` | Shaft and holder (Tool) |
+| `passes.holder.shank_clearance` | every strategy | a length, mm; any | 1 | Shaft clearance (Tool) |
+| `passes.holder.holder_clearance` | every strategy | a length, mm; any | 5 | Holder clearance (Tool) |
+| `linking` | every strategy | a table | given, each of its settings as left out | (Entry & travel) |
+| `linking.retract_feed` | every strategy | a feed, mm/min; finite and greater than zero | 1500 | Retract feed (Tool) |
 | `linking.plunge_feed` | every strategy | a feed, mm/min; finite and greater than zero | 300 | Plunge feed or Feed a revolution (Tool) |
-| `linking.reorder` | every strategy | `true` or `false` | `true` | Reorder passes (Linking) |
-| `linking.allow_reverse` | every strategy | `true` or `false` | `false` | Reverse passes (Linking) |
-| `linking.safe_distance` | every strategy | a length, mm; finite and at least zero | 2 | Safe distance (Linking) |
-| `linking.stay_down` | every strategy | a length, mm; finite and at least zero | the strategy's own | Stay down (Linking) |
-| `linking.lead_radius` | every strategy | a length, mm; finite and at least zero | a tenth of the tool | Lead radius (Linking) |
-| `linking.ramp_angle` | every strategy | an angle, degrees; greater than 0 and less than 90 degrees | 2 | Ramp angle (Linking) |
-| `linking.ramp_feed` | every strategy | a feed, mm/min; finite and greater than zero | 60% of the cutting feed | Ramp feed (Linking) |
-| `linking.leads` | every strategy | a table | given, each of its settings as left out | Leads (Linking) |
-| `linking.leads.radius` | every strategy | a length, mm; finite and greater than zero | a tenth of the tool | Arc radius (Linking) |
-| `linking.leads.sweep` | every strategy | an angle, degrees; greater than 0 and at most 180 degrees | 90 | Arc sweep (Linking) |
-| `linking.leads.straight` | every strategy | a length, mm; finite and at least zero | a tenth of the tool | Straight (Linking) |
-| `linking.leads.vertical` | every strategy | a length, mm; finite and at least zero | a tenth of the tool | Vertical radius (Linking) |
-| `linking.retraction` | every strategy | `"minimum"`, `"full"` | `"minimum"` | Retraction (Linking) |
-| `linking.entry` | every strategy | `"helix"`, `"plunge"`, `"ramp"` | the strategy's first | Entry (Linking) |
-| `linking.helix_diameter` | every strategy | a length, mm; finite and greater than zero | the strategy's own for the tool | Helix diameter (Linking) |
-| `linking.ramp_stepdown` | all but slot | a length, mm; finite and greater than zero | the stepdown, else the tool's diameter | Most per lap (Linking) |
-| `linking.ramp_stepdown` | slot | a length, mm; finite and greater than zero | the stepdown, else a tenth of the tool or 0.75 of its flutes if less | Maximum ramp stepdown (Linking) |
+| `linking.reorder` | every strategy | `true` or `false` | `true` | Reorder passes (Passes) |
+| `linking.allow_reverse` | every strategy | `true` or `false` | `false` | Allow reversing (Passes) |
+| `linking.safe_distance` | every strategy | a length, mm; finite and at least zero | 2 | Rapid clearance (Entry & travel) |
+| `linking.stay_down` | every strategy | a length, mm; finite and at least zero | the strategy's own | Stay-down distance (Entry & travel) |
+| `linking.lead_radius` | every strategy | a length, mm; finite and at least zero | a tenth of the tool | Vertical lead radius (Entry & travel) |
+| `linking.ramp_angle` | every strategy | an angle, degrees; greater than 0 and less than 90 degrees | 2 | Ramp angle (Entry & travel) |
+| `linking.ramp_feed` | every strategy | a feed, mm/min; finite and greater than zero | 60% of the cutting feed | Ramp feed (Tool) |
+| `linking.leads` | every strategy | a table | given, each of its settings as left out | Leads (Entry & travel) |
+| `linking.leads.radius` | every strategy | a length, mm; finite and greater than zero | a tenth of the tool | Arc radius (Entry & travel) |
+| `linking.leads.sweep` | every strategy | an angle, degrees; greater than 0 and at most 180 degrees | 90 | Arc sweep (Entry & travel) |
+| `linking.leads.straight` | every strategy | a length, mm; finite and at least zero | a tenth of the tool | Straight length (Entry & travel) |
+| `linking.leads.vertical` | every strategy | a length, mm; finite and at least zero | a tenth of the tool | Vertical radius (Entry & travel) |
+| `linking.retraction` | every strategy | `"minimum"`, `"full"` | `"minimum"` | Lift to (Entry & travel) |
+| `linking.entry` | every strategy | `"helix"`, `"plunge"`, `"ramp"` | the strategy's first | Entry (Entry & travel) |
+| `linking.helix_diameter` | every strategy | a length, mm; finite and greater than zero | the strategy's own for the tool | Helix diameter (Entry & travel) |
+| `linking.ramp_stepdown` | all but slot | a length, mm; finite and greater than zero | the stepdown, else the tool's diameter | Maximum depth per lap (Entry & travel) |
+| `linking.ramp_stepdown` | slot | a length, mm; finite and greater than zero | the stepdown, else a tenth of the tool or 0.75 of its flutes if less | Maximum ramp depth (Entry & travel) |
 | `angle` | face | an angle, degrees; finite | 0 | Pass angle (Passes) |
-| `slope_from` | scallop, contour, ramp, project, morph, spiral, radial, morphed-spiral | an angle, degrees; at least 0 and less than 90 degrees | 0 | Slopes (Passes) |
-| `slope_to` | scallop, contour, ramp, project, morph, spiral, radial, morphed-spiral | an angle, degrees; greater than slope_from and at most 90 degrees | 90 | Slopes (Passes) |
+| `slope_from` | scallop, contour, ramp, project, morph, spiral, radial, morphed-spiral | an angle, degrees; at least 0 and less than 90 degrees | 0 | Slopes (Geometry) |
+| `slope_to` | scallop, contour, ramp, project, morph, spiral, radial, morphed-spiral | an angle, degrees; greater than slope_from and at most 90 degrees | 90 | Slopes (Geometry) |
 | `direction` | adaptive, adaptive-2d | `"both-ways"`, `"climb"`, `"conventional"` | `"climb"` | Direction (Passes) |
-| `flat_areas` | adaptive, pocket-clearing | `true` or `false` | `true` | Flat areas (Passes) |
-| `machine_cavities` | adaptive | `true` or `false` | `true` | Machine cavities (Passes) |
-| `min_cutting_radius` | adaptive, adaptive-2d | a length, mm; finite and at least zero | 0: none: into every corner | Minimum cutting radius (Passes) |
+| `flat_areas` | adaptive, pocket-clearing | `true` or `false` | `true` | Levels at flats (Passes) |
+| `machine_cavities` | adaptive | `true` or `false` | `true` | Enter closed pockets (Entry & travel) |
+| `min_cutting_radius` | adaptive, adaptive-2d | a length, mm; finite and at least zero | 0: none: into every corner | Minimum corner radius (Passes) |
 | `order` | adaptive, adaptive-2d | `"by-depth"`, `"by-area"` | `"by-depth"` | Order (Passes) |
 | `rest_machining` | adaptive | `true` or `false` | `false` | (Geometry) |
 | `ignore_stock_less_than` | adaptive | a length, mm; finite and at least zero | 0 | Ignore stock less than (Geometry) |
-| `min_flat_stepdown` | adaptive | a length, mm; finite and at least zero | 0: none | Minimum stepdown (Passes) |
-| `min_axial_engagement` | adaptive | a length, mm; finite and at least zero | 0: none | Minimum axial engagement (Passes) |
-| `shallow_areas` | adaptive | `true` or `false` | `false` | Shallow areas (Passes) |
-| `min_shallow_stepdown` | adaptive | a length, mm; finite and greater than zero | 0.5 | Minimum shallow stepdown (Passes) |
-| `max_shallow_stepover` | adaptive | a length, mm; finite and greater than zero | 2 | Maximum shallow stepover (Passes) |
-| `slot_clearing` | adaptive, adaptive-2d | `true` or `false` | `false` | Slot clearing (Passes) |
+| `min_flat_stepdown` | adaptive | a length, mm; finite and at least zero | 0: none | Smallest step to a flat (Passes) |
+| `min_axial_engagement` | adaptive | a length, mm; finite and at least zero | 0: none | Minimum depth of cut (Passes) |
+| `shallow_areas` | adaptive | `true` or `false` | `false` | Extra levels on shallow slopes (Passes) |
+| `min_shallow_stepdown` | adaptive | a length, mm; finite and greater than zero | 0.5 | Closest extra levels (Passes) |
+| `max_shallow_stepover` | adaptive | a length, mm; finite and greater than zero | 2 | Widest terrace (Passes) |
+| `slot_clearing` | adaptive, adaptive-2d | `true` or `false` | `false` | Slot clearing (Entry & travel) |
 | `slot_width` | adaptive, adaptive-2d | a length, mm; any | 0: the tool's width |  |
-| `stay_down_level` | adaptive | a percentage; a percentage from 0 to 100 | 100 | Stay-down level (Linking) |
-| `stay_down_level` | adaptive-2d | a percentage; a percentage from 0 to 100 | 0 | Stay-down level (Linking) |
-| `stay_down_clearance` | adaptive, adaptive-2d | a length, mm; finite and at least zero | 0 | Stay-down clearance (Linking) |
-| `lift_height` | adaptive, adaptive-2d | a length, mm; finite and at least zero | 0 | Lift height (Linking) |
+| `stay_down_level` | adaptive | a percentage; a percentage from 0 to 100 | 100 | Stay-down detour (Entry & travel) |
+| `stay_down_level` | adaptive-2d | a percentage; a percentage from 0 to 100 | 0 | Stay-down detour (Entry & travel) |
+| `stay_down_clearance` | adaptive, adaptive-2d | a length, mm; finite and at least zero | 0 | Stay-down clearance (Entry & travel) |
+| `lift_height` | adaptive, adaptive-2d | a length, mm; finite and at least zero | 0 | Stay-down lift (Entry & travel) |
 | `feed_from_cut` | adaptive, adaptive-2d | `true` or `false` | `false` |  |
 | `direction` | 3d-spiral, grain-finish | `"both-ways"`, `"climb"`, `"conventional"` | `"climb"` | Direction (Passes) |
 | `order` | 3d-spiral | `"outside-in"`, `"inside-out"` | `"inside-out"` | Order (Passes) |
-| `split` | grain-finish | an angle, degrees; between 0 and 90 degrees | 22.5 | Split (Passes) |
+| `split` | grain-finish | an angle, degrees; between 0 and 90 degrees | 22.5 | Lines on slopes under (Passes) |
 | `direction` | contour | `"both-ways"`, `"climb"`, `"conventional"` | `"climb"` | Direction (Passes) |
 | `order` | contour | `"by-depth"`, `"by-area"` | `"by-depth"` | Order (Passes) |
 | `direction` | face | `"both-ways"`, `"climb"`, `"conventional"` | `"both-ways"` | Direction (Passes) |
@@ -2796,16 +2797,16 @@ to it ([decision 0085](decisions/0085-an-operation-resolved.md)).
 | `direction` | scallop | `"both-ways"`, `"climb"`, `"conventional"` | `"climb"` | Direction (Passes) |
 | `order` | scallop, flat | `"outside-in"`, `"inside-out"` | `"outside-in"` | Order (Passes) |
 | `direction` | flat, ramp | `"both-ways"`, `"climb"`, `"conventional"` | `"climb"` | Direction (Passes) |
-| `flat_areas` | ramp | `true` or `false` | `true` | Flat areas (Passes) |
+| `flat_areas` | ramp | `true` or `false` | `true` | Levels at flats (Passes) |
 | `direction` | pencil | `"both-ways"`, `"climb"`, `"conventional"` | `"both-ways"` | Direction (Passes) |
 | `bitangency_angle` | pencil | an angle, degrees; greater than 0 and less than 180 degrees | 20 | Bitangency angle (Passes) |
 | `overthickness` | pencil | a length, mm; finite and at least zero | 0 | Overthickness (Passes) |
-| `stepovers` | pencil | a count; any | 0 | Number of stepovers (Passes) |
+| `stepovers` | pencil | a count; any | 0 | Passes each side (Passes) |
 | `direction` | project | `"both-ways"`, `"one-way"`, `"other-way"` | `"both-ways"` | Direction (Passes) |
 | `axial_offset` | project | a length, mm; finite | 0 | Axial offset (Passes) |
 | `direction` | morph | `"both-ways"`, `"one-way"`, `"other-way"` | `"both-ways"` | Direction (Passes) |
-| `centre` | spiral, radial | a length, mm; finite | the boundary's middle | Centre (Passes) |
-| `centre` | morphed-spiral | a length, mm; finite | the point furthest inside | Centre (Passes) |
+| `centre` | spiral, radial | a length, mm; finite | the boundary's middle | Center (Passes) |
+| `centre` | morphed-spiral | a length, mm; finite | the point furthest inside | Center (Passes) |
 | `inner_radius` | spiral, radial | a length, mm; finite and at least zero | 0 | Inner radius (Passes) |
 | `outer_radius` | spiral, radial | a length, mm; zero, or finite and greater than inner_radius | 0: all of the boundary | Outer radius (Passes) |
 | `direction` | spiral, morphed-spiral | `"both-ways"`, `"climb"`, `"conventional"` | `"climb"` | Direction (Passes) |
@@ -2825,34 +2826,34 @@ to it ([decision 0085](decisions/0085-an-operation-resolved.md)).
 | `ramp_angle` | bore | an angle, degrees; greater than 0 and less than 90 degrees | 2 | Angle (Passes) |
 | `pitch` | bore | a length, mm; finite and greater than zero | 1 | Pitch (Passes) |
 | `multiple_passes` | bore, circular | `true` or `false` | `false` | Multiple passes (Passes) |
-| `stepovers` | bore, circular | a count; from 1 to 1000 | 2 | Number of stepovers (Passes) |
+| `stepovers` | bore, circular | a count; from 1 to 1000 | 2 | Number of passes (Passes) |
 | `conventional` | bore, circular | `true` or `false` | `false` | Direction (Passes) |
-| `repeat` | bore, circular | `true` or `false` | `false` | Repeat passes (Passes) |
-| `lead_to_center` | bore, circular | `true` or `false` | `false` | Lead to center (Linking) |
+| `repeat` | bore, circular | `true` or `false` | `false` | Repeat last pass (Passes) |
+| `lead_to_center` | bore, circular | `true` or `false` | `false` | Lead to center (Entry & travel) |
 | `even_stepdowns` | circular, adaptive-2d | `true` or `false` | `false` | Even stepdowns (Passes) |
 | `pitch` | thread | a length, mm; finite and greater than zero | 1 | Pitch (Passes) |
 | `pitch_diameter_offset` | thread | a length, mm; finite | 0 | Pitch diameter offset (Passes) |
 | `hand` | thread | `"right"`, `"left"` | `"right"` | Threading hand (Passes) |
 | `conventional` | thread | `true` or `false` | `false` | Direction (Passes) |
 | `multiple_passes` | thread | `true` or `false` | `false` | Multiple passes (Passes) |
-| `stepovers` | thread | a count; from 1 to 1000 | 2 | Number of stepovers (Passes) |
-| `helical_leads` | thread | `true` or `false` | `true` | Helical leads (Linking) |
-| `lead_to_center` | thread | `true` or `false` | `true` | Lead to center (Linking) |
+| `stepovers` | thread | a count; from 1 to 1000 | 2 | Number of passes (Passes) |
+| `helical_leads` | thread | `true` or `false` | `true` | Helical leads (Entry & travel) |
+| `lead_to_center` | thread | `true` or `false` | `true` | Lead to center (Entry & travel) |
 | `backoff_distance` | slot | a length, mm; finite and at least zero | 0 | Backoff distance (Passes) |
-| `ramp_clearance_height` | slot | a length, mm; finite and at least zero | 2.5 | Ramp clearance height (Linking) |
-| `repeat` | slot | `true` or `false` | `false` | Repeat finishing pass (Passes) |
+| `ramp_clearance_height` | slot | a length, mm; finite and at least zero | 2.5 | Ramp starts above Top (Entry & travel) |
+| `repeat` | slot | `true` or `false` | `false` | Repeat last pass (Passes) |
 | `preserve_order` | slot, trace, chamfer-2d | `true` or `false` | `false` | Preserve order (Passes) |
-| `compensation` | trace | `"center"`, `"left"`, `"right"` | `"center"` | Sideways compensation (Passes) |
+| `compensation` | trace | `"center"`, `"left"`, `"right"` | `"center"` | Sideways compensation (Geometry) |
 | `axial_offset` | trace | a length, mm; finite | 0 | Axial offset (Passes) |
 | `pass_extension` | trace | a length, mm; finite and at least zero | 0 | Pass extension (Passes) |
 | `max_angle` | trace | an angle, degrees; greater than 0 and at most 90 degrees | 90 | Maximum angle (Passes) |
 | `stepdowns` | trace | a count; from 1 to 1000 | 1 | Number of stepdowns (Passes) |
 | `order` | trace | `"by-depth"`, `"by-area"` | `"by-depth"` | Order (Passes) |
 | `both_ways` | trace | `true` or `false` | `false` | Both ways (Passes) |
-| `repeat` | trace | `true` or `false` | `false` | Repeat passes (Passes) |
-| `keep_tool_down` | trace | `true` or `false` | `false` | Keep tool down (Linking) |
-| `lead_in` | trace | `true` or `false` | `false` | Lead-in (Linking) |
-| `lead_out` | trace | `true` or `false` | `false` | Lead-out (Linking) |
+| `repeat` | trace | `true` or `false` | `false` | Repeat last pass (Passes) |
+| `keep_tool_down` | trace | `true` or `false` | `false` | Keep tool down (Entry & travel) |
+| `lead_in` | trace | `true` or `false` | `false` | Lead-in (Entry & travel) |
+| `lead_out` | trace | `true` or `false` | `false` | Lead-out (Entry & travel) |
 | `width` | chamfer-2d | a length, mm; finite and at least zero | 0 | Chamfer width (Passes) |
 | `tip_offset` | chamfer-2d | a length, mm; finite and at least zero | 1 | Chamfer tip offset (Passes) |
 | `clearance` | chamfer-2d | a length, mm; finite and at least zero | 0 | Chamfer clearance (Passes) |
@@ -3695,7 +3696,7 @@ stock under the inner half of the tool's diameter as each move steeper
 than ten down to one across cuts, so a plunge into air, or into a hole an
 earlier operation cut, passes, and one less deep than the job's tolerance is
 not counted. It says where the first is, how deep the deepest went, and what
-to change: to enter by helix or ramp (Linking, Entry), or, where no helix or
+to change: to enter by helix or ramp (Entry & travel, Entry), or, where no helix or
 ramp had room, to clear room first with a smaller tool, or to cut with a tool
 that cuts at its centre. Checked again without a run, it cannot read the
 stock, and takes every move straight down to be into it, saying so. A

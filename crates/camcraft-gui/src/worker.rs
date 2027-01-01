@@ -251,7 +251,7 @@ pub enum Request {
     },
     /// Post a setup's run as its programs, each line with the move it does,
     /// as [`camcraft_session::listing`] does, writing nothing: what the
-    /// dock's Program tab shows, in rows.
+    /// dock's G-code tab shows, in rows.
     List {
         /// The job, as it is posted from.
         job: Box<Job>,
@@ -317,7 +317,7 @@ pub enum Reply {
     Arranged(Box<(ArrangeKey, Result<Arrangement, Stopped>, Outlines)>),
     /// Programs rendered, and not written yet.
     Planned(Box<Result<Posting, SessionError>>),
-    /// A setup's run posted, in rows for the dock's Program tab, or why it
+    /// A setup's run posted, in rows for the dock's G-code tab, or why it
     /// could not be.
     Listed(Box<Result<crate::playback::program::Rows, String>>),
     /// A program that resumes a setup partway, posted and checked, or why

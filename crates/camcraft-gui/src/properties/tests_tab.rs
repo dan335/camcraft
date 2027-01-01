@@ -202,7 +202,7 @@ fn check<S>(h: &mut Harness<'_, S>, title: &str) -> Vec<String> {
 #[test]
 fn tab_goes_through_an_operations_inputs() {
     let mut wrong = Vec::new();
-    for (k, name) in ["Tool", "Geometry", "Heights", "Passes", "Linking"]
+    for (k, name) in ["Tool", "Geometry", "Heights", "Passes", "Entry & travel"]
         .into_iter()
         .enumerate()
     {

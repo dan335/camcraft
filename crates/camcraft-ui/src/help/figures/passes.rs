@@ -89,7 +89,7 @@ pub fn optimal_load(painter: &egui::Painter, rect: egui::Rect) {
     s.dim(
         [edge, 37.0],
         [c[0] + r, 37.0],
-        "optimal load",
+        "width of cut",
         Align2::CENTER_BOTTOM,
         true,
     );

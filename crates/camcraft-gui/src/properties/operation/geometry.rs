@@ -4,15 +4,15 @@
 
 use camcraft_job::entries;
 use camcraft_job::{
-    Boundary, Containment, Curves, FeatureRef, Holes, MachiningBoundary, Operation, Outline,
-    ProfileSide, StrategySpec,
+    Boundary, Compensation, Containment, Curves, FeatureRef, Holes, MachiningBoundary, Operation,
+    Outline, ProfileSide, StrategySpec,
 };
 use eframe::egui;
 
 use super::surfaces;
 use crate::picking::slots::{Kind, PickList, Slot};
 use crate::properties::{PropAction, ViewPicks};
-use camcraft_ui::field::choice;
+use camcraft_ui::field::{self, choice};
 use camcraft_ui::form::Form;
 use camcraft_ui::help::Help;
 use camcraft_ui::help::topics::geometry as geo;
@@ -58,9 +58,16 @@ pub(super) fn geometry(
             diameter,
         );
         ui.add_space(theme::SPACE_3);
+        if slopes_form(ui, d, m, &mut op.strategy) {
+            ui.add_space(theme::SPACE_3);
+        }
         if rest_form(ui, d, m, op) {
             ui.add_space(theme::SPACE_3);
         }
+    }
+    if let StrategySpec::Trace { compensation, .. } = &mut op.strategy {
+        form(ui, "side", |ui| compensation_row(ui, d, compensation));
+        ui.add_space(theme::SPACE_3);
     }
     if op.cuts_selection() {
         // A bore's and a circular's round walls are picked as faces; a trace's
@@ -97,6 +104,105 @@ pub(super) fn geometry(
     if uses.surfaces {
         surfaces::surfaces(ui, (d, &mut op.surfaces), m, (setup, index), picks, actions);
     }
+}
+
+/// The slopes a finish keeps to, where `strategy` has them: whether it does.
+fn slopes_form(
+    ui: &mut egui::Ui,
+    d: &mut Form<Operation>,
+    m: Measure,
+    strategy: &mut StrategySpec,
+) -> bool {
+    let (StrategySpec::Scallop {
+        slope_from,
+        slope_to,
+        ..
+    }
+    | StrategySpec::Contour {
+        slope_from,
+        slope_to,
+        ..
+    }
+    | StrategySpec::Ramp {
+        slope_from,
+        slope_to,
+        ..
+    }
+    | StrategySpec::Project {
+        slope_from,
+        slope_to,
+        ..
+    }
+    | StrategySpec::Morph {
+        slope_from,
+        slope_to,
+        ..
+    }
+    | StrategySpec::Spiral {
+        slope_from,
+        slope_to,
+        ..
+    }
+    | StrategySpec::Radial {
+        slope_from,
+        slope_to,
+        ..
+    }
+    | StrategySpec::MorphedSpiral {
+        slope_from,
+        slope_to,
+        ..
+    }) = strategy
+    else {
+        return false;
+    };
+    form(ui, "slopes", |ui| slopes(ui, d, m, slope_from, slope_to));
+    true
+}
+
+/// The range of slopes a finishing pass keeps to: from at least level to
+/// less than the end, which is at most upright, as the job's check has
+/// them. Each is held to the other as it is typed, and one typed past the
+/// other is refused with why.
+fn slopes(
+    ui: &mut egui::Ui,
+    d: &mut Form<Operation>,
+    m: Measure,
+    slope_from: &mut f64,
+    slope_to: &mut f64,
+) {
+    let (from, to) = (*slope_from, *slope_to);
+    d.row(ui, &geo::SLOPES, "slope_from,slope_to", |ui| {
+        field::narrow(ui, |ui| {
+            ui.add(
+                m.entry(slope_from, &entries::SLOPE_FROM)
+                    .less_than(to)
+                    .prefix("from")
+                    .setting("slope_from"),
+            );
+            ui.add(
+                m.entry(slope_to, &entries::SLOPE_TO)
+                    .more_than(from)
+                    .prefix("to")
+                    .setting("slope_to"),
+            );
+        });
+    });
+}
+
+/// Which side of its curve a trace's tool runs on.
+fn compensation_row(ui: &mut egui::Ui, d: &mut Form<Operation>, compensation: &mut Compensation) {
+    d.row(ui, &geo::COMPENSATION, "compensation", |ui| {
+        choice::segmented(
+            ui,
+            compensation,
+            &[
+                (Compensation::Center, "on the curve"),
+                (Compensation::Left, "left"),
+                (Compensation::Right, "right"),
+            ],
+        );
+    });
 }
 
 /// What the view draws for an operation's boundary or outline, and what that
@@ -149,7 +255,7 @@ fn drawn_boundary(ui: &mut egui::Ui, op: &Operation, diameter: Option<f64>, pick
                 (Swatch::Bold(theme::BOUNDARY), "The boundary"),
                 (
                     Swatch::Thin(theme::BOUNDARY_LIMIT),
-                    "Where the tool's centre may go",
+                    "Where the tool's center may go",
                 ),
             ];
             if diameter.is_some() {
@@ -341,7 +447,7 @@ fn outline_form(ui: &mut egui::Ui, d: &mut Form<Operation>, op: &mut Operation) 
                     "Cuts a hole out. The tool runs round inside the contour, and \
                      outside anything left standing in it."
                 }
-                ProfileSide::On => "Cuts a groove. The tool's centre runs on the contour.",
+                ProfileSide::On => "Cuts a groove. The tool's center runs on the contour.",
             },
         );
     }
@@ -472,7 +578,7 @@ fn boundary_form(
                         Containment::Outside,
                     ],
                     |c| match c {
-                        Containment::Center => "centre on boundary",
+                        Containment::Center => "center on boundary",
                         Containment::Inside => "inside boundary",
                         Containment::Outside => "outside boundary",
                     },
@@ -500,7 +606,7 @@ fn boundary_hint(g: &MachiningBoundary) -> &'static str {
         "The tool only touches the part's walls, so nothing outside them is cut. An \
          additional offset makes room for a channel round the part."
     } else {
-        "The view shows, at the stock's top, the boundary where the tool's centre may go, \
+        "The view shows, at the stock's top, the boundary where the tool's center may go, \
          and hatched, what is cut outside the part."
     }
 }

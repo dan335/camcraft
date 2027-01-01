@@ -248,7 +248,8 @@ impl PartialEq for Rule {
 /// The tabs of an operation's panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
-    /// Its tool, and its feeds and speed.
+    /// Its tool, its feeds and speed, where it slows down, and its shaft and
+    /// holder.
     Tool,
     /// What it cuts and is kept to.
     Geometry,
@@ -256,8 +257,22 @@ pub enum Tab {
     Heights,
     /// Its passes.
     Passes,
-    /// How its passes are linked.
-    Linking,
+    /// How the tool goes into the stock, onto and off its passes, and between
+    /// them: the job file's `linking`, mostly.
+    EntryTravel,
+}
+
+impl Tab {
+    /// Its name, as the panel shows it and messages say it.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Tool => "Tool",
+            Self::Geometry => "Geometry",
+            Self::Heights => "Heights",
+            Self::Passes => "Passes",
+            Self::EntryTravel => "Entry & travel",
+        }
+    }
 }
 
 impl Entry {

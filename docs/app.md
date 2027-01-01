@@ -963,7 +963,8 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   First where it stands, a dot and a sentence saying why where the
   app knows (not posted yet; up to date; out of date, and what changed;
   not on disk or changed on disk, and which file; not known yet, and what it
-  waits for), with **Post**, which writes it into its folder, and **Show in
+  waits for), with **Post**, which writes it into its folder, **View G-code**,
+  which shows it in the dock ([The program](#the-program)), and **Show in
   folder**; where Post cannot write it, it is greyed, with the reason under the
   pointer, and, where there is something to write (it is not up to date), said
   under it too (the setup not generated for the machine, or out of date; a job
@@ -1008,15 +1009,17 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   Roughing and 2D operations take no groups; flat gives an avoided flat no
   passes at all; a V-bit or chamfer mill keeps clear of faces avoided, but
   cannot cut a machined group given stock to leave of its own), *Heights* (clearance, top and bottom,
-  drawn in the view as planes), *Passes* and *Linking* (retract feed, safe
-  distance, *Retraction*, minimum or full, a minimum one going from one part
-  to another at the retract height all the same, stay-down distance, and the
-  lead radius or the ramp angle and feed;
+  drawn in the view as planes), *Passes* and *Entry & travel*, in three
+  sections, *Entry*, *Leads* and *Between cuts*
+  ([decision 0137](decisions/0137-what-each-operation-tab-holds.md)): *Lift to*,
+  just clear of the stock or the Retract height, the first going from one part
+  to another at the Retract height all the same; *Rapid clearance*;
+  *Stay-down distance*; and the vertical lead radius or the ramp angle;
   how a pass is entered, where the strategy offers a choice (flat's ramp along
   the ring or plunge, a new one plunging); a
   profile's level lead arcs on and off each ring, their radius, sweep and
-  straight run; *Reorder passes*, the nearest next, and *Reverse passes*,
-  greyed where the operation cuts both ways and so takes each pass from its
+  straight run. *Passes* has *Reorder passes*, the nearest next, and *Allow
+  reversing*, greyed where the operation cuts both ways and so takes each pass from its
   nearer end anyway ([decision 0034](decisions/0034-entries-and-order-of-the-finishes-over-the-part.md)),
   neither on scallop, which keeps its field's order
   ([decision 0035](decisions/0035-scallop-over-every-slope.md));
@@ -1024,7 +1027,7 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   operation starts with its defaults, as expressions where they follow
   the tool ([decision 0020](decisions/0020-defaults.md)): its stepover (the
   tolerance's cusp with a round end, a quarter of the diameter with a square
-  one; 0.6 of it for pockets, 0.3 for flat, 3D adaptive's *Optimal load*
+  one; 0.6 of it for pockets, 0.3 for flat, 3D adaptive's *Width of cut*
   the width at which its stepdown takes the cross-section of a full-width cut
   a quarter of the tool deep, no more than 0.4, and 2D adaptive's 0.4,
   facing's 0.7 of the flat of the end), its stepdown (adaptive's
@@ -1047,8 +1050,8 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   finish is no taller than that cut
   ([decision 0064](decisions/0064-how-deep-and-how-wide-adaptive-cuts.md)). Scallop's stepover starts as parallel's, and its *Passes* has climb
   (a new one's), conventional or both ways, outside in or inside out (from the edge of a
-  hole or a face avoided, where there is one), and the slopes it finishes
-  between, walls included. A 3D spiral's, one continuous spiral over the
+  hole or a face avoided, where there is one), and its *Geometry* the *Slopes* it finishes
+  between, walls included, as every finish with slopes has. A 3D spiral's, one continuous spiral over the
   part whose turns follow its edges and are ovals round the middle of a
   floor (one for each separate part, or piece of a part, above the Bottom), has a *Maximum stepover* in place of the stepover (parallel's to
   start: no two neighbouring turns are farther apart, and where two edges
@@ -1058,19 +1061,19 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   hollow and cuts walls round a boss conventionally, clockwise the reverse,
   and a counter-clockwise spindle swaps them; each choice says which on
   hover), since it goes round one way only, and middle out or outside in; no slopes,
-  its *Geometry* the boundary with no surfaces, and its *Linking* no
+  its *Geometry* the boundary with no surfaces, and no
   reordering, since each spiral is one pass, cut in a fixed order. The grain
   finish's *Passes* has the 3D spiral's direction, a *Maximum stepover*, and
-  its *Split*, the slope below which it cuts lines along the grain and above
+  its *Lines on slopes under*, the slope below which it cuts lines along the grain and above
   which spiral turns; it has no surfaces, and is refused where the stock
   gives no grain (CC113). Contour's has the same directions, by depth or by area, and
-  the slopes, and it has *Multiple depths*, Top and Bottom but no stepover,
+  the slopes, and it has *Levels*, Top and Bottom but no stepover,
   and *Finishing passes* (how many, their stepover, the last one's feed, and
-  *Repeat* for a spring pass);
-  ramp's climb or conventional, *Flat areas* and the slopes, with *Multiple
-  depths* (how far down each time round) and the ramp angle on *Linking*;
+  *Repeat last pass* for a spring pass);
+  ramp's climb or conventional, *Levels at flats* and the slopes, with
+  *Levels* (how far down each time round) and the ramp angle on *Entry & travel*;
   pencil's both ways, one way or other way, its *Bitangency angle*,
-  *Overthickness* and *Number of stepovers*, with the stepover between those
+  *Overthickness* and *Passes each side*, with the stepover between those
   passes;
   project's both ways, one way or other way, its *Axial offset* and the
   slopes, and no stepover, its *Geometry* the boundary and the edges it
@@ -1079,25 +1082,25 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   (parallel's, the most a pass is from the next), its *Geometry* the boundary
   and the two curves its passes are laid between;
   flat's climb or conventional and outside in or inside out, with Top and Bottom
-  keeping it to the flats between. Spiral's and radial's have a *Centre* (the
+  keeping it to the flats between. Spiral's and radial's have a *Center* (the
   boundary's middle unless given), inner and outer radii and the slopes; a
   spiral goes both ways, as a new one starts, climbs or cuts conventional,
   outside in or inside out, and spokes have their angles and go both ways,
-  outward or inward. A morphed spiral's has a *Centre* (the point furthest
+  outward or inward. A morphed spiral's has a *Center* (the point furthest
   inside unless given), both ways, climb or conventional, its order and the
-  slopes. Adaptive's *Passes* has a *Minimum cutting radius*,
-  *Machine cavities* and, ticked, *Slot clearing*, climb,
-  conventional or both ways, by depth or by area, and *Flat areas* with its
-  *Minimum stepdown*, and no *Largest drop while cutting*; under *Multiple depths*,
-  *Shallow areas*, ticked, with its minimum stepdown and maximum stepover, and
-  *Minimum axial engagement*; its levels are spaced evenly, and by area each
+  slopes. Adaptive's *Passes* has a *Minimum corner radius*, climb,
+  conventional or both ways, by depth or by area, and *Levels at flats* with its
+  *Smallest step to a flat*, and no *Largest drop while cutting*; under *Levels*,
+  *Extra levels on shallow slopes*, ticked, with its *Closest extra levels* and
+  *Widest terrace*, and *Minimum depth of cut*; its levels are spaced evenly, and by area each
   area gets each slab's level and then its fine levels up the wall before the
-  next slab down. Its *Linking* has the *Stay-down level*,
-  *Stay-down clearance* and *Lift height*; its *Geometry* has *Rest machining*
-  and, ticked, *Ignore stock less than*; pocket clearing's climb or conventional, *Flat areas* and the
+  next slab down. Its *Entry & travel* has *Enter closed pockets* and, ticked,
+  *Slot clearing*, and the *Stay-down detour*,
+  *Stay-down clearance* and *Stay-down lift*; its *Geometry* has *Rest machining*
+  and, ticked, *Ignore stock less than*; pocket clearing's climb or conventional, *Levels at flats* and the
   shortest ring worth cutting. A 2D operation's *Passes* has climb
   or conventional; a profile has no stepover. A 2D pocket and a profile
-  beside its outline have *Finishing passes*, as contour has. *Multiple depths*
+  beside its outline have *Finishing passes*, as contour has. *Levels*
   is ticked to step down in levels, then the stepdown: unticked cuts the bottom
   in one pass. Profiles and pockets start ticked at 2 mm, facing unticked, and
   pocket and adaptive clearing always cut in levels, so cannot be unticked; parallel,
@@ -1105,44 +1108,44 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   drilling has no *Largest drop while cutting*: a drill's feed down is its own. A bore's
   *Passes* has *Use ramp angle*, ticked, and the helix's *Angle* or, unticked,
   its *Pitch*; a bore's and a circular's have climb or conventional, *Multiple
-  passes*, ticked, with the *Number of stepovers* and their stepover, and
-  *Repeat passes*. A circular starts with *Multiple depths* ticked at a
+  passes*, ticked, with the *Number of passes* and their stepover, and
+  *Repeat last pass*. A circular starts with *Levels* ticked at a
   millimetre, with *Even stepdowns* under it; a bore's *Finishing passes* has
-  only its stepover. Their *Linking* has the leads, with *Lead to center* under
+  only its stepover. Their *Entry & travel* has the leads, with *Lead to center* under
   them, and neither a ramp nor a stay-down distance: each pass comes down its
   lead and lifts out after. A thread's *Passes* has its
   *Pitch*, the thread mill's to start, *Pitch diameter offset*, *Threading
   hand*, climb or conventional, and *Multiple passes*, ticked, with the *Number
-  of stepovers* and their stepover; no stock to leave, multiple depths,
-  smoothing or shaft and holder. Its *Linking* has the leads without their
+  of passes* and their stepover; no stock to leave, levels,
+  smoothing or shaft and holder. Its *Entry & travel* has the leads without their
   vertical arc, with *Helical leads* under them, and *Lead to center*; it lifts
-  to the Retract height between holes. A slot's *Passes* has *Backoff distance*, *Repeat finishing pass* and
-  *Preserve order*; it has *Multiple depths* (a millimetre when ticked) and only a floor's stock to leave; its *Linking* has
-  the ramp angle and feed, the *Maximum ramp stepdown*, how far its ramp back
+  to the Retract height between holes. A slot's *Passes* has *Backoff distance*, *Repeat last pass* and
+  *Preserve order*; it has *Levels* (a millimetre when ticked) and only a floor's stock to leave; its *Entry & travel* has
+  the ramp angle, the *Maximum ramp depth*, how far its ramp back
   and forth along the slot goes down there and back (half each leg; a tenth of
-  the tool without levels), and the *Ramp clearance height* it starts at over
-  the Top. A tool narrower than the slot leaves its walls.
-  A trace's *Passes* has *Sideways
-  compensation* (on the curve, left or right), *Axial offset*, *Pass extension*,
-  *Maximum angle*, *Repeat passes* and *Preserve order*; under *Multiple depths*,
+  the tool without levels), and how far over the Top it starts, *Ramp
+  starts above Top*. A tool narrower than the slot leaves its walls.
+  A trace's *Geometry* has *Sideways
+  compensation* (on the curve, left or right), and its *Passes* *Axial offset*, *Pass extension*,
+  *Maximum angle*, *Repeat last pass* and *Preserve order*; under *Levels*,
   the *Number of stepdowns*, by depth or by curve, and *Both ways*. Its
-  *Linking* has *Keep tool down*, with the stay-down distance under it, and
-  *Lead-in* and *Lead-out*, with the lead radius under them; its *Heights*
+  *Entry & travel* has *Keep tool down*, with the stay-down distance under it, and
+  *Lead-in* and *Lead-out*, with the vertical lead radius under them; its *Heights*
   only the clearance and retract heights. A 2D chamfer's *Passes* has *Chamfer
   width*, *Chamfer tip offset*, *Chamfer clearance*, *Finishing overlap* and
-  *Preserve order*, and no stock to leave or multiple depths; its *Heights* only
-  the clearance and retract heights, and its *Linking* nothing of its own. An
+  *Preserve order*, and no stock to leave or levels; its *Heights* only
+  the clearance and retract heights, and its *Entry & travel* nothing of its own. An
   engraving's *Passes* has *Depth*, unset to start, 0.95 of how deep the
-  tool's flank reaches, and *Sharp corner angle*, then *Multiple depths*
-  (a millimetre when ticked) and *Smoothing*; no stock to leave, feed
-  optimization or shaft and holder. Its *Heights* are only the clearance and
-  retract heights, and its *Linking* nothing of its own: it lifts between
+  tool's flank reaches, and *Sharp corner angle*, then *Levels*
+  (a millimetre when ticked) and *Smoothing*; no stock to leave, slowing in
+  corners or shaft and holder. Its *Heights* are only the clearance and
+  retract heights, and its *Entry & travel* nothing of its own: it lifts between
   shapes. 2D
   adaptive's *Passes* is 3D adaptive's less what a 2D pocket has no use for:
-  *Minimum cutting radius*, *Slot clearing*, climb, conventional
-  or both ways, by depth or by area, the *Optimal load*, and *Multiple depths*,
-  unticked to start, with *Even stepdowns* under it; its *Linking* has the
-  *Stay-down level*, *Stay-down clearance* and *Lift height*, and its *Geometry*
+  *Minimum corner radius*, climb, conventional
+  or both ways, by depth or by area, the *Width of cut*, and *Levels*,
+  unticked to start, with *Even stepdowns* under it; its *Entry & travel* has *Slot
+  clearing*, the *Stay-down detour*, *Stay-down clearance* and *Stay-down lift*, and its *Geometry*
   a 2D pocket's outline. *Stock to
   leave* is ticked to leave any (starting at 0.5 mm, 0.2 mm in a metal), then its
   wall and floor amounts, negative to cut past the part; the floor follows the
@@ -1150,11 +1153,12 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   boundary only a floor. Every strategy but drilling, bore, circular and thread,
   whose moves are arcs already, has *Smoothing* at the
   foot of *Passes*, ticked to fit arcs and longer lines, then its tolerance,
-  the job's unless given; and below it, all but adaptive clearing (3D and 2D),
-  the 3D spiral, the grain finish and engraving, *Feed optimization*,
-  ticked to slow down in corners, then the most a cut may turn, the reduced
-  feed's radius, distance and feed, each saying its default, and whether only
-  inner corners are slowed. Below that, where the setup's stock gives a
+  the job's unless given. All of those but adaptive clearing (3D and 2D),
+  the 3D spiral, the grain finish and engraving have *Slow down in corners* on
+  *Tool*: ticked, then the turn and the arc it slows at (*Slow at turns over*,
+  *Slow on arcs under*), the *Slow-down distance* and the *Corner feed*, each
+  saying its default, and whether only
+  inner corners are slowed. Below *Smoothing*, where the setup's stock gives a
   grain and is not a metal, every strategy that finishes a surface has
   *Grain*: *Use grain direction*, *for less tear-out*. Ticked, it feeds the
   finish slower where it cuts against the grain. On a contour, a 2D profile
@@ -1176,7 +1180,7 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   weak and how many of those were cut first. Where a finish that cuts both
   ways was turned, it says how many rings and passes were turned, how far
   was cut backwards and in how many stretches, and how much of what was cut
-  conventional against the grain is still cut so. Above *Smoothing*, every 3D strategy, the 2D
+  conventional against the grain is still cut so. On *Tool*, every 3D strategy, the 2D
   chamfer and drilling have *Shaft and holder*: off, pull away (finishes over the part only), trim
   (*skip holes* for drilling) or fail, then the shaft and holder clearances.
   Tabs are the layout's, on its panel. A setting that only counts while another is on
@@ -1738,7 +1742,7 @@ there is kept from the run.
 timeline, the dock holds also what the tool does at the playhead, the
 analysis ([The analysis](#the-analysis)) and the program as posted
 ([The program](#the-program)), the last two by the tabs *Over time* and
-*Program* over the timeline. Its height is dragged at its top
+*G-code* over the timeline. Its height is dragged at its top
 edge, at most two thirds of the window; that height, and whether the dock
 is opened, are kept on this computer. A double click on the timeline, or the
 arrow, closes it again.
@@ -1834,7 +1838,7 @@ Beside the graphs a column scrolls of its own, a third of the dock's width
 size: *At the playhead*, the operations read, the figures, the time by chip
 and the flags. Where the window is too narrow to leave the graphs 480
 points beside it, four tabs over the timeline, *Over time*, *At the
-playhead*, *Figures* and *Program*, show one at a time.
+playhead*, *Figures* and *G-code*, show one at a time.
 
 A button for each operation reads it too or leaves it out, and *all* reads
 the setup again; what the buttons pick stands until the tree's selection
@@ -1922,7 +1926,13 @@ with what is round it.
 
 ### The program
 
-The dock opened, its *Program* tab shows the setup's program as posting
+**View G-code** on an NC program's panel, or in its menu in the tree, shows the
+G-code of that program in the dock: its setup run on its machine, simulated,
+and the dock opened on its *G-code* tab. It is greyed, saying why, until the
+setup is generated for that machine; a program whose setup failed its checks
+can be read so, though not posted.
+
+The dock opened, its *G-code* tab shows the setup's program as posting
 writes it for the machine the dock shows the run of (*as run on*), read
 only ([decision 0121](decisions/0121-the-program-in-the-app.md)): the
 every file the setup's program there writes, each under its name where there
@@ -1955,9 +1965,9 @@ When a job stops partway, a program that starts where it stopped saves
 cutting the rest of it in the air
 ([decision 0124](decisions/0124-resuming-a-program.md)). **Resume from
 here…** is in two places: in an operation's menu in the tree, to start at
-that operation, and on the Program tab, beside its search box, to start
+that operation, and on the G-code tab, beside its search box, to start
 at the move under the playhead (the move the machine is on, or has just
-finished). Either is for the program the Program tab shows: the one for the
+finished). Either is for the program the G-code tab shows: the one for the
 machine the dock shows the run of. The setup must have been generated and
 must have passed its checks.
 
