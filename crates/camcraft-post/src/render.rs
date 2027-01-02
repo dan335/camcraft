@@ -9,7 +9,7 @@ use std::fmt::Write as _;
 
 use std::f64::consts::{FRAC_PI_2, PI};
 
-use camcraft_job::{Coolant, SpindleDirection};
+use camcraft_job::{Coolant, LengthUnit, SpindleDirection};
 use camcraft_toolpath::path::toolpath::Arc;
 use glam::{DVec2, DVec3};
 
@@ -25,6 +25,15 @@ const SHORTEST_CHORD: f64 = 0.25;
 /// millimetres. Reading a program back allows
 /// for it ([`readback`](crate::readback)).
 pub(crate) const STRAIGHTENED: f64 = 0.002;
+
+/// The most an arc's two ends, as written, may be unequally far from its centre
+/// as written, in millimetres. Past 0.0002 in, 0.00508 mm, the NIST RS274/NGC
+/// reference makes an arc of a program in inches an error, and past about
+/// 0.005 mm a GRBL control does (error 33), stopping the program: this is
+/// under both, and over the 0.0036 mm the rounding of a centre's two words
+/// alone can leave in inches. Words in millimetres, to three places, never
+/// come to it.
+const ENDS_APART: f64 = 0.004;
 
 /// What rendering produced besides the text.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -692,12 +701,13 @@ impl<'a> Writer<'a> {
         }
         match self.p.arc_style {
             ArcStyle::Ij => {
-                for (_, word, i) in axes {
-                    let _ = write!(
-                        block,
-                        " {word}{}",
-                        self.p.length(centre[i] - from[i], self.inches)
-                    );
+                let offsets = self.offsets(
+                    axes.map(|(.., i)| from[i]),
+                    axes.map(|(.., i)| to[i]),
+                    axes.map(|(.., i)| centre[i]),
+                );
+                for ((_, word, _), offset) in axes.iter().zip(offsets) {
+                    let _ = write!(block, " {word}{}", self.p.length(offset, self.inches));
                 }
             }
             ArcStyle::R => {
@@ -714,6 +724,42 @@ impl<'a> Writer<'a> {
         self.at = Some(to);
         self.feed = Some(f);
         self.raised = false;
+    }
+
+    /// How far `centre` is from `from` along each of a plane's two axes, for
+    /// the centre words of an arc from `from` to `to`.
+    ///
+    /// Each word is rounded by itself, so the arc's two ends as the control
+    /// reads them are not equally far from the centre it reads. In inches, to
+    /// four places, the difference can pass what a control takes for an arc
+    /// ([`ENDS_APART`]). Where it does, the centre is moved along the chord to
+    /// where both ends, as written, are equally far from it: what is left is
+    /// the rounding of the two centre words alone, which stays within it.
+    fn offsets(&self, from: [f64; 2], to: [f64; 2], centre: [f64; 2]) -> [f64; 2] {
+        let unit = if self.inches {
+            LengthUnit::Inch.millimetres()
+        } else {
+            1.0
+        };
+        // A length as the control reads the word written for it, in
+        // millimetres.
+        let read = |v: f64| {
+            let word = self.p.length(v, self.inches);
+            word.parse::<f64>().map_or(v, |w| w * unit)
+        };
+        let [from, to, centre] = [from, to, centre].map(DVec2::from);
+        let offset = centre - from;
+        let chord = DVec2::new(read(to.x) - read(from.x), read(to.y) - read(from.y));
+        let apart = |offset: DVec2| {
+            let o = DVec2::new(read(offset.x), read(offset.y));
+            ((chord - o).length() - o.length()).abs()
+        };
+        if apart(offset) <= ENDS_APART || chord.length() <= f64::EPSILON {
+            return offset.to_array();
+        }
+        let along = chord.normalize();
+        let equal = offset + along * (0.5 * chord.length() - offset.dot(along));
+        equal.to_array()
     }
 
     #[allow(clippy::too_many_arguments)]

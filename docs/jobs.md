@@ -4354,11 +4354,11 @@ Each built-in profile says its `revision`, a whole number raised whenever
 what it writes for the same path changes; a test holds each to its golden
 file. A program's fingerprint takes a built-in post by its name and, above
 1, its revision, so a setup posted by a build whose post wrote otherwise
-reads as out of date. The three inch profiles are at 4, raised by 0.19.1's
-feed words, by the lines saying where the work zero is and by the list of
-tools; every other is at 3, raised by those lines and that list. So a setup
-posted by a build before any of them reads as out of date. A profile file needs none: its whole content is
-fingerprinted.
+reads as out of date. The three inch profiles are at 5, raised by 0.19.1's
+feed words, by the lines saying where the work zero is, by the list of
+tools and by the centres of arcs; every other is at 3, raised by those lines
+and that list. So a setup posted by a build before any of them reads as out of
+date. A profile file needs none: its whole content is fingerprinted.
 
 Every built-in profile's program begins with its name and, on the second line,
 the build that posted it: `(camcraft 0.11.1+a1b2c3d)`, the version and the first
@@ -4638,7 +4638,10 @@ so the program is always the path that was simulated. With centre offsets
 (`"r"`) no more than a quarter, whose sign would otherwise have to say which way
 round. An arc shorter than 0.25 mm across, whose ends could round to the same
 point and read as a full circle, is written as straight moves within 0.002 mm
-of it.
+of it. Where the centre's words, each rounded by itself, would leave the
+arc's two ends more than 0.004 mm unequally far from it, as some in inches
+would, the centre is written where they are equal, a few thousandths of a
+millimetre along the chord: past that a control may refuse the arc and stop.
 
 A program is checked by what it does, not by what it says.
 `camcraft_post::readback` reads one back as a controller would (units, distance

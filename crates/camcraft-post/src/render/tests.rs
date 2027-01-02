@@ -485,6 +485,74 @@ fn a_helix_is_written_in_halves() {
     );
 }
 
+/// Each arc's ends, as written, are as far from its centre as written as the
+/// NIST RS274/NGC reference and a GRBL control ask: within 0.004 mm, under
+/// the 0.005 mm either refuses. In inches, centre words each rounded by itself
+/// left about one small arc in four thousand past that, and the control stops
+/// the program at one (error 33).
+#[test]
+fn an_arcs_ends_as_written_are_equally_far_from_its_centre() {
+    let word = |line: &str, letter: char| -> Option<f64> {
+        let w = line.split(' ').find_map(|w| w.strip_prefix(letter))?;
+        Some(w.parse().unwrap())
+    };
+    for name in Profile::builtin_names() {
+        let p = Profile::builtin(name).unwrap().unwrap();
+        let inches = p.units == ProgramUnits::Inch;
+        let scale = if inches { 25.4 } else { 1.0 };
+        let mut arcs = 0;
+        for k in 0..20_000 {
+            // Places, radii from 0.5 to 6 mm and sweeps spread evenly, the
+            // same every run.
+            let k = f64::from(k);
+            let part = |by: f64| (k * by).fract();
+            let centre = dvec3(50.0 * part(0.618_034), 50.0 * part(0.414_214), -1.0);
+            let radius = 0.5 + 5.5 * part(0.732_051);
+            let (start, sweep) = (
+                std::f64::consts::TAU * part(0.236_068),
+                0.6 + 2.5 * part(0.302_776),
+            );
+            let at = |a: f64| centre + dvec3(radius * a.cos(), radius * a.sin(), 0.0);
+            let arc = Arc {
+                centre,
+                axis: DVec3::Z,
+                sweep,
+            };
+            let from = at(start);
+            let ops = [
+                Op::Units(p.units),
+                Op::Rapid { to: from },
+                Op::Arc {
+                    to: at(start + sweep),
+                    arc,
+                    feed: 600.0,
+                    role: camcraft_toolpath::path::toolpath::MoveRole::Cut,
+                },
+                Op::SpindleOff,
+            ];
+            let (g, _) = render(&ops, &p, "t", BUILD).unwrap();
+            let Some(line) = g.lines().find(|l| l.contains("G3 ")) else {
+                continue;
+            };
+            arcs += 1;
+            let read = |v: f64| p.length(v, inches).parse::<f64>().unwrap();
+            let (i, j) = (word(line, 'I').unwrap(), word(line, 'J').unwrap());
+            // A word is left out where it is as it was.
+            let end = (
+                word(line, 'X').map_or(0.0, |x| x - read(from.x)) - i,
+                word(line, 'Y').map_or(0.0, |y| y - read(from.y)) - j,
+            );
+            let apart = (end.0.hypot(end.1) - i.hypot(j)).abs() * scale;
+            assert!(apart <= 0.004 + 1e-9, "{name}: {apart}: {line}");
+            // And its centre is where it was, across the arc.
+            let middle = at(start + sweep / 2.0) - from;
+            let from_middle = (middle.x - i * scale).hypot(middle.y - j * scale);
+            assert!((from_middle - radius).abs() < 0.01, "{name}: {line}");
+        }
+        assert!(arcs > 15_000, "{name}: {arcs}");
+    }
+}
+
 /// For a control that cuts no helix as one block, a helix entry is written
 /// as straight moves along it, each corner on the helix and each chord's
 /// middle within 0.002 mm of it, rounding aside; a level arc is still an arc.

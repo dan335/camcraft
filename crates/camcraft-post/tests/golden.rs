@@ -171,7 +171,7 @@ const REVISIONS: &[(&str, u32, &str)] = &[
     ),
     (
         "masso-inch",
-        4,
+        5,
         "8f883c8e397198070f9c1a05091b160cf5fa616fdbb70a2645730549bfaf0f74",
     ),
     (
@@ -186,7 +186,7 @@ const REVISIONS: &[(&str, u32, &str)] = &[
     ),
     (
         "centroid-avid-inch",
-        4,
+        5,
         "ebbb322e213f15a7f59927ccfb85b595ac6ded124b00a96dcf7fc8f593189553",
     ),
     (
@@ -196,7 +196,7 @@ const REVISIONS: &[(&str, u32, &str)] = &[
     ),
     (
         "cutcontrol-inch",
-        4,
+        5,
         "1756063987e8f540394e23dd139d9dd28c141def86a31111e3ab1ac363f44cc5",
     ),
 ];

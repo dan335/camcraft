@@ -88,8 +88,9 @@ fn an_unchanged_job_keeps_its_fingerprint() {
 }
 
 /// A built-in post is taken by its name and, above 1, its revision: Masso in
-/// inches, at 4 since 0.19.1 changed its feed words and a program came to
-/// say its work zero and list its tools, is taken with its revision, so a
+/// inches, at 5 since 0.19.1 changed its feed words, a program came to say
+/// its work zero and list its tools, and the centres of its arcs were written
+/// equally far from their ends, is taken with its revision, so a
 /// setup posted with it by a build before reads as out of date; Masso, at 3,
 /// too (the held fingerprint above). A post at 1 is taken by its name alone, as
 /// every built-in post was before posts had revisions.
@@ -102,7 +103,7 @@ fn a_built_in_post_is_taken_with_its_revision() {
     }
     let revised = Post::Revised {
         name: "masso-inch",
-        revision: 4,
+        revision: 5,
     };
     #[derive(Serialize)]
     struct Of<'a> {
@@ -110,7 +111,7 @@ fn a_built_in_post_is_taken_with_its_revision() {
     }
     assert_eq!(
         toml::to_string(&Of { post: revised }).unwrap().trim(),
-        "[post.Revised]\nname = \"masso-inch\"\nrevision = 4"
+        "[post.Revised]\nname = \"masso-inch\"\nrevision = 5"
     );
     assert_eq!(
         toml::to_string(&Of {
@@ -124,7 +125,7 @@ fn a_built_in_post_is_taken_with_its_revision() {
     // `Builtin = "masso-inch"`: a fingerprint recorded then is not this one.
     assert_eq!(
         of(&job, &dir),
-        "fb917de6e6b84e319fa5b8a85e1d39c50b2eade4f6e8b04abbb5f9eed90c5cd0",
+        "693f89815967a4226464921fef24f7fc5771ab52646704a1373734df0563f1f3",
         "the fingerprint of the example job posted in inches moved"
     );
     let _ = std::fs::remove_dir_all(&dir);
