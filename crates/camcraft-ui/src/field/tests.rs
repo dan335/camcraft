@@ -1009,3 +1009,31 @@ fn the_widest_rows_of_choices_fit_the_panel() {
         }
     }
 }
+
+// What is kept is what was typed, in the field's unit.
+
+/// A length's field keeps a length: a bare number beside one is in the unit
+/// it shows, and what divides by a length is refused with what to write, the
+/// value left as it was.
+#[test]
+fn a_length_field_keeps_lengths_alone() {
+    let field = || {
+        two_fields(6.35_f64, |ui, mm: &mut f64| {
+            ui.add(Measure::Imperial.field(mm, Quantity::Length));
+        })
+    };
+    let mut h = field();
+    type_into(&mut h, "3/4in");
+    assert_eq!(h.state().0, 6.35);
+    assert!(says(&h, "write 3/4 * 1in"));
+    for (typed, mm) in [
+        ("3/4 * 1in", 19.05),
+        ("3/4", 19.05),
+        ("1in + 1/2", 38.1),
+        ("2in / 1in", 50.8),
+    ] {
+        let mut h = field();
+        type_into(&mut h, typed);
+        assert!((h.state().0 - mm).abs() < 1e-9, "{typed}: {}", h.state().0);
+    }
+}

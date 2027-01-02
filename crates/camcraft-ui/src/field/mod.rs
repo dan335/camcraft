@@ -537,10 +537,12 @@ impl Number<'_> {
 
     /// What `text` is, as this field's value where it is a number.
     fn kept_of(&self, text: &str) -> Result<f64, Read> {
-        match read::read(text) {
+        match read::read(text, self.scale) {
             Read::Shown(v) => Ok(v * self.scale),
-            Read::Millimetres(mm) if self.takes == Some(Kind::Length) => Ok(mm),
-            Read::Millimetres(_) => Err(Read::Refused(Kind::Length.not_here())),
+            Read::Length(a) if self.takes == Some(Kind::Length) => {
+                a.for_setting(true, self.scale).map_err(Read::Refused)
+            }
+            Read::Length(_) => Err(Read::Refused(Kind::Length.not_here())),
             Read::Unit(kind, v) if self.takes == Some(kind) => Ok(v),
             Read::Unit(kind, _) => Err(Read::Refused(kind.not_here())),
             other => Err(other),
@@ -552,7 +554,7 @@ impl Number<'_> {
     fn not_a_number(text: &str, why: &str, fx: &Fx) -> String {
         if fx.keeps.is_ok()
             && formula::reads_a_name(text)
-            && let Err(e) = Expr::parse(&text.replace('\u{2212}', "-"))
+            && let Err(e) = Expr::parse(&read::as_written(text))
         {
             return e.to_string();
         }
@@ -569,7 +571,7 @@ impl Number<'_> {
             },
             Err(Read::Formula(f)) => self.attempt_formula(f, fx),
             Err(Read::Refused(why)) => Outcome::Refused(Self::not_a_number(text, why, fx), None),
-            Err(Read::Shown(_) | Read::Millimetres(_) | Read::Unit(..)) => {
+            Err(Read::Shown(_) | Read::Length(_) | Read::Unit(..)) => {
                 Outcome::Refused("not a number".into(), None)
             }
         }

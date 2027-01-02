@@ -2375,7 +2375,14 @@ millimetres where it says none: a bare number added to, taken from or compared
 with a length is that many of the job's unit, and a bare number put into a
 setting that is a length is in the job's unit, into a feed the job's unit a
 minute. A length is what it is. Into anything else, an angle in degrees, a
-count, a speed, a number is what it is. A tool's sizes, the tolerance, an
+count, a speed, a bare number is what it is. What does not measure what the
+setting does is refused, and says what to write instead: a length, or a power
+of one, in a count, a speed or an angle (`stock_height / 5` of a length:
+`stock_height / 5mm`), and in a length anything but a length or a bare
+number. So `3/4in` is refused in a length: the unit belongs to the number it
+is written on, and three over four inches is no length. Three quarters of an
+inch is `3/4 * 1in` ([decision
+0143](decisions/0143-a-setting-takes-what-it-measures.md)). A tool's sizes, the tolerance, an
 operation's lengths and its feeds are lengths when read; a speed, a count or
 an angle is bare. A length times or over a bare number is a length, a length
 over a length is bare, a length times a length is an area, and an area over a

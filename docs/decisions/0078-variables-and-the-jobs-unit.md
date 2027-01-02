@@ -14,6 +14,10 @@ after 0.15.0
 > Why, and the job's unit as the unit its fields show and read:
 > [decision 0089](0089-one-field-for-every-input.md).
 
+> **Amended 2027-01-01.** A formula put into a setting that does not measure
+> what it comes to is refused, where the odd cases below took its number:
+> [decision 0143](0143-a-setting-takes-what-it-measures.md).
+
 ## Question
 
 The owner wants to name values once, `x`, `y`, `stock_height`,

@@ -497,6 +497,39 @@ fn faults_say_whose_and_where() {
     assert!(faults[0].message.contains("operation's"), "{faults:?}");
 }
 
+/// A formula that comes to something its setting does not measure is
+/// refused, its setting left as it was, and says what to write instead:
+/// `3/4in` divides by four inches, and was 0.0295 mm.
+#[test]
+fn a_formula_of_the_wrong_kind_is_refused() {
+    let mut job = owners_job(LengthUnit::Mm);
+    let op = &mut job.setups[0].operations[0];
+    let before = op.clone();
+    for (setting, text, says) in [
+        ("passes.stepover", "3/4in", "3/4 * 1in"),
+        ("passes.stepover", "2in * 3in", "multiplies lengths"),
+        ("passes.rpm", "180mm", "a plain number"),
+        ("passes.rpm", "1000 / 2mm", "divides by a length"),
+    ] {
+        op.expressions = BTreeMap::from([(setting.to_string(), text.to_string())]);
+        let worked = op.work_out_expressions(None, 0.01);
+        assert_eq!(worked.faults.len(), 1, "{text}");
+        assert!(worked.faults[0].1.contains(says), "{:?}", worked.faults);
+        assert_eq!(op.passes, before.passes, "{text}");
+    }
+    // What each says to write is taken.
+    for (setting, text, mm) in [
+        ("passes.stepover", "3/4 * 1in", 19.05),
+        ("passes.stepover", "2in * 3in / 1in", 152.4),
+        ("passes.stepover", "2in / 1in", 2.0),
+    ] {
+        op.expressions = BTreeMap::from([(setting.to_string(), text.to_string())]);
+        let worked = op.work_out_expressions(None, 0.01);
+        assert!(worked.faults.is_empty(), "{text}: {:?}", worked.faults);
+        assert!((op.passes.stepover - mm).abs() < 1e-9, "{text}");
+    }
+}
+
 /// A variable that cannot be worked out and that nothing reads stops no
 /// setup.
 #[test]

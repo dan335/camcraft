@@ -18,6 +18,7 @@ use camcraft_job::quantity::Quantity;
 use camcraft_job::{EXPRESSION_NAMES, LengthUnit, Variable, variable_name_fault};
 
 use super::look;
+use super::read::{Read, as_written, read};
 use crate::{theme, widgets};
 
 /// What a formula may read where it is typed, as the list under the field
@@ -233,7 +234,7 @@ fn in_a_list(path: &str) -> bool {
 /// Each name `text` reads that is neither a variable nor anything it may
 /// read: "there is no variable" for each.
 pub fn unknown(text: &str, reads: &Reads) -> Vec<String> {
-    let Ok(expr) = Expr::parse(&text.replace('\u{2212}', "-")) else {
+    let Ok(expr) = Expr::parse(&as_written(text)) else {
         return Vec::new();
     };
     let mut out: Vec<String> = Vec::new();
@@ -1126,12 +1127,15 @@ pub fn making(ui: &egui::Ui, field: egui::Id, reads: &Reads) -> Option<Made> {
     }
 }
 
-/// A variable's value as typed: a plain number, or arithmetic, its number;
-/// anything else, a length with its unit or a formula, kept as written.
+/// A variable's value as typed: a plain number, or arithmetic with no unit
+/// in it, its number; anything else, a length with its unit or a formula,
+/// kept as the arithmetic reads it.
 pub fn variable_of(text: &str) -> Variable {
-    match super::read::read(text) {
-        super::read::Read::Shown(v) => Variable::Number(v),
-        _ => Variable::Formula(text.trim().replace('\u{2212}', "-")),
+    let written = as_written(text);
+    let with_unit = Expr::parse(&written).is_ok_and(|e| e.has_lengths());
+    match read(text, 1.0) {
+        Read::Shown(v) if !with_unit => Variable::Number(v),
+        _ => Variable::Formula(written.trim().to_string()),
     }
 }
 
@@ -1142,12 +1146,10 @@ pub fn value_fault(text: &str, reads: &Reads) -> Option<String> {
     if text.is_empty() {
         return Some("a value is wanted".into());
     }
-    match super::read::read(text) {
-        super::read::Read::Shown(_) | super::read::Read::Millimetres(_) => None,
-        super::read::Read::Unit(..) => {
-            Some("a variable is a number or a length: no other unit".into())
-        }
-        super::read::Read::Formula(f) => {
+    match read(text, 1.0) {
+        Read::Shown(_) | Read::Length(_) => None,
+        Read::Unit(..) => Some("a variable is a number or a length: no other unit".into()),
+        Read::Formula(f) => {
             let expr = Expr::parse(&f).ok()?;
             for (name, _) in expr.names() {
                 if reads.variable(name).is_some() || name == "tolerance" {
@@ -1161,7 +1163,7 @@ pub fn value_fault(text: &str, reads: &Reads) -> Option<String> {
             }
             None
         }
-        super::read::Read::Refused(why) => Some(
+        Read::Refused(why) => Some(
             Expr::parse(text)
                 .err()
                 .map_or_else(|| why.to_string(), |e| e.to_string()),
@@ -1339,6 +1341,11 @@ mod tests {
         assert_eq!(name_for("size.0", &r), "size");
         assert_eq!(variable_of("2*3"), Variable::Number(6.0));
         assert_eq!(variable_of("38mm"), Variable::Formula("38mm".into()));
+        assert_eq!(variable_of("2,5mm"), Variable::Formula("2.5mm".into()));
+        assert_eq!(
+            variable_of("2in / 1in"),
+            Variable::Formula("2in / 1in".into())
+        );
         assert!(value_fault("stock_height / 2", &r).is_none());
         assert!(value_fault("tool_diameter", &r).is_some());
         assert!(value_fault("", &r).is_some());

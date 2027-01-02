@@ -613,7 +613,7 @@ fn setting_kind<T: Keeps>(thing: &T, table: &Table, setting: &str) -> Option<(Qu
 fn put_as(amount: Amount, q: Quantity, number: Number, unit: f64) -> Result<Toml, String> {
     // Clear of what arithmetic leaves past the ninth place, as 6.35 * 0.4
     // does: kept as it is written.
-    let value = (amount.for_setting(q.measured(), unit) * 1e9).round() / 1e9;
+    let value = (amount.for_setting(q.measured(), unit)? * 1e9).round() / 1e9;
     match number {
         Number::Real => Ok(Toml::Float(value)),
         // A count or a speed, to the nearest.

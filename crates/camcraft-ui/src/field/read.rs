@@ -11,14 +11,16 @@
 //! an angle's (`45°`, `45 deg`) or a percentage's (`40%`). A field takes the
 //! unit of its own kind, converted to what it shows, and refuses any other
 //! with why. A plain number may have a decimal comma, `0,5`; arithmetic may
-//! not, the comma there parting a function's arguments.
+//! not, the comma there parting a function's arguments. A number without a
+//! unit beside a length, as in `1in + 1/2`, is in the unit the field shows,
+//! as a formula's is in the job's.
 //!
 //! What reads a name (`stock_height - 6mm`, `tool_diameter * 0.4`) is a
 //! formula, not arithmetic: the field hands it to the row it is drawn in
 //! ([`crate::typed::row`]), which keeps it as its setting's where that
 //! setting may have one ([`crate::form::Form`]).
 
-use camcraft_job::expr::Expr;
+use camcraft_job::expr::{Amount, Expr};
 
 /// The kind of unit typed after a number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,52 +83,32 @@ fn decimal_comma(text: &str) -> Option<String> {
     (whole_ok && places > 0 && unit_ok).then(|| format!("{whole}.{}", &rest[..places]) + unit)
 }
 
-/// What was typed, worked out.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Typed {
-    /// A number in whatever the field shows.
-    Plain(f64),
-    /// A length in millimetres: a unit was written.
-    Millimetres(f64),
+/// `text` as the arithmetic reads it: the minus sign a field may show, which
+/// is not the one a keyboard types, and a plain number's decimal comma.
+pub fn as_written(text: &str) -> String {
+    let text = text.replace('\u{2212}', "-");
+    decimal_comma(&text).unwrap_or(text)
 }
 
-/// What `text` comes to; `None` when it is no arithmetic, or comes to no
-/// finite number.
-pub fn worked_out(text: &str) -> Option<Typed> {
-    // The minus sign a field may show is not the one a keyboard types.
-    let text = text.replace('\u{2212}', "-");
-    let text = decimal_comma(&text).unwrap_or(text);
+/// What `text` comes to, in a field that shows lengths in `unit`
+/// millimetres: a bare number in what the field shows, or a length, or a
+/// power of one, in millimetres; `None` when it is no arithmetic, or comes
+/// to no finite number.
+pub fn worked_out(text: &str, unit: f64) -> Option<Amount> {
+    let text = as_written(text);
     // A number as it has always been typed, `1e3` among them.
     if let Ok(v) = text.trim().parse::<f64>() {
-        return v.is_finite().then_some(Typed::Plain(v));
+        return v.is_finite().then_some(Amount::plain(v));
     }
     if let Some(mixed) = whole_and_fraction(&text) {
-        return Some(Typed::Plain(mixed));
+        return Some(Amount::plain(mixed));
     }
-    let expr = Expr::parse(&text).ok()?;
-    let value = expr.number(&|_| None).ok()?;
-    Some(if expr.has_lengths() {
-        Typed::Millimetres(value)
-    } else {
-        Typed::Plain(value)
-    })
-}
-
-/// What is typed into a field that is not a length: arithmetic alone. A
-/// length unit is not taken, since the field would show millimetres as its
-/// own unit.
-#[cfg(test)]
-pub fn plain(text: &str) -> Option<f64> {
-    match worked_out(text)? {
-        Typed::Plain(v) => Some(v),
-        Typed::Millimetres(_) => None,
-    }
+    Expr::parse(&text).ok()?.amount(&|_| None, unit).ok()
 }
 
 /// Whether `text` is a formula: it reads a name, as no arithmetic does.
 pub fn is_formula(text: &str) -> bool {
-    let text = text.replace('\u{2212}', "-");
-    Expr::parse(&text).is_ok_and(|e| !e.names().is_empty())
+    Expr::parse(&as_written(text)).is_ok_and(|e| !e.names().is_empty())
 }
 
 /// What a field makes of what was typed into it, before its range is held
@@ -135,9 +117,9 @@ pub fn is_formula(text: &str) -> bool {
 pub enum Read {
     /// A number in what the field shows.
     Shown(f64),
-    /// A length in millimetres, a unit written: only a length's field
-    /// takes one.
-    Millimetres(f64),
+    /// A length, in millimetres, or a power of one: a unit was written. Only
+    /// a length's field takes one, and only a length.
+    Length(Amount),
     /// A number with its unit, of a kind not a length's: in mm/min, degrees
     /// or percent. Only a field of that kind takes one.
     Unit(Kind, f64),
@@ -147,19 +129,20 @@ pub enum Read {
     Refused(&'static str),
 }
 
-/// What `text` is, typed into a field.
-pub fn read(text: &str) -> Read {
+/// What `text` is, typed into a field that shows lengths in `unit`
+/// millimetres ([`worked_out`]).
+pub fn read(text: &str, unit: f64) -> Read {
     if let Some((number, kind, per)) = suffixed(text) {
-        return match worked_out(number) {
-            Some(Typed::Plain(v)) => Read::Unit(kind, v * per),
-            Some(Typed::Millimetres(_)) => Read::Refused("two units are one too many"),
+        return match worked_out(number, unit) {
+            Some(Amount { value, power: 0 }) => Read::Unit(kind, value * per),
+            Some(_) => Read::Refused("two units are one too many"),
             None => Read::Refused("not a number"),
         };
     }
-    match worked_out(text) {
-        Some(Typed::Plain(v)) => Read::Shown(v),
-        Some(Typed::Millimetres(mm)) => Read::Millimetres(mm),
-        None if is_formula(text) => Read::Formula(text.trim().replace('\u{2212}', "-")),
+    match worked_out(text, unit) {
+        Some(Amount { value, power: 0 }) => Read::Shown(value),
+        Some(length) => Read::Length(length),
+        None if is_formula(text) => Read::Formula(as_written(text).trim().to_string()),
         None if text.trim().is_empty() => Read::Refused("a number is wanted"),
         None => Read::Refused("not a number"),
     }
@@ -193,6 +176,22 @@ fn whole_and_fraction(text: &str) -> Option<f64> {
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
     use super::*;
+
+    /// What is typed into a field in millimetres is.
+    fn read(text: &str) -> Read {
+        super::read(text, 1.0)
+    }
+
+    /// The bare number `text` comes to, where it is one.
+    fn plain(text: &str) -> Option<f64> {
+        worked_out(text, 1.0)
+            .filter(|a| a.power == 0)
+            .map(|a| a.value)
+    }
+
+    fn length(mm: f64) -> Read {
+        Read::Length(Amount::length(mm))
+    }
 
     /// Arithmetic typed into a field is worked out, and a plain number is
     /// itself.
@@ -232,17 +231,42 @@ mod tests {
     /// length takes.
     #[test]
     fn a_length_unit_makes_it_millimetres() {
-        assert_eq!(worked_out("2in"), Some(Typed::Millimetres(50.8)));
-        assert_eq!(worked_out("1in + 5mm"), Some(Typed::Millimetres(30.4)));
-        assert_eq!(worked_out("50"), Some(Typed::Plain(50.0)));
-        assert_eq!(plain("2in"), None, "not a length's field");
+        assert_eq!(read("2in"), length(50.8));
+        assert_eq!(read("1in + 5mm"), length(30.4));
+        assert_eq!(read("50"), Read::Shown(50.0));
+    }
+
+    /// A bare number beside a length is in the unit the field shows, and a
+    /// length over a length a bare number.
+    #[test]
+    fn a_bare_number_beside_a_length_is_in_the_fields_unit() {
+        for (scale, mm) in [(25.4, 38.1), (1.0, 25.9)] {
+            let Read::Length(a) = super::read("1in + 1/2", scale) else {
+                unreachable!("no length");
+            };
+            assert!(a.power == 1 && (a.value - mm).abs() < 1e-9, "{a:?}");
+        }
+        assert_eq!(super::read("Math.round(1.3in)", 25.4), length(25.4));
+        assert_eq!(read("2in / 1in"), Read::Shown(2.0));
+    }
+
+    /// A fraction with a unit after it divides by a length, as it does in a
+    /// formula: what it comes to says so, and is no length.
+    #[test]
+    fn a_fraction_with_a_unit_is_no_length() {
+        let Read::Length(a) = read("3/4in") else {
+            unreachable!("{:?}", read("3/4in"));
+        };
+        assert_eq!(a.power, -1);
+        assert!(a.for_setting(true, 1.0).unwrap_err().contains("3/4 * 1in"));
+        assert_eq!(read("1/4 * 1in"), length(6.35));
     }
 
     /// What is typed is a number, a length, a formula, or refused with why.
     #[test]
     fn what_is_typed_is_read_as_one_thing() {
         assert_eq!(read("2.5"), Read::Shown(2.5));
-        assert_eq!(read("1in"), Read::Millimetres(25.4));
+        assert_eq!(read("1in"), length(25.4));
         assert_eq!(
             read(" tool_diameter * 0.4 "),
             Read::Formula("tool_diameter * 0.4".into())
@@ -261,9 +285,9 @@ mod tests {
         assert_eq!(read("45 deg"), Read::Unit(Kind::Angle, 45.0));
         assert_eq!(read("90/2 DEG"), Read::Unit(Kind::Angle, 45.0));
         assert_eq!(read("40%"), Read::Unit(Kind::Percent, 40.0));
-        assert_eq!(read("2cm"), Read::Millimetres(20.0));
-        assert_eq!(read("1m"), Read::Millimetres(1000.0));
-        assert!(matches!(read("1ft"), Read::Millimetres(f) if (f - 304.8).abs() < 1e-9));
+        assert_eq!(read("2cm"), length(20.0));
+        assert_eq!(read("1m"), length(1000.0));
+        assert!(matches!(read("1ft"), Read::Length(f) if (f.value - 304.8).abs() < 1e-9));
         assert_eq!(read("%"), Read::Refused("not a number"));
         assert_eq!(read("2in°"), Read::Refused("two units are one too many"));
     }
@@ -273,7 +297,7 @@ mod tests {
     fn a_decimal_comma_is_read_in_a_plain_number() {
         assert_eq!(read("0,5"), Read::Shown(0.5));
         assert_eq!(read("-12,25"), Read::Shown(-12.25));
-        assert_eq!(read("2,5mm"), Read::Millimetres(2.5));
+        assert_eq!(read("2,5mm"), length(2.5));
         assert_eq!(read("12,5°"), Read::Unit(Kind::Angle, 12.5));
         assert_ne!(read("min(1,5)"), Read::Shown(1.5));
         assert_ne!(read("1,5,5"), Read::Shown(1.5));

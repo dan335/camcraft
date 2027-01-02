@@ -105,28 +105,35 @@ fn bare_numbers_are_the_jobs_unit() {
     // (1.5 - 1.2) / 2 = 0.15, bare: 0.15 in, put into a length.
     let a = amount("(stock_height - 1.2) / 2", INCH);
     assert_eq!(a.power, 0);
-    assert!(near(a.for_setting(true, INCH), 3.81), "{a:?}");
+    assert!(near(a.for_setting(true, INCH).unwrap(), 3.81), "{a:?}");
     // 1.5 in less 6 mm: a length, in millimetres.
     let a = amount("stock_height - 6mm", INCH);
     assert_eq!(a.power, 1);
     assert!(near(a.value, 1.5 * 25.4 - 6.0), "{a:?}");
-    assert!(near(a.for_setting(true, INCH), 32.1));
+    assert!(near(a.for_setting(true, INCH).unwrap(), 32.1));
     // Into a count, or an angle, a bare number is what it is.
     let a = amount("stock_height / target_height", INCH);
     assert_eq!((a.value, a.power), (2.0, 0));
-    assert_eq!(a.for_setting(false, INCH), 2.0);
-    assert_eq!(amount("45", INCH).for_setting(false, INCH), 45.0);
+    assert_eq!(a.for_setting(false, INCH).unwrap(), 2.0);
+    assert_eq!(amount("45", INCH).for_setting(false, INCH).unwrap(), 45.0);
     // A feed bare is the job's unit a minute; a feed read is mm/min.
-    assert!(near(amount("2 * 30", INCH).for_setting(true, INCH), 1524.0));
     assert!(near(
-        amount("tool_feedCutting / 3", INCH).for_setting(true, INCH),
+        amount("2 * 30", INCH).for_setting(true, INCH).unwrap(),
+        1524.0
+    ));
+    assert!(near(
+        amount("tool_feedCutting / 3", INCH)
+            .for_setting(true, INCH)
+            .unwrap(),
         400.0
     ));
     // A length a variable came to, written with its unit, minus a bare one.
     assert!(near(amount("board - 0.5", INCH).value, 25.4));
     // In millimetres the same text is millimetres.
     assert!(near(
-        amount("(stock_height - 1.2) / 2", 1.0).for_setting(true, 1.0),
+        amount("(stock_height - 1.2) / 2", 1.0)
+            .for_setting(true, 1.0)
+            .unwrap(),
         0.15
     ));
 }
