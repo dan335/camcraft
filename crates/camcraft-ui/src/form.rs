@@ -547,9 +547,10 @@ impl<T: Serialize + DeserializeOwned> Form<T> {
 impl<T: Serialize + DeserializeOwned> Form<T> {
     /// What the form did to the formulas, now `value` is edited. A setting
     /// put back to its default goes back to the default's formula, or has
-    /// none if the default has none; one typed over loses its formula, rather
-    /// than have it worked out again over what was typed. Each once: the
-    /// form's formulas are left with none to do again.
+    /// none if the default has none, and so does each setting of a group put
+    /// back; one typed over loses its formula, rather than have it worked out
+    /// again over what was typed. Each once: the form's formulas are left
+    /// with none to do again.
     fn expression_edits(&mut self, value: &T) -> Vec<(String, ExpressionEdit)> {
         let Some(e) = &mut self.expressions else {
             return Vec::new();
@@ -557,16 +558,28 @@ impl<T: Serialize + DeserializeOwned> Form<T> {
         let Ok(now) = Table::try_from(value) else {
             return Vec::new();
         };
-        let default_of = |path: &str| {
-            self.default
-                .get("expressions")
-                .and_then(|t| t.get(path))
-                .and_then(Value::as_str)
-                .map(str::to_string)
-        };
-        let reset = self.resets.iter().map(|(path, _)| {
-            let edit = default_of(path).map_or(ExpressionEdit::Dropped, ExpressionEdit::To);
-            (path.clone(), edit)
+        let none = Table::new();
+        let defaults = self
+            .default
+            .get("expressions")
+            .and_then(Value::as_table)
+            .unwrap_or(&none);
+        // A group goes back with the formulas of the settings in it: one left
+        // would give the group again.
+        let reset = self.resets.iter().flat_map(|(path, _)| {
+            let within = move |setting: &str| {
+                setting
+                    .strip_prefix(path.as_str())
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+            };
+            let dropped = e.given.keys().filter(move |k| within(k));
+            let given = defaults
+                .iter()
+                .filter(move |(k, _)| within(k))
+                .filter_map(|(k, v)| Some((k.clone(), ExpressionEdit::To(v.as_str()?.into()))));
+            dropped
+                .map(|k| (k.clone(), ExpressionEdit::Dropped))
+                .chain(given)
         });
         let typed_over = e
             .given
@@ -770,6 +783,28 @@ mod tests {
         assert!(stepover(&op).is_some());
         assert_eq!(stepover(&op), stepover(&def));
         assert_eq!(op.passes.stepover, def.passes.stepover);
+    }
+
+    /// A group of settings put back to not given takes the formulas of the
+    /// settings in it with it: one left would give the group again when the
+    /// formulas are next worked out. Another setting's formula stays.
+    #[test]
+    fn a_group_put_back_takes_its_formulas_with_it() {
+        let def = adaptive();
+        let mut op = adaptive();
+        op.passes.finishing = Some(camcraft_job::Finishing::default());
+        for (path, text) in [
+            ("passes.finishing.stepover", "tool_diameter * 0.1"),
+            ("passes.stepdown", "tool_diameter"),
+        ] {
+            op.expressions.insert(path.into(), text.into());
+        }
+        let mut d = Form::of(&op, &def).formulas(formulas());
+        d.push("passes.finishing", Layer::Default);
+        d.apply(&mut op);
+        assert!(op.passes.finishing.is_none());
+        assert!(!op.expressions.contains_key("passes.finishing.stepover"));
+        assert!(op.expressions.contains_key("passes.stepdown"));
     }
 
     /// A setting is changed where it differs from the default's, nested or a
