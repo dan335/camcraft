@@ -63,7 +63,7 @@ fn agrees_with_drop_cutter(mesh: &TriMesh, tool: &EffectiveTool, levels: &[f64],
     let slack = reach.overstates() + 0.002;
     let n = 61;
     for &z in levels {
-        let f = reach.forbidden(z).unwrap();
+        let f = reach.forbidden_all(&[z]).unwrap().remove(0);
         let core = f.offset(-slack, reach.arc_tolerance());
         let mut forbidden_seen = 0;
         for i in 0..n {
@@ -145,7 +145,7 @@ fn all_levels_at_once_are_each_level_alone() {
         .unwrap();
     let mut one = LevelReach::new(&mesh, &tool, 0.05).unwrap();
     for (&z, region) in levels.iter().zip(&all) {
-        let alone = one.forbidden(z).unwrap();
+        let alone = one.forbidden_all(&[z]).unwrap().remove(0);
         let apart =
             alone.difference(region).unwrap().area() + region.difference(&alone).unwrap().area();
         assert!(apart < 1e-6, "level {z}: {apart} mm² apart");
@@ -158,14 +158,6 @@ fn nonsense_tolerances_are_refused() {
     let tool = EffectiveTool::new(&Flat::new(2.0).unwrap(), Allowance::none()).unwrap();
     for bad in [0.0, -1.0, f64::NAN] {
         assert!(LevelReach::new(&mesh, &tool, bad).is_err());
-    }
-}
-
-/// What a test asks a reach: each asking answered as it is.
-fn ask(reach: &mut LevelReach<'_>, asking: &Ask) -> Vec<Region> {
-    match asking {
-        Ask::One(z) => vec![reach.forbidden(*z).unwrap()],
-        Ask::All(levels) => reach.forbidden_all(levels).unwrap(),
     }
 }
 
@@ -243,28 +235,23 @@ fn a_reach_held_by_the_rest_of_its_tool_answers_as_one_that_kept_nothing() {
     let ball = EffectiveTool::new(&Ball::new(3.0).unwrap(), Allowance::none()).unwrap();
     let mut moved = 0;
     for tool in [&flat, &ball] {
-        for first in [
-            Ask::One(-1.0),
-            Ask::One(-1.2),
-            Ask::One(-1.5),
-            Ask::All(vec![-0.5, -1.0]),
-        ] {
+        for first in [vec![-1.0], vec![-1.2], vec![-1.5], vec![-0.5, -1.0]] {
             for then in [-2.0, -2.5, -3.0] {
                 for height in [0.05, 0.1, 0.2, 0.3] {
-                    let (then, shank) = (Ask::One(then), shank(height));
+                    let (then, shank) = ([then], shank(height));
                     let mut cold = with_rest(&mesh, tool, 0.5, &shank);
-                    ask(&mut cold, &first);
-                    let worked_out = ask(&mut cold, &then);
+                    cold.forbidden_all(&first).unwrap();
+                    let worked_out = cold.forbidden_all(&then).unwrap();
                     let mut alone = with_rest(&mesh, tool, 0.5, &shank);
-                    moved += usize::from(ask(&mut alone, &then) != worked_out);
+                    moved += usize::from(alone.forbidden_all(&then).unwrap() != worked_out);
                     let keep = Arc::new(Keep::default());
                     let kept_with_rest =
                         || with_rest(&mesh, tool, 0.5, &shank).kept_in(Arc::clone(&keep), part());
-                    ask(&mut kept_with_rest(), &first);
+                    kept_with_rest().forbidden_all(&first).unwrap();
                     let mut handed = kept_with_rest();
-                    ask(&mut handed, &first);
+                    handed.forbidden_all(&first).unwrap();
                     assert_eq!(
-                        ask(&mut handed, &then),
+                        handed.forbidden_all(&then).unwrap(),
                         worked_out,
                         "after {first:?}, {then:?} with a shank {height} up"
                     );
@@ -285,14 +272,14 @@ fn a_reach_whose_asking_failed_answers_nothing_more() {
         LevelReach::new(&mesh, &tool, 0.5).unwrap(),
         kept(&mesh, &tool, 0.5, &keep),
     ] {
-        ask(&mut reach, &Ask::All(vec![9.0, 8.0]));
-        let failed = reach.asked(Ask::One(7.0), |against, arc| {
-            forbidden_of(against, 7.0, arc)?;
-            Err::<Level, _>(ReachError::Tolerance(-1.0))
+        reach.forbidden_all(&[9.0, 8.0]).unwrap();
+        let failed = reach.asked(&[7.0], |against, arc| {
+            forbidden_all_of(against, &[7.0], arc)?;
+            Err::<Levels, _>(ReachError::Tolerance(-1.0))
         });
         assert!(failed.is_err());
         assert!(
-            matches!(reach.forbidden(6.0), Err(ReachError::Spent)),
+            matches!(reach.forbidden_all(&[6.0]), Err(ReachError::Spent)),
             "asked a level after it failed"
         );
         assert!(
@@ -300,29 +287,6 @@ fn a_reach_whose_asking_failed_answers_nothing_more() {
             "asked levels after it failed"
         );
     }
-}
-
-/// What the keep holds under a level's key that is not one region, as the
-/// regions of levels asked together are not, is not taken for its answer,
-/// even none of them: the region is worked out.
-#[test]
-fn a_level_is_never_answered_with_no_region() {
-    let (mesh, tool) = ball_on_a_sphere();
-    let worked_out = LevelReach::new(&mesh, &tool, 0.5)
-        .unwrap()
-        .forbidden(6.0)
-        .unwrap();
-    assert!(!worked_out.is_empty());
-    let keep = Arc::new(Keep::default());
-    let mut reach = kept(&mesh, &tool, 0.5, &keep);
-    let key =
-        reach
-            .kept
-            .as_ref()
-            .unwrap()
-            .key_after(&reach.against, reach.arc_tolerance, &Ask::One(6.0));
-    keep.put("level", key, &Arc::new(Levels(Vec::new())));
-    assert_eq!(reach.forbidden(6.0).unwrap(), worked_out);
 }
 
 /// Two reaches of one part that differ only in their tolerance, only in
@@ -333,7 +297,7 @@ fn reaches_that_differ_in_tolerance_stock_or_body_share_no_answer() {
     let (mesh, ball) = ball_on_a_sphere();
     let leaving =
         EffectiveTool::new(&Ball::new(3.0).unwrap(), Allowance::new(0.5, 0.25).unwrap()).unwrap();
-    let levels = Ask::All(vec![9.0, 6.0, 3.0]);
+    let levels = [9.0, 6.0, 3.0];
     let reach = |tool: &EffectiveTool, tolerance: f64, body: bool, keep: Option<&Arc<Keep>>| {
         let shank = shank(0.3);
         let made = if body {
@@ -355,8 +319,12 @@ fn reaches_that_differ_in_tolerance_stock_or_body_share_no_answer() {
     let keep = Arc::new(Keep::default());
     let mut answers = Vec::new();
     for (n, &(tool, tolerance, body)) in each.iter().enumerate() {
-        let alone = ask(&mut reach(tool, tolerance, body, None), &levels);
-        let got = ask(&mut reach(tool, tolerance, body, Some(&keep)), &levels);
+        let alone = reach(tool, tolerance, body, None)
+            .forbidden_all(&levels)
+            .unwrap();
+        let got = reach(tool, tolerance, body, Some(&keep))
+            .forbidden_all(&levels)
+            .unwrap();
         assert_eq!(got, alone, "reach {n}");
         assert_eq!(
             keep.counts("level").made,
@@ -395,18 +363,13 @@ fn orders(n: usize) -> Vec<Vec<usize>> {
 #[test]
 fn every_order_of_asking_is_answered_alike_whatever_the_keep_holds() {
     let (mesh, tool) = flat_on_two_spheres();
-    let askings = [
-        Ask::One(-1.5),
-        Ask::One(-2.0),
-        Ask::All(vec![-1.0, -2.0, -2.0]),
-        Ask::One(3.0),
-    ];
+    let askings = [vec![-1.5], vec![-2.0], vec![-1.0, -2.0, -2.0], vec![3.0]];
     let orders = orders(askings.len());
     assert_eq!(orders.len(), 24);
     let asked = |reach: &mut LevelReach<'_>, order: &[usize]| -> Vec<Vec<Region>> {
         order
             .iter()
-            .map(|&i| ask(reach, askings.get(i).unwrap()))
+            .map(|&i| reach.forbidden_all(askings.get(i).unwrap()).unwrap())
             .collect()
     };
     let cold: Vec<Vec<Vec<Region>>> = orders

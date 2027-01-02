@@ -5,7 +5,7 @@
 //!
 //! The flat faces' heights are found from the part ([`crate::adaptive::flat_heights`]).
 //! At a flat's height `z` the tool's tip may not be inside
-//! [`LevelReach::forbidden`]`(z)`: that keeps it off every wall standing on the
+//! [`LevelReach::forbidden_all`]: that keeps it off every wall standing on the
 //! flat, since a face lying exactly at the height does not stand in the way. A
 //! little lower it may not be where the flat itself is under it. What lies
 //! between the two is where the tool rests on the flat and touches nothing else,

@@ -1,7 +1,7 @@
 //! Pocket clearing: clearing material in horizontal slices, by offsets.
 //!
 //! At a level `z` the tool may be wherever the cutter would not overlap the part:
-//! the complement of [`LevelReach::forbidden`], which comes straight from the
+//! the complement of [`LevelReach::forbidden_all`], which comes straight from the
 //! model's triangles. What is left, within the operation's extent, is where the
 //! tool can go.
 //!
@@ -207,10 +207,11 @@ pub fn pocket_clearing(
     let reaching = timer.start("reach");
     let mut all: Vec<f64> = levels.iter().map(|&(z, _)| z).collect();
     all.sort_by(|a, b| b.total_cmp(a));
-    let mut forbidden = Vec::with_capacity(all.len());
-    for &z in &all {
-        forbidden.push((z, reach.forbidden(z)?));
-    }
+    let forbidden: Vec<(f64, Region)> = all
+        .iter()
+        .copied()
+        .zip(reach.forbidden_all(&all)?)
+        .collect();
     // Where the setup's fixtures keep it out too: an island its rings go
     // round as they go round the part, but none of the part, nothing kept on
     // it.

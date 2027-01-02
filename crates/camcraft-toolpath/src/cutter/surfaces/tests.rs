@@ -138,13 +138,15 @@ fn a_level_is_forbidden_where_any_group_forbids_it() {
         let a = whole
             .reach(&tool, TOLERANCE, None)
             .unwrap()
-            .forbidden(z)
-            .unwrap();
+            .forbidden_all(&[z])
+            .unwrap()
+            .remove(0);
         let b = grouped
             .reach(&tool, TOLERANCE, None)
             .unwrap()
-            .forbidden(z)
-            .unwrap();
+            .forbidden_all(&[z])
+            .unwrap()
+            .remove(0);
         assert!((a.area() - b.area()).abs() < 1e-4 * a.area(), "{z}");
     }
     // The plateau avoided 1 mm sideways forbids a millimetre more round it:
@@ -153,13 +155,15 @@ fn a_level_is_forbidden_where_any_group_forbids_it() {
     let a = whole
         .reach(&tool, TOLERANCE, None)
         .unwrap()
-        .forbidden(2.0)
-        .unwrap();
+        .forbidden_all(&[2.0])
+        .unwrap()
+        .remove(0);
     let b = wider
         .reach(&tool, TOLERANCE, None)
         .unwrap()
-        .forbidden(2.0)
-        .unwrap();
+        .forbidden_all(&[2.0])
+        .unwrap()
+        .remove(0);
     let more = 60.0 + 5.0 * std::f64::consts::PI;
     assert!(
         (b.area() - a.area() - more).abs() < 0.1,

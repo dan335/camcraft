@@ -34,7 +34,7 @@ slab over the terraces left on slopes.
 - **Exact regions, not the stock grid.** The path is steered by where material
   is, so that is exact polygons ([decision 0003](0003-grids-only-for-stock.md)):
   the stock's box, less the exact sweep of the path. The allowed region is
-  `LevelReach::forbidden`'s complement, as Z-level roughing's.
+  `LevelReach::forbidden_all`'s complement, as Z-level roughing's.
 - **Engagement is measured exactly** (`camcraft_geom::engagement`): the arcs of
   the tool's circle in material, from its crossings with the region's edges and
   the sweep of the last few steps. The target is `acos(1 − load/R)`; the most a

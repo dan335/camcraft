@@ -91,15 +91,15 @@ fn the_same_tool_on_the_same_part_is_handed_each_level_worked_out_once() {
     assert_eq!((counts.made, counts.kept), (1, 1));
     // Asked the same again after it, each further level is worked out once.
     assert_eq!(
-        first.forbidden(1.0).unwrap(),
-        second.forbidden(1.0).unwrap()
+        first.forbidden_all(&[1.0]).unwrap(),
+        second.forbidden_all(&[1.0]).unwrap()
     );
     let counts = world.keep().counts("level");
     assert_eq!((counts.made, counts.kept), (2, 2));
     // A level asked alone is not the levels asked together: its points may
     // differ, so it is worked out for itself.
     let mut alone = world.level(&rough, &tool, job.tolerance, None).unwrap();
-    alone.forbidden(4.0).unwrap();
+    alone.forbidden_all(&[4.0]).unwrap();
     assert_eq!(world.keep().counts("level").made, 3);
     // Another tolerance draws other regions.
     let mut finer = world
@@ -127,7 +127,7 @@ fn a_level_handed_back_as_kept_is_the_one_worked_out() {
     };
     let all = |reach: &mut LevelReach<'_>| {
         let mut out = reach.forbidden_all(&high).unwrap();
-        out.push(reach.forbidden(low).unwrap());
+        out.extend(reach.forbidden_all(&[low]).unwrap());
         out.extend(reach.forbidden_all(&lower).unwrap());
         out
     };
@@ -146,7 +146,7 @@ fn a_level_handed_back_as_kept_is_the_one_worked_out() {
     let turning = |reach: &mut LevelReach<'_>| {
         let mut out = reach.forbidden_all(&high).unwrap();
         out.extend(reach.forbidden_all(&lower).unwrap());
-        out.push(reach.forbidden(low).unwrap());
+        out.extend(reach.forbidden_all(&[low]).unwrap());
         out
     };
     let mut third = world.level(&part, &tool, job.tolerance, None).unwrap();

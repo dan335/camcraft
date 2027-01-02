@@ -45,5 +45,5 @@ control; it is slower per call than the C++ one, so levels are worked in paralle
 ## Still open
 
 Exact slicing of the offset surface would remove the band error altogether. It
-would replace `LevelReach::forbidden` and nothing else, and matters most for
+would replace `LevelReach::forbidden_all` and nothing else, and matters most for
 Z-level *finishing* with a ball on freeform surfaces.

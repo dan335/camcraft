@@ -17,7 +17,7 @@
 //! At each level there are two regions, and every step is judged by both:
 //!
 //! - **Allowed**: where the tool's centre may be, the complement of
-//!   [`LevelReach::forbidden`], from the model. A step that would leave it turns
+//!   [`LevelReach::forbidden_all`], from the model. A step that would leave it turns
 //!   along its edge instead, which is how walls are left exactly the stock to
 //!   leave.
 //! - **Uncut**: the material still standing at the level: the stock's block, less

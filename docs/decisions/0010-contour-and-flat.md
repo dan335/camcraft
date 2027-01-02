@@ -19,7 +19,7 @@ for stock?
 ## Decision
 
 - **Both from the region the tool may not enter.** At any height the tool's tip
-  may not be inside `LevelReach::forbidden(z)`: the part's shadow above that
+  may not be inside `LevelReach::forbidden_all`: the part's shadow above that
   height, grown by the tool band by band, with the stock to leave in the tool.
   Pocket clearing already cuts to it. Nothing here is gridded, so 0003 holds.
 - **Contour: that region's rings.** Its boundary is where the tool at that height

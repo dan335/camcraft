@@ -3,7 +3,7 @@
 //!
 //! # Where the passes run
 //!
-//! At each level the tool's tip may not be inside [`LevelReach::forbidden`]: the
+//! At each level the tool's tip may not be inside [`LevelReach::forbidden_all`]: the
 //! part's shadow above the level, grown by the tool, band by band. Its boundary
 //! is where the tool at that height meets the part, so the passes are its rings,
 //! kept to the area. The region is conservative, a little larger than the true

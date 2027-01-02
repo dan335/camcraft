@@ -25,7 +25,7 @@
 //!   same shadow and the full radius wins.
 //!
 //! Exact slicing of the offset surface would remove the band step altogether. It
-//! would replace [`LevelReach::forbidden`] and nothing else.
+//! would replace [`LevelReach::forbidden_all`] and nothing else.
 //!
 //! # The error budget
 //!
@@ -161,22 +161,8 @@ pub struct LevelReach<'m> {
     spent: bool,
 }
 
-/// What a reach is asked: the region at one level, or at each of several.
-/// The two give the same regions but not the same points round them, so one
-/// is never handed back for the other.
-#[derive(Debug, Clone)]
-enum Ask {
-    One(f64),
-    All(Vec<f64>),
-}
-
-/// The region a reach answered a level asked alone with, as kept: one
-/// region, by its type, so a keep can hand back nothing else for it.
-#[derive(Debug)]
-struct Level(Region);
-
-/// The regions a reach answered several levels asked together with, as
-/// kept: one for each, in their order.
+/// The regions a reach answered levels with, as kept: one for each, in their
+/// order.
 #[derive(Debug)]
 struct Levels(Vec<Region>);
 
@@ -193,12 +179,6 @@ fn bytes_of<'r>(regions: impl IntoIterator<Item = &'r Region>) -> usize {
                     .sum::<usize>()
         })
         .sum()
-}
-
-impl Kept for Level {
-    fn bytes(&self) -> usize {
-        bytes_of([&self.0])
-    }
 }
 
 impl Kept for Levels {
@@ -226,7 +206,7 @@ struct Keeping {
     /// What was asked and handed back as kept, since the last worked out:
     /// worked out, and let go, before the next that is not kept, so the
     /// shadows stand where they would had each been worked out.
-    behind: Vec<Ask>,
+    behind: Vec<Vec<f64>>,
 }
 
 /// The forbidden region of a tool made of convex pieces, each set at a height
@@ -352,11 +332,6 @@ impl<'m> PieceReach<'m> {
     pub fn logging_to(mut self, met: Arc<[AtomicBool]>) -> Self {
         self.met = Some(met);
         self
-    }
-
-    /// Where the tool's tip may not be at level `z`.
-    pub fn forbidden(&mut self, z: f64) -> Result<Region, ReachError> {
-        forbidden_of(&mut self.against, z, self.arc_tolerance)
     }
 
     /// Where the tool's tip may not be at each of `levels`, in their order.
@@ -525,33 +500,25 @@ impl<'m> LevelReach<'m> {
             .transpose()
     }
 
-    /// Where the tool tip may not be at level `z`.
+    /// Where the tool tip may not be at each of `levels`, in their order.
     ///
-    /// Asking for levels from the top down is cheapest; see [`Shadows`].
-    pub fn forbidden(&mut self, z: f64) -> Result<Region, ReachError> {
-        let level = self.asked(Ask::One(z), |against, arc| {
-            forbidden_of(against, z, arc).map(Level)
-        })?;
-        Ok(level.0.clone())
-    }
-
-    /// Where the tool tip may not be at each of `levels`, in their order: each
-    /// the same region [`forbidden`](Self::forbidden) gives, if not always the
-    /// same points round it.
+    /// Each is the region the level asked alone gives, if not always the same
+    /// points round it. Levels asked together are cheapest, as the shadows are
+    /// then built once all the way down; see [`Shadows`].
     pub fn forbidden_all(&mut self, levels: &[f64]) -> Result<Vec<Region>, ReachError> {
-        let all = self.asked(Ask::All(levels.to_vec()), |against, arc| {
+        let all = self.asked(levels, |against, arc| {
             forbidden_all_of(against, levels, arc).map(Levels)
         })?;
         Ok(all.0.clone())
     }
 
-    /// The answer to `ask`, which `make` works out: worked out, or, where
+    /// The answer for `levels`, which `make` works out: worked out, or, where
     /// its answers are kept, the one kept for the same part, tool and
     /// askings so far. One that fails leaves the reach spent: it answers
     /// nothing more, kept or not ([`ReachError::Spent`]).
     fn asked<T: Kept>(
         &mut self,
-        ask: Ask,
+        levels: &[f64],
         make: impl FnOnce(&mut [Against<'_>], f64) -> Result<T, ReachError>,
     ) -> Result<Arc<T>, ReachError> {
         if self.spent {
@@ -564,7 +531,7 @@ impl<'m> LevelReach<'m> {
         let answered = match self.kept.as_mut() {
             None => make(&mut self.against, arc).map(Arc::new),
             Some(kept) => {
-                let key = kept.key_after(&self.against, arc, &ask);
+                let key = kept.key_after(&self.against, arc, levels);
                 let against = &mut self.against;
                 let behind = &mut kept.behind;
                 let mut made = false;
@@ -573,13 +540,13 @@ impl<'m> LevelReach<'m> {
                     // Brought to where the shadows would stand had every
                     // asking before been worked out here.
                     for before in behind.drain(..) {
-                        answer(against, &before, arc)?;
+                        forbidden_all_of(against, &before, arc)?;
                     }
                     make(against, arc)
                 });
                 if answered.is_ok() {
                     if !made {
-                        kept.behind.push(ask);
+                        kept.behind.push(levels.to_vec());
                     }
                     kept.last = Some(key);
                 }
@@ -619,9 +586,9 @@ impl<'m> LevelReach<'m> {
 }
 
 impl Keeping {
-    /// The key of the answer to `ask`, after everything asked so far, of a
+    /// The key of the answer for `levels`, after everything asked so far, of a
     /// reach of the tool as `against` has it, its regions drawn to `arc`.
-    fn key_after(&self, against: &[Against<'_>], arc: f64, ask: &Ask) -> Key {
+    fn key_after(&self, against: &[Against<'_>], arc: f64, levels: &[f64]) -> Key {
         let mut w = Writer::new("camcraft level");
         match &self.last {
             Some(last) => {
@@ -642,27 +609,11 @@ impl Keeping {
                 }
             }
         }
-        match ask {
-            Ask::One(z) => w.flag(false).number(*z),
-            Ask::All(levels) => {
-                w.flag(true).count(levels.len());
-                for z in levels {
-                    w.number(*z);
-                }
-                &mut w
-            }
-        };
+        w.count(levels.len());
+        for z in levels {
+            w.number(*z);
+        }
         w.done()
-    }
-}
-
-/// The answer to `ask` against `against`, its regions drawn to `arc`: what
-/// an asking handed back as kept is worked out with, to bring the shadows to
-/// where it would have left them.
-fn answer(against: &mut [Against<'_>], ask: &Ask, arc: f64) -> Result<Vec<Region>, ReachError> {
-    match ask {
-        Ask::One(z) => Ok(vec![forbidden_of(against, *z, arc)?]),
-        Ask::All(levels) => forbidden_all_of(against, levels, arc),
     }
 }
 
@@ -674,21 +625,6 @@ pub fn outside(room: &Region, kept: &Region) -> Result<Region, RegionError> {
         room.difference(kept)
     } else {
         Ok(room.clone())
-    }
-}
-
-/// Where the tool tip may not be at level `z`, against any of `against`, its
-/// regions drawn to `arc`.
-fn forbidden_of(against: &mut [Against<'_>], z: f64, arc: f64) -> Result<Region, ReachError> {
-    match against {
-        [one] => one.forbidden(z, arc),
-        many => {
-            let each = many
-                .iter_mut()
-                .map(|a| a.forbidden(z, arc))
-                .collect::<Result<Vec<Region>, ReachError>>()?;
-            Ok(Region::union_all(&each)?)
-        }
     }
 }
 
@@ -720,31 +656,8 @@ fn forbidden_all_of(
 }
 
 impl Against<'_> {
-    /// Where the tool tip may not be at level `z`, against this mesh, its
-    /// regions drawn to `arc`.
-    fn forbidden(&mut self, z: f64, arc: f64) -> Result<Region, ReachError> {
-        let tip = z - self.lift;
-        // Highest band first, so the shadows are asked for in descending order.
-        let mut shadows = Vec::with_capacity(self.bands.len());
-        for band in self.bands.iter().rev() {
-            let shadow = self.shadows.above(tip + band.height)?;
-            if !shadow.is_empty() {
-                shadows.push((shadow, *band));
-            }
-        }
-        // Growing each band is independent, so it is done in parallel; the order is
-        // kept, so the union is the same on any number of cores.
-        let grown = shadows
-            .par_iter()
-            .map(|(shadow, band)| band.grow(shadow, arc))
-            .collect::<Result<Vec<Region>, RegionError>>()?;
-        Ok(Region::union_all(&grown)?)
-    }
-
     /// Where the tool tip may not be at each of `levels`, in their order,
-    /// against this mesh, its regions drawn to `arc`: each the same region
-    /// [`forbidden`](Self::forbidden) gives, if not always the same points
-    /// round it.
+    /// against this mesh, its regions drawn to `arc`.
     ///
     /// A level asks for the shadows above each of its bands, which reach up the
     /// tool's corner. Asked level by level, the next level down starts above
@@ -755,8 +668,8 @@ impl Against<'_> {
     /// its lowest band is in.
     fn forbidden_all(&mut self, levels: &[f64], arc: f64) -> Result<Vec<Region>, ReachError> {
         // Every band of every level: the height asked, whose it is, and its
-        // radius; highest first, and, as `forbidden` has them, each level's
-        // bands from the top of the tool down.
+        // radius; highest first, and each level's bands from the top of the
+        // tool down.
         let mut asks: Vec<(f64, usize, Band)> = levels
             .iter()
             .enumerate()
