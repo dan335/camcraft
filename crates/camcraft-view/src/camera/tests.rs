@@ -342,3 +342,22 @@ fn a_degenerate_part_still_gives_a_usable_camera() {
     assert!(c.distance.is_finite() && c.distance > 0.0);
     assert!(c.view_projection(1.0).is_finite());
 }
+
+/// A share of a line on the screen is taken back to the point of it drawn
+/// there, near end and far, seen from an eye and as a drawing.
+#[test]
+fn a_share_of_a_line_on_the_screen_is_the_point_drawn_there() {
+    use eframe::egui::vec2;
+    let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0));
+    let (a, b) = (DVec3::new(0.0, -60.0, 0.0), DVec3::new(0.0, 60.0, 0.0));
+    let eye = around(Vec3::ZERO, 80.0);
+    for c in [eye, eye.turned_to(Vec3::Z)] {
+        let proj = Projector::new(c.view_projection(800.0 / 600.0), rect);
+        let (sa, sb) = (proj.screen(a).unwrap(), proj.screen(b).unwrap());
+        for share in [0.0_f32, 0.25, 0.5, 0.9, 1.0] {
+            let at = proj.screen(proj.between(a, b, f64::from(share))).unwrap();
+            let want = sa + (sb - sa) * share;
+            assert!(at.distance(want) < 0.05, "{share}: {at:?}, not {want:?}");
+        }
+    }
+}

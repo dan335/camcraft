@@ -668,7 +668,7 @@ impl PickScene {
                     };
                     let d = (sa + ab * s).distance(cursor);
                     if d <= EDGE_REACH && best.is_none_or(|(bd, _)| d < bd) {
-                        best = Some((d, a + (b - a) * f64::from(s)));
+                        best = Some((d, proj.between(a, b, f64::from(s))));
                     }
                 }
                 if let (Some((d, at)), Ok(edge)) = (best, u32::try_from(e)) {

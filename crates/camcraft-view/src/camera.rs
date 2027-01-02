@@ -393,6 +393,15 @@ impl Projector {
         ))
     }
 
+    /// The point of the line from `a` to `b`, both in front of the eye, drawn
+    /// `share` of the way from the one to the other on the screen: seen from
+    /// an eye, the nearer half of a line takes up more than half of it.
+    pub fn between(&self, a: DVec3, b: DVec3, share: f64) -> DVec3 {
+        let away = |p: DVec3| f64::from((self.view_proj * p.as_vec3().extend(1.0)).w);
+        let (from, to) = ((1.0 - share) * away(b), share * away(a));
+        a + (b - a) * (to / (from + to))
+    }
+
     /// The point on the screen as the camera measures it: x right and y up, -1 to
     /// 1 across the view.
     pub fn ndc(&self, p: Pos2) -> Vec2 {
