@@ -235,6 +235,8 @@ fn the_folder_gone_and_back() {
     computer.add_tool("shared one");
     let away = dir.join("away");
     std::fs::rename(&folder, &away).unwrap();
+    // What filling the folder said as it was first used.
+    computer.said.clear();
 
     computer.frame(true);
     assert_eq!(computer.shared.missing(), Some(folder.as_path()));

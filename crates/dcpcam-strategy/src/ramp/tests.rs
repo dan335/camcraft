@@ -219,6 +219,26 @@ fn from_a_notch_to_the_ring_below_its_floor_it_goes_over_the_walls() {
     }
 }
 
+/// A flat face elsewhere on the part, as a pocket's floor, puts a level on a
+/// slope at its height: the tool goes down past it with no lap there, as there
+/// is no ledge.
+#[test]
+fn a_slope_at_the_height_of_a_flat_face_elsewhere_gets_no_lap() {
+    let level = 2.25;
+    let ramps = RampParams {
+        flats: vec![level],
+        ..params(4.0, 0.5, 1.0)
+    };
+    let (path, report) = run(&dome(), &ball(2.0), &ramps);
+    let level_there: f64 = passes(&path)
+        .iter()
+        .flat_map(|pass| pass.windows(2))
+        .filter(|w| w.iter().all(|p| (p.z - level).abs() < 1e-9))
+        .map(|w| w[0].distance(w[1]))
+        .sum();
+    assert!(level_there < 1.0, "{level_there} mm: {report:?}");
+}
+
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn is_deterministic() {

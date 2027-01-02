@@ -644,12 +644,16 @@ fn a_parallel_avoiding_the_dome() {
         // Recorded anew when SolidCraft's kernel came to mesh the part (decision
         // 0118): it lifts 7 times where it lifted 8, round the dome it keeps
         // clear of, feeds 0.3% less and leaves 0.2% less.
+        // Recorded anew when the floor between walls wider than a stepover
+        // came to be cut by the passes, not left to the rings round the walls
+        // (decision 0014): it lifts 8 times, feeds 0.2% more and leaves the
+        // same.
         &Recorded {
-            lifts: 7,
-            fed: 10000.1,
+            lifts: 8,
+            fed: 10019.3,
             lowest: 10.0,
             most_left: 8.1789,
-            left: 634.2,
+            left: 634.5,
         },
     );
 }
@@ -670,12 +674,16 @@ fn a_parallel_avoiding_the_dome_without_clearance() {
         // Recorded anew when SolidCraft's kernel came to mesh the part (decision
         // 0118): it lifts 4 times where it lifted 5, round the dome it
         // keeps clear of, feeds 0.1% less and leaves the same.
+        // Recorded anew when the floor between walls wider than a stepover
+        // came to be cut by the passes, not left to the rings round the walls
+        // (decision 0014): it lifts 6 times, feeds 0.4% more and leaves 0.2%
+        // less.
         &Recorded {
-            lifts: 4,
-            fed: 10077.8,
+            lifts: 6,
+            fed: 10113.9,
             lowest: 10.0,
             most_left: 8.1789,
-            left: 350.8,
+            left: 350.2,
         },
     );
 }
@@ -713,12 +721,16 @@ fn a_parallel_leaving_stock_on_the_floor() {
         // Recorded anew when the flats became the faces the file says are
         // level planes (decision 0044, stage 3): the walls after the finish
         // no longer ring the dome's top, at Z15, as a flat.
+        // Recorded anew when the floor between walls wider than a stepover
+        // came to be cut by the passes, not left to the rings round the walls
+        // (decision 0014): it goes 6 microns lower beside the floor and feeds
+        // 0.1% more.
         &Recorded {
             lifts: 1,
-            fed: 10815.0,
-            lowest: 10.38,
-            most_left: 8.1792,
-            left: 404.1,
+            fed: 10826.5,
+            lowest: 10.374,
+            most_left: 8.1789,
+            left: 403.2,
         },
     );
 }
