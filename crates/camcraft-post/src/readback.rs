@@ -1220,6 +1220,14 @@ impl<'a> Checker<'a> {
         Ok(None)
     }
 
+    /// Where the next step goes, where it is a move whose end is known.
+    fn next_end(&self) -> Option<DVec3> {
+        match &self.steps.get(self.next)?.action {
+            Action::Move(m) => known(&m.to),
+            _ => None,
+        }
+    }
+
     fn take(&mut self, line: usize, action: &Action) -> Result<(), Problem> {
         let cutting = self.phase == Phase::Cutting;
         let refuse = |what: &str| {
@@ -1520,9 +1528,10 @@ impl<'a> Checker<'a> {
             }
             (None, _, _) => 0.0,
         };
-        // An arc no wider than the rounding of its words: how far round it a
-        // line goes cannot be told from them.
-        let tiny = source.is_some_and(|a| a.radius(from) <= tol);
+        // An arc so small that how far round it a line goes cannot be told
+        // from its words: each end out by the tolerance turns it by half a
+        // radian at four times that, what `swept` allows.
+        let tiny = source.is_some_and(|a| a.radius(from) <= 4.0 * tol);
         let mut group: Vec<(usize, &'a Motion)> = Vec::new();
         // How far round it the lines taken for no move went.
         let mut passed_over = 0.0;
@@ -1538,9 +1547,17 @@ impl<'a> Checker<'a> {
             // An arc's ends may coincide, so reaching its end is not enough,
             // unless it is too short to be written at all.
             let begun = !group.is_empty() || m.length(from) <= tol || tiny;
+            // One that small turning most of the way round ends where it
+            // starts, as near as can be told, so its end is reached before its
+            // lines are read: it has more while the next goes no further off
+            // than the arc does.
+            let across = source.map_or(0.0, |a| 2.0 * a.radius(from) + tol);
+            let more = tiny
+                && sweep.is_some_and(|s| s > std::f64::consts::PI && swept <= s - 0.5)
+                && self.next_end().is_some_and(|p| p.distance(m.to) <= across);
             match sweep {
                 None if reached => break,
-                Some(s) if reached && begun && (tiny || swept > s - 0.5) => break,
+                Some(s) if reached && begun && !more && (tiny || swept > s - 0.5) => break,
                 _ => {}
             }
             if group.len() >= limit {
@@ -1576,12 +1593,13 @@ impl<'a> Checker<'a> {
                 && end.distance(m.to) < end.distance(from);
             if group.is_empty() && g.arc.is_none() && !arcs_own {
                 // A line to a place moves too short to tell apart all went,
-                // this one among them where it ends there too: it does one
-                // of them.
+                // this one among them where it ends there too, or where it is
+                // an arc, whose first line may end that near its start: it
+                // does one of them.
                 let near = |places: &mut dyn Iterator<Item = (DVec3, usize)>| {
                     places
                         .filter(|(p, _)| end.distance(*p) <= tol)
-                        .chain((end.distance(m.to) <= tol).then_some((m.to, k)))
+                        .chain((source.is_some() || end.distance(m.to) <= tol).then_some((m.to, k)))
                         .fold((usize::MAX, 0), |(lo, hi), (_, j)| (lo.min(j), hi.max(j)))
                 };
                 if let Some(i) = self.owed.iter().position(|(p, _)| end.distance(*p) <= tol) {
