@@ -670,9 +670,15 @@ impl Number<'_> {
         }
     }
 
-    /// `from` moved to `to`, stopped at the field's range: at its end where
-    /// that is in it, or where it was; never further out of it than it was.
-    fn stopped(&self, from: f64, to: f64) -> f64 {
+    /// `from` moved by `steps` of the field's step, clear of what the
+    /// arithmetic leaves past the ninth place, as a formula's number is, and
+    /// stopped at the field's range: at its end where that is in it, or where
+    /// it was; never further out of it than it was.
+    fn stepped(&self, from: f64, steps: f64) -> f64 {
+        if steps == 0.0 {
+            return from;
+        }
+        let to = ((from + steps * self.step) * 1e9).round() / 1e9;
         if let Some(b) = self.most
             && to > b.at
             && to > from
@@ -1043,7 +1049,7 @@ impl egui::Widget for Number<'_> {
                 && !self.typed_only
                 && let Ok(base) = self.kept_of(&e.text)
             {
-                let to = self.stopped(base, base + steps * self.step);
+                let to = self.stepped(base, steps);
                 e.text = self.edit_text(to);
                 select_all = true;
             }
@@ -1260,13 +1266,9 @@ impl egui::Widget for Number<'_> {
                 });
                 if let (Some(origin), Some(at)) = (origin, at) {
                     let moved = (at.x - origin.x) - (at.y - origin.y);
-                    let step = if fine && !self.integral {
-                        self.step / 10.0
-                    } else {
-                        self.step
-                    };
+                    let by = if fine && !self.integral { 0.1 } else { 1.0 };
                     let steps = f64::from((moved / DRAG_STEP).trunc());
-                    d.now = self.stopped(d.from, d.from + steps * step);
+                    d.now = self.stepped(d.from, steps * by);
                     // Written as it goes, so that whatever shows the job
                     // follows the drag; the whole drag is one step to undo.
                     if d.now.to_bits() != value.to_bits() {
@@ -1359,7 +1361,7 @@ impl egui::Widget for Number<'_> {
                     .filter(|_| typing)
                     .and_then(|e| self.kept_of(&e.text).ok())
                     .unwrap_or(from);
-                let to = self.stopped(base, base + by * self.step);
+                let to = self.stepped(base, by);
                 if to.to_bits() != from.to_bits() {
                     (self.get_set)(Some(to));
                     response.mark_changed();

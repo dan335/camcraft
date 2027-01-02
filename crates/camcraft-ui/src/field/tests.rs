@@ -343,13 +343,14 @@ fn a_row_says_why_under_itself() {
 // Rule 6: Up and Down step from the exact value; Shift ten, Alt a tenth;
 // the wheel does nothing.
 
-/// Shift steps ten times the step, Alt a tenth, from the exact value.
+/// Shift steps ten times the step, Alt a tenth, from the exact value, and
+/// what the arithmetic leaves past the ninth place is not kept.
 #[test]
 fn shift_steps_ten_and_alt_a_tenth() {
-    for (modifiers, by) in [
-        (egui::Modifiers::NONE, 1.0),
-        (egui::Modifiers::SHIFT, 10.0),
-        (egui::Modifiers::ALT, 0.1),
+    for (modifiers, to) in [
+        (egui::Modifiers::NONE, 3.345),
+        (egui::Modifiers::SHIFT, 12.345),
+        (egui::Modifiers::ALT, 2.445),
     ] {
         let mut h = two_fields(2.345_f64, |ui, v: &mut f64| {
             ui.add(number(v).step(1.0));
@@ -357,7 +358,7 @@ fn shift_steps_ten_and_alt_a_tenth() {
         click(&mut h, 0);
         press(&mut h, egui::Key::ArrowUp, modifiers);
         press(&mut h, egui::Key::Enter, egui::Modifiers::NONE);
-        assert_eq!(h.state().0.to_bits(), (2.345_f64 + by).to_bits(), "{by}");
+        assert_eq!(h.state().0, to);
     }
 }
 
@@ -1036,4 +1037,16 @@ fn a_length_field_keeps_lengths_alone() {
         type_into(&mut h, typed);
         assert!((h.state().0 - mm).abs() < 1e-9, "{typed}: {}", h.state().0);
     }
+}
+
+/// A step leaves no noise of the arithmetic in the value.
+#[test]
+fn a_step_leaves_no_noise() {
+    let mut h = two_fields(0.2_f64, |ui, mm: &mut f64| {
+        ui.add(Measure::Metric.field(mm, Quantity::Length).step(0.1));
+    });
+    click(&mut h, 0);
+    press(&mut h, egui::Key::ArrowUp, egui::Modifiers::NONE);
+    press(&mut h, egui::Key::Enter, egui::Modifiers::NONE);
+    assert_eq!(h.state().0, 0.3);
 }
