@@ -161,6 +161,12 @@ impl Document {
         key: &ModelKey,
         result: Result<(Arc<Model>, Arc<MeshBvh>), SessionError>,
     ) {
+        // A model renamed while its file was read waits under its new name.
+        let waiting = match what {
+            SlotOf::Model(name) => self.waiting_for(name, key).map(SlotOf::Model),
+            SlotOf::Part(..) => None,
+        };
+        let what = waiting.as_ref().unwrap_or(what);
         let (name, placed) = match what {
             SlotOf::Model(name) => {
                 let again = self.reading.get(name) == Some(key);
@@ -237,6 +243,20 @@ impl Document {
                 self.parts.insert((layout.clone(), *index), slot);
             }
         }
+    }
+
+    /// The model that waits for what was read under `key`, asked for as
+    /// `name`: that one where it still waits, or else another that waits for
+    /// the same.
+    fn waiting_for(&self, name: &str, key: &ModelKey) -> Option<String> {
+        let waits = |n: &str| {
+            self.reading.get(n) == Some(key)
+                || matches!(self.models.get(n), Some(ModelSlot::Loading(k)) if k == key)
+        };
+        if waits(name) {
+            return Some(name.to_string());
+        }
+        self.models.keys().find(|n| waits(n)).cloned()
     }
 
     /// The names of models whose files are not where the job says.
@@ -439,6 +459,9 @@ impl Document {
         self.job.rename_model_refs(from, &to);
         if let Some(slot) = self.models.remove(from) {
             self.models.insert(to.clone(), slot);
+        }
+        if let Some(key) = self.reading.remove(from) {
+            self.reading.insert(to.clone(), key);
         }
         // A fixture that is it is renamed in its setup with it: said, as
         // removing it says which went with it.

@@ -719,6 +719,31 @@ fn a_models_own_turn_or_scale_turns_it_again_and_shows_it_at_once() {
     assert!(doc.wanted_loads().is_empty());
 }
 
+
+/// A model renamed while its file is read, first or again, is loaded when
+/// the file has been read, under its new name.
+#[test]
+fn a_model_renamed_while_it_loads_is_loaded() {
+    let mesh = || camcraft_geom::synthetic::plate_with_hole(20.0, 5.0, 4.0, 32);
+    let (mut doc, _) = with_plate();
+    doc.models.clear();
+    for (from, to) in [("p", "q"), ("q", "r")] {
+        let [load] = doc.wanted_loads().try_into().unwrap();
+        doc.loading(&load.what, load.key.clone());
+        doc.rename_model(from, to).unwrap();
+        assert!(doc.wanted_loads().is_empty(), "{to}: it is being read");
+        doc.loaded(&load.what, &load.key, Ok(model_of(mesh())));
+        assert!(
+            matches!(&doc.models[to], ModelSlot::Ready(k, ..) if *k == load.key),
+            "{to} is still waiting"
+        );
+        assert!(!doc.models.contains_key(from), "{from} is back");
+        assert!(doc.wanted_loads().is_empty());
+        // Turned, it is read again.
+        doc.job.models[0].rotation = [0.0, 0.0, 90.0];
+    }
+}
+
 /// A part moved in its layout is drawn moved at once, before it is placed:
 /// its model as loaded, moved by the part's placing; a run waits for the
 /// exact one.
