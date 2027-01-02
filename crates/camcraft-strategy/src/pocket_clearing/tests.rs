@@ -297,6 +297,15 @@ fn levels_never_go_below_the_bottom() {
     }
 }
 
+/// How far `at` is from the nearest of `passes`, seen from above.
+fn off_the_passes(passes: &[(f64, Vec<DVec2>)], at: DVec2) -> f64 {
+    passes
+        .iter()
+        .flat_map(|(_, pts)| pts.iter().zip(pts.iter().skip(1)))
+        .map(|(&a, &b)| distance_to_segment(at, a, b))
+        .fold(f64::INFINITY, f64::min)
+}
+
 /// Each run of cutting in `path`, with the level it is at.
 fn passes_of(path: &RatedPath) -> Vec<(f64, Vec<DVec2>)> {
     let mut out: Vec<(f64, Vec<DVec2>)> = Vec::new();
@@ -480,11 +489,7 @@ fn a_wide_stepover_leaves_no_core_standing() {
         let mut at = LO;
         while at.y <= HI.y {
             if room.contains(at) {
-                let off = passes
-                    .iter()
-                    .flat_map(|(_, pts)| pts.windows(2))
-                    .map(|w| distance_to_segment(at, w[0], w[1]))
-                    .fold(f64::INFINITY, f64::min);
+                let off = off_the_passes(&passes, at);
                 assert!(off <= radius, "{name}: {at} is {off} from any pass");
             }
             at.x += 0.1;
@@ -573,6 +578,44 @@ fn a_boss_is_cleared_from_the_middle_out() {
                 || last.iter().all(|&q| in_from_the_edge(q).abs() < 0.05),
             "the last ring is on neither the boss nor the edge: {last:?}"
         );
+    }
+}
+
+/// Round a boss, with the sweep the tool's radius past the stock as an
+/// operation has it, no ring goes round the sweep's edge, where the tool
+/// only touches the stock's sides; and the stock is cleared to its sides all
+/// the same.
+#[test]
+fn no_ring_goes_round_the_stock_in_air() {
+    let radius = 2.0;
+    let tool = flat(radius);
+    let mesh = boss();
+    let mut reach = LevelReach::new(&mesh, &tool, TOLERANCE).unwrap();
+    let out = DVec2::splat(radius);
+    let (path, _) = pocket_clearing(
+        &mut reach,
+        &Region::rectangle(LO - out, HI + out),
+        None,
+        &material(&full_stock(10.0)),
+        tool.base(),
+        &params(10.0, 8.0),
+    )
+    .unwrap();
+    let passes = passes_of(&path);
+    assert!(!passes.is_empty());
+    for (_, pts) in &passes {
+        assert!(
+            pts.iter().any(|&q| in_from_the_edge(q) > 0.1 - radius),
+            "{pts:?}"
+        );
+    }
+    // Along the stock's sides, its corners with them.
+    for i in 0..=24 {
+        let t = -12.0 + f64::from(i);
+        for side in [(t, -12.0), (t, 12.0), (-12.0, t), (12.0, t)] {
+            let off = off_the_passes(&passes, side.into());
+            assert!(off <= radius, "{side:?} is {off} from any pass");
+        }
     }
 }
 
@@ -708,6 +751,38 @@ fn more_left_on_a_wall_is_cut_at_every_level() {
             .filter(|(z, _)| (z - level).abs() < 1e-9)
             .any(|(_, pts)| pts.iter().all(|&q| off_the_boss(q, 2.5).abs() < 0.05));
         assert!(beside, "no ring beside the boss at {level}");
+    }
+}
+
+/// Beside a step that runs to the stock's sides, the sweep the tool's radius
+/// past them, the ring along the wall goes on into the air at both ends: a
+/// pass that started at the stock's side would be gone down to in material.
+#[test]
+fn a_ring_along_a_wall_starts_and_ends_in_air() {
+    let radius = 2.0;
+    let tool = flat(radius);
+    let mesh = synthetic::step(8.0, 20.0);
+    let mut reach = LevelReach::new(&mesh, &tool, TOLERANCE).unwrap();
+    let out = DVec2::splat(radius);
+    let (path, _) = pocket_clearing(
+        &mut reach,
+        &Region::rectangle(LO - out, HI + out),
+        None,
+        &material(&full_stock(10.0)),
+        tool.base(),
+        &params(8.0, 6.0),
+    )
+    .unwrap();
+    let passes = passes_of(&path);
+    let wall: Vec<_> = passes
+        .iter()
+        .filter(|(_, pts)| pts.iter().any(|q| (q.x - radius).abs() < 0.1))
+        .collect();
+    assert!(!wall.is_empty());
+    for (_, pts) in wall {
+        for end in [pts.first().unwrap(), pts.last().unwrap()] {
+            assert!(in_from_the_edge(*end) < 1e-6 - radius, "{end:?}");
+        }
     }
 }
 

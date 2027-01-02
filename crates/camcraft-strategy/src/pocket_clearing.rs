@@ -295,7 +295,26 @@ pub fn pocket_clearing(
                 if reachable.is_empty() || material.is_empty() {
                     return Ok(None);
                 }
-                clear_level(sweep, reachable, &material, z, (radius, arc), params).map(Some)
+                let Some((lo, hi)) = columns_box(field, lowest) else {
+                    return Ok(None);
+                };
+                // Farther from them than this the tool touches none, or only
+                // the outermost, which stand up to a cell past the stock's
+                // sides.
+                let touching = DVec2::splat((radius - tops.pitch()).max(0.0));
+                let air = Air {
+                    touches: Region::rectangle(lo - touching, hi + touching),
+                    past: slop,
+                };
+                clear_level(
+                    sweep,
+                    reachable,
+                    (&material, &air),
+                    z,
+                    (radius, arc),
+                    params,
+                )
+                .map(Some)
             })
         })
         .collect();
@@ -362,6 +381,18 @@ fn standing(region: &Region, stock: &HeightMap, level: f64) -> Region {
     Region::new(rings)
 }
 
+/// The box round every column of `stock` at or above `level`; `None` where
+/// there is none.
+fn columns_box(stock: &HeightMap, level: f64) -> Option<(DVec2, DVec2)> {
+    (0..stock.ny())
+        .flat_map(|iy| (0..stock.nx()).map(move |ix| (ix, iy)))
+        .filter(|&(ix, iy)| stock.get(ix, iy).is_some_and(|h| h >= level))
+        .filter_map(|(ix, iy)| stock.position(ix, iy))
+        .fold(None, |found: Option<(DVec2, DVec2)>, p| {
+            Some(found.map_or((p, p), |(lo, hi)| (lo.min(p), hi.max(p))))
+        })
+}
+
 /// The levels, in the order they are cut, each with the level below it if it is
 /// a flat one: from the top down a stepdown apart, and each flat level after the
 /// one just below it, from the bottom up.
@@ -385,12 +416,25 @@ struct Level {
     too_short: u64,
 }
 
+/// Where round the stock a level's rings cut only air.
+struct Air {
+    /// The box the tool is in where it touches any of the stock.
+    touches: Region,
+    /// How far into the air a ring along the part goes on, so that it starts
+    /// and ends there and not at the stock's side.
+    past: f64,
+}
+
 /// Each piece of `reachable` cleared by rings a stepover apart in from its
 /// edges, at level `z`, keeping only what meets `material`.
+///
+/// Cleared from the middle out, a piece is not gone round the sweep's edge
+/// too, in the `air`: the ring inside that one clears to the stock's side, and
+/// it would cut nothing, last. Cleared in from there, that ring is the way in.
 fn clear_level(
     sweep: &Region,
     reachable: &Region,
-    material: &Region,
+    (material, air): (&Region, &Air),
     z: f64,
     (radius, arc): (f64, f64),
     params: &ClearingParams,
@@ -400,6 +444,17 @@ fn clear_level(
         too_short: 0,
     };
     for piece in reachable.pieces() {
+        // With anything kept beside it, from the middle out; with nothing, in
+        // from the sweep's edge, where there is only air.
+        let children_first = has_walls(&piece, sweep, params.stepover.max(1.0))?;
+        let within;
+        let material = if children_first {
+            let beside = sweep.difference(&piece)?.offset(air.past, arc);
+            within = material.intersection(&air.touches.union(&beside)?)?;
+            &within
+        } else {
+            material
+        };
         // What a ring may cut: material, in the piece. Grown a little, so the ring
         // on the walls, which is the piece's own boundary, is inside it.
         let clip = piece.offset(arc, arc).intersection(material)?;
@@ -408,9 +463,6 @@ fn clear_level(
         }
         // In material all over, no ring needs clipping.
         let clip = (!piece.difference(material)?.is_empty()).then_some(&clip);
-        // With anything kept beside it, from the middle out; with nothing, in
-        // from the sweep's edge, where there is only air.
-        let children_first = has_walls(&piece, sweep, params.stepover.max(1.0))?;
         let rings = Concentric {
             stepover: params.stepover,
             radius,
