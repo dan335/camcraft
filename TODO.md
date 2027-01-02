@@ -337,6 +337,24 @@ Decision 0120 has the design.
   without it.
 - **A wall lower than the tool's radius** is not steep ground, so Parallel can leave
   a strip at its foot (see item 9 under *The engine's core questions*).
+- **Pocket clearing with stock to leave can pass by a wall** that has a little more
+  on it than asked: with 0.5 mm to leave and 0.65 standing it went beside two walls
+  of four, by where the wall falls on the stock's grid (`standing` in
+  `pocket_clearing.rs`).
+- **A helix or a ramp can take the holder into the stock** in an operation set to
+  trim for it, as only passes and links are asked. CC108 fails the job. Judging it by
+  the whole clearance also drops leads that touch nothing, so it wants real contact.
+- **No check fails an end mill fed straight down through deep stock** (CC105 reads
+  cuts and links). One would have found Bore's plunge.
+- **Trace, Chamfer and Engrave** go straight down through stock nothing has faced.
+- **Project and Trace with a negative axial offset** always fail CC107 and CC112,
+  though the job guide says they run below the surface.
+- **Scallop in a channel two tenths wider than the tool** leaves rings up to 1.5 mm
+  apart: the field's lines come in bits of one segment along one wall.
+- **Grain finish with a flat mill** fails CC112 by a hair at a part's outside corner.
+- **Leads pass a boundary** the tool is to stay inside, by the lead's radius.
+- **A picked pocket's edge loop too narrow for the tool** is left with nothing said; a
+  picked floor is now named (CC207).
 
 ## Foundational changes
 

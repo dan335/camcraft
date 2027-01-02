@@ -94,6 +94,13 @@ Fixed in what is cut:
   Contour, Ramp and Spiral went round them whatever slopes were asked.
 - Scallop cuts the floor of a channel little wider than the tool to its ends, where
   it left rings out.
+- An operation that would take more than 10,000 levels is refused. Pocket Clearing and
+  Contour stopped short of their bottom, and 2D cuts and Facing cut in deeper steps
+  than asked, without a word.
+- Facing, and any pass that starts where the tool only touches the stock's side, goes
+  straight down beside the stock. It went down a ramp or a helix in air.
+- Pocket Clearing of stock no larger than the part no longer goes round the part's
+  corners in air at every level.
 - In a program in inches, a small arc could be written in a way a GRBL control
   refuses (error 33) and stops at. Programs in inches you posted before show as
   out of date once. Another program in inches could be refused as not reading back
