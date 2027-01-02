@@ -105,7 +105,7 @@ mod tests {
         let held = op("{ holder = { mode = \"trim\" } }");
         assert!(held.detail.contains("(`passes.holder.mode`)"), "{held:?}");
         assert!(!held.detail.contains("Clear it"), "{held:?}");
-        let both = op("{ holder = { mode = \"trim\" }, smoothing = true }");
+        let both = op("{ holder = { mode = \"trim\" }, fine_stepdown = 0.2 }");
         assert!(both.message.contains("a setting"), "{both:?}");
         assert!(both.detail.contains("Clear it"), "{both:?}");
         assert!(both.detail.contains("between cuts"), "{both:?}");
