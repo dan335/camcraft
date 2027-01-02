@@ -30,6 +30,9 @@
 //!   goes: round a boss a stepdown each time round the ring below, in a pocket
 //!   each time round the ring above.
 //! - Once round the wall's last ring, at its level.
+//! - And once round each ring on the way that runs along a ledge, at a flat
+//!   face the ring below goes round the outside of: the tool falls to it a
+//!   stepdown in the time round before, and has been no lower along it.
 //!
 //! Every point is on the part at its own height, never in it: the ring below is
 //! clear of the part at every height above it, and is only ever pulled towards
@@ -62,6 +65,7 @@ use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
 use crate::emit::{Emit, Run};
+use crate::levels::SAME_LEVEL;
 use crate::waterline::{Found, PULL_TO, Puller, WaterlineParams, passes_at_levels};
 use crate::{StrategyError, check, slope};
 
@@ -691,7 +695,7 @@ impl Down<'_, '_> {
             let slope = tan.min(drop / top.length);
             u = self.along(top, u, above, drop / slope, slope)?;
         }
-        if !first || rings.len() == 1 {
+        if !first || rings.len() == 1 || self.on_a_ledge(top, rings.get(1).copied()) {
             u = self.round(top, u)?;
         }
         for (i, pair) in rings.windows(2).enumerate() {
@@ -705,11 +709,25 @@ impl Down<'_, '_> {
             let slope = tan.min(drop / upper.length.max(lower.length));
             u = self.band(upper, lower, u, slope)?;
             let below = rings.get(i + 2).copied();
-            if below.is_none() {
+            if below.is_none() || self.on_a_ledge(lower, below) {
                 u = self.round(lower, u)?;
             }
         }
         Ok(())
+    }
+
+    /// Whether `ring` runs along a ledge: it is at a flat face, and the ring
+    /// `below` it goes round somewhere else, out past the ledge. The tool
+    /// leaves the ledge for the ring below without having been round it at
+    /// its height, only falling to it.
+    fn on_a_ledge(&self, ring: &Ring, below: Option<&Ring>) -> bool {
+        let flat = self
+            .params
+            .flats
+            .iter()
+            .any(|z| (z - ring.z).abs() < SAME_LEVEL);
+        let apart = self.params.tolerance;
+        flat && below.is_some_and(|b| ring.points.iter().any(|&p| b.distance(p) > apart))
     }
 
     /// Along `ring` from `u`, at its points, falling from `from` at `slope`

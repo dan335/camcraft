@@ -172,7 +172,8 @@ fn every_wall_but_the_first_is_gone_round_at_its_top() {
 /// a tower on the thin wall beside it: the way down starts round the tower, and
 /// goes round inside the notch to its floor; the ring below goes round the
 /// block's outside, nearest through the thin wall. The tool goes over the wall
-/// from the one to the other, never through.
+/// from the one to the other, never through, having been round the floor beside
+/// the walls at its level.
 #[test]
 fn from_a_notch_to_the_ring_below_its_floor_it_goes_over_the_walls() {
     let of = |x: [f64; 2], y: [f64; 2], top: f64| {
@@ -201,7 +202,8 @@ fn from_a_notch_to_the_ring_below_its_floor_it_goes_over_the_walls() {
             assert!(keep.clear(w[0], w[1]), "{w:?} is in the part: {report:?}");
         }
     }
-    // And the block's foot is cut all round.
+    // Both are cut: the notch's floor beside its walls, and the block's foot
+    // all round.
     let cut = |p: DVec2, z: f64| {
         passes.iter().flat_map(|pass| pass.windows(2)).any(|w| {
             (w[0].z - z).abs() < 1e-9
@@ -209,6 +211,9 @@ fn from_a_notch_to_the_ring_below_its_floor_it_goes_over_the_walls() {
                 && distance_to_segment(p, w[0].truncate(), w[1].truncate()) < 2.0 * TOLERANCE
         })
     };
+    for p in [dvec2(-3.5, -8.0), dvec2(0.0, -1.5), dvec2(3.5, -8.0)] {
+        assert!(cut(p, 3.0), "{p}: {report:?}");
+    }
     for p in [dvec2(-16.5, 0.0), dvec2(10.5, 0.0), dvec2(0.0, 16.5)] {
         assert!(cut(p, 0.0), "{p}: {report:?}");
     }
