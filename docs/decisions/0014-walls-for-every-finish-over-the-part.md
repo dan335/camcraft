@@ -9,6 +9,12 @@
 > Spiral keep their rings, as here. A link from a ring beside a wall to the
 > next now stays down where the way between is clear of the part.
 
+> **Amended 2027-01-01.** The band closes gaps no wider than a stepover, not
+> gaps narrower than the tool. The rings run along the two sides of a floor
+> between walls, so a floor wider than a stepover and narrower than the tool was
+> left with a ridge along its middle: 1.30 mm high between walls 7 mm apart,
+> under a 6 mm ball at a 0.6 mm stepover.
+
 ## Question
 
 Scallop leaves the ground steeper than a plunge to rings round the walls

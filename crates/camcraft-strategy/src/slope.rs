@@ -68,18 +68,18 @@ fn is_everything(from: f64, to: f64) -> bool {
 /// there across the triangles next to it that are at least half that steep
 /// ([`SPREAD_RATIO`]), so a face that steep all along is one wall. Ground that
 /// is nowhere as steep as a plunge is never a wall, however steep it is
-/// measured nearby. Then its gaps narrower than the tool, `radius` across each
-/// way, are closed: a strip that narrow between steep ground is no pass's to
-/// cut, but the rings'.
+/// measured nearby. Then its gaps no wider than `stepover` are closed: a strip
+/// that narrow between steep ground is no pass's to cut, but the rings'. A
+/// wider one is the passes': the rings run along the feet of the walls either
+/// side of it, and a ball between two of them further apart than a stepover
+/// leaves a ridge along the middle of the floor, taller than any pass's.
 ///
 /// Where the tool leaves the part, at `leaving`'s cells
 /// ([`AreaGrid::leaving_part`]), it would fall: ground as steep as any. So a
-/// wall is found from there too, and closed out to it: a strip narrower than
-/// the tool between a wall and where the tool leaves the part, as round the
-/// foot of a part's outside, is no pass's either. Past there the band goes
-/// on, the tool's width beyond `area`: nothing is cut out there, but a pass
-/// along the area's edge, as its first is, is then well inside the band, not
-/// on the edge of it.
+/// wall is found from there too, and closed out to it, as between two walls.
+/// Past there the band goes on, the tool's `radius` beyond `area`: nothing is
+/// cut out there, but a pass along the area's edge, as its first is, is then
+/// well inside the band, not on the edge of it.
 ///
 /// It is found on the grid of drops itself, seen from above, as the passes it
 /// is for are laid: Scallop's field runs on a mesh of its own (decision 0042),
@@ -92,7 +92,7 @@ fn is_everything(from: f64, to: f64) -> bool {
 /// [`AreaGrid::leaving_part`]: crate::field::AreaGrid::leaving_part
 pub(crate) fn steep_band(
     grid: &TriGrid,
-    radius: f64,
+    (stepover, radius): (f64, f64),
     area: &Region,
     leaving: &[[u32; 4]],
 ) -> Result<Region, StrategyError> {
@@ -137,13 +137,11 @@ pub(crate) fn steep_band(
         return Ok(Region::default());
     }
     let band = Region::union_of(&pieces)?;
-    if !(radius.is_finite() && radius > 0.0) {
-        return Ok(band);
-    }
-    // Grown and shrunk back: what the closing adds is gaps under the tool's
-    // width, and corners within it; the steep ground is all still in it.
+    // Grown and shrunk back: what the closing adds is gaps no wider than a
+    // stepover, and corners within it; the steep ground is all still in it.
     let arc = (0.05 * grid.pitch()).max(1e-4);
-    let closed = band.offset(radius, arc).offset(-radius, arc).union(&band)?;
+    let half = 0.5 * stepover;
+    let closed = band.offset(half, arc).offset(-half, arc).union(&band)?;
     if falls.is_empty() {
         return Ok(closed);
     }
@@ -179,7 +177,7 @@ pub fn steep_ground(
         watch,
         |x, y, scratch| seat.drop_at_in(x, y, scratch),
     )?;
-    steep_band(&on.grid, radius, area, &on.leaving_part())
+    steep_band(&on.grid, (stepover, radius), area, &on.leaving_part())
 }
 
 /// Where, as the tool's centre goes over `area`, the surface it rides is
@@ -498,7 +496,12 @@ impl<P: Point> Sloped<P> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use glam::dvec2;
+    use camcraft_geom::mesh::TriMesh;
+    use camcraft_geom::synthetic;
+    use camcraft_toolpath::cutter::dropcutter::DropCutter;
+    use camcraft_toolpath::cutter::surfaces::PartSurfaces;
+    use camcraft_toolpath::testing::ball;
+    use glam::{DVec3, dvec2};
 
     /// `line`, judged every millimetre, the slope `at` the middle of each piece.
     fn judged(line: &[DVec2], closed: bool, at: impl Fn(DVec2) -> f64 + Sync) -> Sloped {
@@ -565,5 +568,47 @@ mod tests {
             )]
         );
         assert_eq!(counts.outside_slope, 4);
+    }
+
+    /// The steep ground a 6 mm ball's passes `stepover` apart leave to rings, over
+    /// a channel `wide` between two blocks, its floor at 0 and its walls upright
+    /// along Y at X = 0 and X = `wide`.
+    fn beside_a_channel(wide: f64, stepover: f64) -> Region {
+        let of = |x: [f64; 2], z: [f64; 2]| {
+            synthetic::cuboid(DVec3::new(x[0], -10.0, z[0]), DVec3::new(x[1], 10.0, z[1]))
+        };
+        let mesh = TriMesh::merged(&[
+            &of([-10.0, wide + 10.0], [-2.0, 0.0]),
+            &of([-10.0, 0.0], [0.0, 6.0]),
+            &of([wide, wide + 10.0], [0.0, 6.0]),
+        ])
+        .unwrap();
+        let part = PartSurfaces::whole(DropCutter::new(&mesh));
+        let tool = ball(3.0);
+        let area = Region::rectangle(dvec2(-8.0, -8.0), dvec2(wide + 8.0, 8.0));
+        steep_ground(
+            &part.under(&tool).unwrap(),
+            &area,
+            stepover,
+            1_000_000,
+            &Watch::default(),
+        )
+        .unwrap()
+    }
+
+    /// A floor between two walls is the passes' to cut where it is wider than a
+    /// stepover, however much narrower than the tool: the rings round the walls
+    /// run along its two sides only, and left to them a ridge stood along its
+    /// middle. One no wider than a stepover is the rings', who leave no more there
+    /// than the passes would.
+    #[test]
+    fn a_floor_wider_than_a_stepover_between_walls_is_the_passes() {
+        // The ball's centre goes 3 mm across the floor of the one, 0.4 mm across
+        // the other's.
+        let wide = beside_a_channel(9.0, 0.6);
+        assert!(!wide.contains(dvec2(4.5, 0.0)));
+        assert!(wide.contains(dvec2(3.0 - 0.1, 0.0)) && wide.contains(dvec2(6.0 + 0.1, 0.0)));
+        let narrow = beside_a_channel(6.4, 0.6);
+        assert!(narrow.contains(dvec2(3.2, 0.0)));
     }
 }
