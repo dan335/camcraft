@@ -213,8 +213,11 @@ fn the_start_screen_says_what_is_wrong() {
     }
     h.run_steps(3);
     let shown = |h: &Harness<'_, App>, text: &str| {
-        h.query_all_by(|n| n.value().is_some_and(|v| v.contains(text)))
-            .count()
+        // A label, and not the lines of text it holds.
+        h.query_all_by(|n| {
+            n.role() == egui::accesskit::Role::Label && n.value().is_some_and(|v| v.contains(text))
+        })
+        .count()
     };
     assert_eq!(shown(&h, "Shared folder not found"), 1);
     assert_eq!(shown(&h, "still not there"), 0);
