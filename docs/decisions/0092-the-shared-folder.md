@@ -93,6 +93,24 @@ library was kept in already holds `tools.toml`, which is where the shared
 folder keeps it, so it is read as the shared folder (a serde alias on the
 setting) and the rest is copied in beside it as the app starts.
 
+## Amended 2027-01-02: what the start screen says
+
+The owner saw two lines on the start screen at once, the folder "cannot be
+reached" and "can be reached again", each the width of the window. The start
+screen drew the app's log, where a state that had passed stayed for good.
+
+- **Missing is a state, not a line in the Log.** The start screen has one card
+  while the folder is not there, with Try again, and none once it is. With a
+  job open, the job's Log says it once: the app's own Log cannot be seen then,
+  and used to open without it.
+- **Back is said only where something was changed here meanwhile**, naming the
+  tools or the machines and their file. A network folder that is connected a
+  little after the app starts is back with nothing changed, and that is not
+  news. Changed settings are said to be back to the folder's, as they are.
+
+This replaces what is said of the Log under *A folder that cannot be reached*
+below.
+
 ## Settled by the worker, as the brief asked
 
 - **A folder that cannot be reached** (a drive not there, a network folder

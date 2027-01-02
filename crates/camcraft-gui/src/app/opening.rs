@@ -321,13 +321,18 @@ pub(super) fn alert_label(failed: &OpenFailed) -> String {
     format!("{}. {}", failed.heading(), failed.advice)
 }
 
-/// `failed` on the start screen, as the design system's diagnostic is: a
-/// card with an edge in the error colour, the heading in that colour, and
-/// what to do and the system's words in the ordinary and quiet colours, so
-/// it reads as something to do rather than an alarm. A × takes it away, and
-/// Try again opens the job again where that may now work.
-pub(super) fn card(ui: &mut egui::Ui, failed: &OpenFailed) -> Option<Asked> {
-    let mut asked = None;
+/// Something said on the start screen, as the design system's diagnostic is:
+/// a card with an edge in the colour of `level`, `title` at its top and `body`
+/// under it. `alert` is what a screen reader says of it. Whether it was
+/// taken away, by the × it has where it may be (`dismiss`).
+pub(super) fn notice(
+    ui: &mut egui::Ui,
+    (level, alert): (widgets::Level, &str),
+    dismiss: bool,
+    title: impl FnOnce(&mut egui::Ui),
+    body: impl FnOnce(&mut egui::Ui),
+) -> bool {
+    let mut dismissed = false;
     let frame = egui::Frame::new()
         .fill(theme::egui_color(theme::surface_2()))
         .stroke(egui::Stroke::new(1.0, theme::egui_color(theme::border())))
@@ -340,41 +345,25 @@ pub(super) fn card(ui: &mut egui::Ui, failed: &OpenFailed) -> Option<Asked> {
         });
     let response = ui
         .scope(|ui| {
-            as_alert(ui, &alert_label(failed));
+            as_alert(ui, alert);
             frame
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if widgets::icon_button(ui, Icon::X, "Dismiss").clicked() {
-                                asked = Some(Asked::Dismiss);
+                            if dismiss {
+                                dismissed = widgets::icon_button(ui, Icon::X, "Dismiss").clicked();
+                            } else {
+                                // As tall as one with a ×.
+                                ui.add_space(theme::SPACE_2);
+                                ui.set_min_height(theme::CONTROL_SM);
                             }
-                            ui.with_layout(
-                                egui::Layout::left_to_right(egui::Align::Center),
-                                |ui| {
-                                    ui.add(
-                                        egui::Label::new(
-                                            widgets::medium(failed.heading(), theme::TEXT_BASE)
-                                                .color(widgets::Level::Err.color()),
-                                        )
-                                        .truncate(),
-                                    )
-                                    .on_hover_text(failed.path.display().to_string());
-                                },
-                            );
+                            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), title);
                         });
                     });
                     ui.add_space(theme::SPACE_1);
                     ui.spacing_mut().item_spacing.y = theme::SPACE_1;
-                    body(ui, failed);
-                    if failed.retry {
-                        ui.add_space(theme::SPACE_3);
-                        if widgets::button(ui, Variant::Secondary, Size::Sm, None, "Try again")
-                            .clicked()
-                        {
-                            asked = Some(Asked::TryAgain);
-                        }
-                    }
+                    body(ui);
                 })
                 .response
         })
@@ -388,9 +377,125 @@ pub(super) fn card(ui: &mut egui::Ui, failed: &OpenFailed) -> Option<Asked> {
             ne: 0,
             se: 0,
         },
-        widgets::Level::Err.color(),
+        level.color(),
     );
-    asked
+    dismissed
+}
+
+/// `failed` on the start screen: its heading in the error colour, and what
+/// to do and the system's words in the ordinary and quiet colours, so it
+/// reads as something to do rather than an alarm. A × takes it away, and Try
+/// again opens the job again where that may now work.
+pub(super) fn card(ui: &mut egui::Ui, failed: &OpenFailed) -> Option<Asked> {
+    let level = widgets::Level::Err;
+    let mut again = false;
+    let dismissed = notice(
+        ui,
+        (level, &alert_label(failed)),
+        true,
+        |ui| {
+            heading(ui, level, &failed.heading()).on_hover_text(failed.path.display().to_string());
+        },
+        |ui| {
+            body(ui, failed);
+            again = failed.retry && try_again(ui);
+        },
+    );
+    if again {
+        Some(Asked::TryAgain)
+    } else {
+        dismissed.then_some(Asked::Dismiss)
+    }
+}
+
+/// A card's heading, in the colour of `level`.
+fn heading(ui: &mut egui::Ui, level: widgets::Level, text: &str) -> egui::Response {
+    ui.add(
+        egui::Label::new(widgets::medium(text, theme::TEXT_BASE).color(level.color())).truncate(),
+    )
+}
+
+/// A card's Try again button, at its foot: whether it was pressed.
+fn try_again(ui: &mut egui::Ui) -> bool {
+    ui.add_space(theme::SPACE_3);
+    widgets::button(ui, Variant::Secondary, Size::Sm, None, "Try again").clicked()
+}
+
+/// The heading of a shared folder that is not there.
+pub(super) const FOLDER_MISSING: &str = "Shared folder not found";
+
+/// What a shared folder not there means, `still` where it was looked for
+/// again and was not.
+pub(super) fn folder_advice(still: bool) -> String {
+    let what = "camcraft is using the tools, machines, themes and settings on this computer \
+                until it is back. Nothing you change will overwrite the shared files.";
+    let todo = if still {
+        "It is still not there. Connect the drive or network folder, then try again. If it has \
+         moved, choose it again in Settings."
+    } else {
+        "Connect the drive or network folder, then try again."
+    };
+    format!("{what} {todo}")
+}
+
+/// The shared folder `folder`, which is not there: shown for as long as it
+/// is not, so with no ×. Whether to look again.
+pub(super) fn folder_card(ui: &mut egui::Ui, folder: &Path, still: bool) -> bool {
+    let level = widgets::Level::Warn;
+    let advice = folder_advice(still);
+    let mut again = false;
+    notice(
+        ui,
+        (level, &format!("{FOLDER_MISSING}. {advice}")),
+        false,
+        |ui| {
+            heading(ui, level, FOLDER_MISSING);
+        },
+        |ui| {
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(&advice).color(theme::egui_color(theme::text_1())),
+                )
+                .wrap(),
+            );
+            ui.add_space(theme::SPACE_2);
+            ui.add(
+                egui::Label::new(
+                    widgets::mono(folder.display().to_string(), theme::TEXT_XS)
+                        .color(theme::egui_color(theme::text_3())),
+                )
+                .wrap(),
+            );
+            again = try_again(ui);
+        },
+    );
+    again
+}
+
+/// A line of the app's log on the start screen, whole and wrapped, as a
+/// sentence: whether it was taken away.
+pub(super) fn said_card(ui: &mut egui::Ui, level: widgets::Level, text: &str) -> bool {
+    let text = sentence(text);
+    let title = match level {
+        widgets::Level::Err => "Something went wrong",
+        _ => "Please note",
+    };
+    notice(
+        ui,
+        (level, &format!("{title}. {text}")),
+        true,
+        |ui| {
+            heading(ui, level, title);
+        },
+        |ui| {
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(&text).color(theme::egui_color(theme::text_1())),
+                )
+                .wrap(),
+            );
+        },
+    )
 }
 
 #[cfg(test)]

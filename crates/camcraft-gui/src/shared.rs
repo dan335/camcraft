@@ -10,11 +10,12 @@
 //!   is not, or none is chosen. A library with edits that cannot be saved
 //!   where it is now is not moved, and a folder chosen then is not taken up.
 //! - As the app comes to the front, and as Settings opens, the folder is
-//!   looked at again: gone, each goes back to this computer's own copy, and
-//!   the Log says so; back, the folder's files are used again, and what was
-//!   changed here meanwhile stays in this computer's copies, never written
-//!   over them. There, a library or the preferences another computer changed
-//!   are read again, where nothing changed here waits to be saved.
+//!   looked at again: gone, each goes back to this computer's own copy for
+//!   as long as it is ([`Shared::missing`], which the app shows); back, the
+//!   folder's files are used again, and what was changed here meanwhile stays
+//!   in this computer's copies, never written over them, which is said where
+//!   anything was. There, a library or the preferences another computer
+//!   changed are read again, where nothing changed here waits to be saved.
 //! - Settings choosing no folder takes what is in it home first
 //!   ([`take_home`]), so the tools and machines stay as they were seen. A folder
 //!   that holds other files too can have camcraft's moved into a folder of
@@ -61,6 +62,37 @@ pub struct Shared {
     /// was open: to tell when to look at the folder again.
     focused: bool,
     settings_open: bool,
+    /// Whether the person asked for it to be looked at again.
+    asked: bool,
+    /// Whether it was still not there when they did.
+    still_missing: bool,
+    /// While the folder is not there, this computer's own as they were when
+    /// it went.
+    away: Option<Away>,
+}
+
+/// This computer's tools, machines and preferences as the shared folder went,
+/// to tell which were changed before it came back.
+#[derive(Debug)]
+struct Away {
+    tools: Option<String>,
+    machines: Option<String>,
+    preferences: Preferences,
+}
+
+impl Away {
+    fn now(own: &Places, settings: &Settings) -> Self {
+        Self {
+            tools: text_of(own.tools.as_deref()),
+            machines: text_of(own.machines.as_deref()),
+            preferences: settings.preferences(),
+        }
+    }
+}
+
+/// What the file at `path` holds, where there is one to read.
+fn text_of(path: Option<&Path>) -> Option<String> {
+    std::fs::read_to_string(path?).ok()
 }
 
 /// Preferences changed here that could not be written to the folder.
@@ -87,6 +119,9 @@ impl Default for Shared {
             owed: None,
             focused: true,
             settings_open: false,
+            asked: false,
+            still_missing: false,
+            away: None,
         }
     }
 }
@@ -104,7 +139,7 @@ fn saved_first(
     let mut saved = true;
     for left in [tools.save_before_leaving(), machines.save_before_leaving()] {
         if let Err(why) = left {
-            said.push((Level::Error, format!("nothing is moved: {why}")));
+            said.push((Level::Error, format!("Nothing was moved: {why}")));
             saved = false;
         }
     }
@@ -164,6 +199,26 @@ impl Shared {
         self.reach.reached()
     }
 
+    /// The shared folder, where one is chosen and is not there: this
+    /// computer's own copies are used until it is.
+    pub fn missing(&self) -> Option<&Path> {
+        match &self.reach {
+            Reach::Unreached(f) => Some(f),
+            Reach::Unchosen | Reach::Reached(_) => None,
+        }
+    }
+
+    /// Whether it was still missing when the person last asked for it to be
+    /// looked at again.
+    pub fn still_missing(&self) -> bool {
+        self.still_missing
+    }
+
+    /// Look at the folder again with the next [`Self::follow`].
+    pub fn try_again(&mut self) {
+        self.asked = true;
+    }
+
     /// What it had in it when it was last looked at.
     pub fn inside(&self) -> &Contents {
         &self.inside
@@ -201,7 +256,7 @@ impl Shared {
                     ));
                 }
             }
-            Err(why) => said.push((Level::Error, format!("nothing is moved: {why}"))),
+            Err(why) => said.push((Level::Error, format!("Nothing was moved: {why}"))),
         }
         said
     }
@@ -218,7 +273,7 @@ impl Shared {
     }
 
     /// What Settings says under the folder: where it is, or that there is
-    /// none, or that it cannot be reached.
+    /// none, or that it is not there.
     pub fn line(&self) -> (widgets::Level, String) {
         match &self.reach {
             Reach::Unchosen => (
@@ -229,7 +284,7 @@ impl Shared {
             Reach::Unreached(f) => (
                 widgets::Level::Warn,
                 format!(
-                    "{} cannot be reached, so this computer's own copies are used until it can.",
+                    "Not found: {}. camcraft is using the copies on this computer until it is back.",
                     f.display()
                 ),
             ),
@@ -246,7 +301,8 @@ impl Shared {
         machines: &mut MachineManager,
         (focused, settings_open): (bool, bool),
     ) -> Vec<Said> {
-        let look = (focused && !self.focused) || (settings_open && !self.settings_open);
+        let asked = std::mem::take(&mut self.asked);
+        let look = asked || (focused && !self.focused) || (settings_open && !self.settings_open);
         self.focused = focused;
         self.settings_open = settings_open;
         let mut said = Vec::new();
@@ -259,6 +315,7 @@ impl Shared {
         } else if look {
             self.look_again(settings, tools, machines, &mut said);
         }
+        self.still_missing = self.missing().is_some() && (asked || self.still_missing);
         said
     }
 
@@ -314,7 +371,10 @@ impl Shared {
                 for why in home.failed {
                     said.push((
                         Level::Error,
-                        format!("the shared folder is still used, as this was not copied: {why}"),
+                        format!(
+                            "The shared folder is still in use, because this could not be \
+                             copied: {why}"
+                        ),
                     ));
                 }
                 return false;
@@ -323,6 +383,9 @@ impl Shared {
         let came_back = matches!(self.reach, Reach::Unreached(_))
             && reach.reached().is_some()
             && settings.shared_folder == self.chosen;
+        let kept_here = came_back
+            .then(|| self.changed_while_away(settings))
+            .flatten();
         self.place_files(settings, reach, said);
         for moved in [
             tools.keep_at(self.places.tools.clone()),
@@ -332,18 +395,41 @@ impl Shared {
                 said.push((Level::Error, why));
             }
         }
-        if came_back && let Some(f) = self.reach.reached() {
-            said.push((
-                Level::Warn,
-                format!(
-                    "the shared folder {} can be reached again, and its files are used: what \
-                     was changed here while it could not be is in this computer's own copies \
-                     only",
-                    f.display()
-                ),
+        said.extend(kept_here.map(|text| (Level::Warn, text)));
+        true
+    }
+
+    /// The shared folder back, what was changed here while it was away, and
+    /// where that is now; nothing where nothing was. Asked before the
+    /// folder's files are taken up again.
+    fn changed_while_away(&self, settings: &Settings) -> Option<String> {
+        let away = self.away.as_ref()?;
+        let changed: Vec<(&str, String)> = [
+            ("tools", &away.tools, &self.own.tools),
+            ("machines", &away.machines, &self.own.machines),
+        ]
+        .into_iter()
+        .filter_map(|(what, before, path)| {
+            let path = path.as_deref()?;
+            (text_of(Some(path)) != *before).then(|| (what, path.display().to_string()))
+        })
+        .collect();
+        let mut text = String::from("The shared folder is back, and camcraft is using it again.");
+        if !changed.is_empty() {
+            let (what, files): (Vec<&str>, Vec<String>) = changed.iter().cloned().unzip();
+            text.push_str(&format!(
+                " Your changes to {} while it was away were saved on this computer only, in {}.",
+                what.join(" and "),
+                files.join(" and ")
             ));
         }
-        true
+        let settings_changed = away.preferences != settings.preferences();
+        if settings_changed {
+            text.push_str(
+                " Settings you changed while it was away are back to the shared folder's.",
+            );
+        }
+        (settings_changed || !changed.is_empty()).then_some(text)
     }
 
     /// Place the files as `reach` says, a folder there filled with what it
@@ -357,14 +443,14 @@ impl Shared {
             for failed in filled.failed {
                 said.push((
                     Level::Error,
-                    format!("not copied to the shared folder: {failed}"),
+                    format!("Could not copy to the shared folder: {failed}"),
                 ));
             }
             if !filled.copied.is_empty() {
                 said.push((
                     Level::Info,
                     format!(
-                        "copied into the shared folder {}, which had none: {}",
+                        "Copied to the shared folder {}: {}",
                         folder.display(),
                         filled
                             .copied
@@ -376,17 +462,7 @@ impl Shared {
                 ));
             }
         }
-        if let Reach::Unreached(f) = &reach {
-            said.push((
-                Level::Error,
-                format!(
-                    "the shared folder {} cannot be reached, so this computer's own tools, \
-                     machines, themes and settings are used until it can; nothing changed \
-                     here will be written over its files",
-                    f.display()
-                ),
-            ));
-        }
+        self.away = matches!(reach, Reach::Unreached(_)).then(|| Away::now(&self.own, settings));
         self.file = None;
         self.written = None;
         self.chosen.clone_from(&settings.shared_folder);
@@ -409,8 +485,8 @@ impl Shared {
             (
                 Level::Error,
                 format!(
-                    "the shared folder's settings are not read, nor written over, and this \
-                     computer's are used: {e}"
+                    "Could not read the settings in the shared folder, so camcraft is using \
+                     this computer's: {e}"
                 ),
             )
         };
@@ -464,7 +540,7 @@ impl Shared {
         (!known).then(|| {
             (
                 Level::Error,
-                format!("these settings are not saved in the shared folder: {why}"),
+                format!("Could not save your settings in the shared folder: {why}"),
             )
         })
     }

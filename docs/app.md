@@ -84,6 +84,9 @@ could not be reached stays, since the share may be back tomorrow, and the ×
 on a row takes it off. Tab goes through the names and the ×s in turn, and
 Enter does what the one the keyboard is on does.
 
+Warnings and failures that are of no job are cards under the list, each with
+a × that takes it away; the Log keeps them.
+
 A job that cannot be opened, from the start screen, File › Open, Open Recent
 or the command line, is said once, in plain words: on the start screen under
 its row in the list (or under the list), with jobs open in a dialog over
@@ -2321,11 +2324,15 @@ own. With none chosen, everything is kept on this computer, as before.
   computer's on top where the same one was changed.
 - **Changes made elsewhere are taken up** as the app comes to the front and
   as Settings opens, where nothing here is unsaved.
-- **A folder that cannot be reached** (a drive not plugged in, a network
-  folder not there) is said in the Log, which opens, and in Settings, and
-  this computer's own copies are used meanwhile. When it is back its files
-  are used again; what was changed here meanwhile stays in this computer's
-  copies, never written over the folder's.
+- **A folder that is not there** (a drive not plugged in, a network folder not
+  connected) has a card on the start screen for as long as it is missing, and
+  Settings says so too. **Try again** on the card looks for it again, as coming
+  back to the app does. With a job open, the job's Log says it once, and
+  opens. This computer's own copies are used meanwhile. When the folder is
+  back its files are used again; what was changed here meanwhile stays in
+  this computer's copies, never written over the folder's, and a message
+  says what was changed and which file it is in. Where nothing was, nothing is
+  said.
 - **Choosing another folder** first saves each library where it is; one with
   an edit that cannot be saved there is not moved, and the Log says why.
 

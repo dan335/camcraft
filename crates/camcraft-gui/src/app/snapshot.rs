@@ -121,6 +121,13 @@ impl App {
         self.opening = Some(super::opening::OpenFailed::new(path.to_path_buf(), &e));
     }
 
+    /// The shared folder `folder` chosen, there or not. Only the snapshot
+    /// harness asks.
+    pub fn folder_for_snapshot(&mut self, folder: &Path, there: bool) {
+        self.settings.shared_folder = Some(folder.to_path_buf());
+        self.shared = crate::shared::Shared::for_snapshot(Some(folder.to_path_buf()), there);
+    }
+
     /// A line in the app's own log, as a library or a preference that could
     /// not be read puts there with no job open. Only the snapshot harness asks.
     pub fn log_for_snapshot(&mut self, text: &str) {

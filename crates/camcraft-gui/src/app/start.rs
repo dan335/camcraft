@@ -8,6 +8,7 @@ use eframe::egui;
 
 use super::App;
 use super::opening::{self, Asked};
+use crate::document::Level;
 use crate::file_dialog::FileRequest;
 use camcraft_ui::theme;
 use camcraft_ui::widgets::{self, Icon, Size, Variant};
@@ -238,16 +239,46 @@ impl App {
                         |ui| {
                             ui.set_width(width);
                             asked = self.recent_list(ui);
+                            self.said_cards(ui);
                         },
                     );
-                    for (level, text) in &self.log {
-                        ui.colored_label(super::log_color(*level), text);
-                    }
                     ui.add_space(theme::SPACE_5);
                 })
             });
         if let Some(asked) = asked {
             self.answer_failure(&ctx, asked);
+        }
+    }
+
+    /// The shared folder, while it is not there, and each warning and failure
+    /// in the app's log not yet taken away. What is only for the record is in
+    /// the Log.
+    fn said_cards(&mut self, ui: &mut egui::Ui) {
+        if let Some(folder) = self.shared.missing() {
+            ui.add_space(theme::SPACE_5);
+            if opening::folder_card(ui, folder, self.shared.still_missing()) {
+                self.shared.try_again();
+            }
+            // Seen here, so not said again over a job opened from here. One
+            // still being read, as from the command line, hides this screen.
+            self.folder_told |= self.worker.idle();
+        }
+        for (i, (level, text)) in self.log.iter().enumerate() {
+            let level = match level {
+                Level::Info => continue,
+                Level::Warn => widgets::Level::Warn,
+                Level::Error => widgets::Level::Err,
+            };
+            if self.dismissed.contains(&i) {
+                continue;
+            }
+            ui.add_space(theme::SPACE_3);
+            if ui
+                .push_id(i, |ui| opening::said_card(ui, level, text))
+                .inner
+            {
+                self.dismissed.insert(i);
+            }
         }
     }
 

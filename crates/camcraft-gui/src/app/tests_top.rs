@@ -195,6 +195,69 @@ fn the_apps_log_on_the_start_screen() {
     assert!(h.state().log_open);
 }
 
+/// The shared folder not there, on the start screen: one card says so for as
+/// long as it is, and looks again when asked. A warning or a failure is a card
+/// of its own until it is taken away, and stays in the Log.
+#[test]
+fn the_start_screen_says_what_is_wrong() {
+    let mut h = app("missing", 1400.0, 0);
+    let folder = std::env::temp_dir()
+        .join("camcraft-top-line")
+        .join("no such folder");
+    h.state_mut().folder_for_snapshot(&folder, false);
+    for (level, text) in [
+        (crate::document::Level::Info, "copied a file"),
+        (crate::document::Level::Error, "a file could not be read"),
+    ] {
+        h.state_mut().log.push((level, text.into()));
+    }
+    h.run_steps(3);
+    let shown = |h: &Harness<'_, App>, text: &str| {
+        h.query_all_by(|n| n.value().is_some_and(|v| v.contains(text)))
+            .count()
+    };
+    assert_eq!(shown(&h, "Shared folder not found"), 1);
+    assert_eq!(shown(&h, "still not there"), 0);
+    assert_eq!(shown(&h, "copied a file"), 0, "only for the record");
+    assert_eq!(shown(&h, "A file could not be read."), 1, "a sentence");
+    button(&h, "Try again").click();
+    h.run_steps(3);
+    assert_eq!(shown(&h, "still not there"), 1);
+    button(&h, "Dismiss").click();
+    h.run_steps(3);
+    assert_eq!(shown(&h, "A file could not be read."), 0);
+    assert_eq!(h.state().log.len(), 2, "the Log keeps it");
+    assert_eq!(shown(&h, "Shared folder not found"), 1);
+    h.state_mut().folder_for_snapshot(&folder, true);
+    h.run_steps(3);
+    assert_eq!(shown(&h, "Shared folder not found"), 0, "it is back");
+}
+
+/// The shared folder found gone with a job open: said once, in that job's
+/// Log, which opens. One seen on the start screen is not said again.
+#[test]
+fn the_shared_folder_gone_over_a_job() {
+    for (jobs, said) in [(1, 1), (0, 0)] {
+        let mut h = app("gone-over-a-job", 1400.0, jobs);
+        let folder = std::env::temp_dir()
+            .join("camcraft-top-line")
+            .join("no such folder");
+        h.state_mut().folder_for_snapshot(&folder, false);
+        h.run_steps(3);
+        if jobs == 0 {
+            h.state_mut().new_job();
+        }
+        h.run_steps(5);
+        let app = h.state();
+        let lines = app.docs[0]
+            .log
+            .iter()
+            .filter(|(_, t)| t.contains("Shared folder not found"))
+            .count();
+        assert_eq!((lines, app.log_open), (said, said == 1), "{jobs} jobs open");
+    }
+}
+
 /// A setup's checks open from its menu in the tree, which shows it, and
 /// from its panel's Checks button beside where it stands.
 #[test]

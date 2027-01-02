@@ -220,9 +220,10 @@ fn the_tool_library_folder_is_filled_with_the_rest() {
     assert!(folder.join("settings.toml").is_file());
 }
 
-/// The folder gone, as a drive taken out: said, and this computer's own
-/// copies used. Back: the folder's used again, and what was changed here
-/// meanwhile is not written over them.
+/// The folder gone, as a drive taken out: known to be missing, and this
+/// computer's own copies used. Back: the folder's used again, and what was
+/// changed here meanwhile is not written over them, which is said, with the
+/// file it is in.
 #[test]
 fn the_folder_gone_and_back() {
     if variables_set() {
@@ -237,11 +238,12 @@ fn the_folder_gone_and_back() {
     std::fs::rename(&folder, &away).unwrap();
 
     computer.frame(true);
-    let errors = computer.errors();
-    assert!(
-        errors.iter().any(|e| e.contains("cannot be reached")),
-        "{errors:?}"
-    );
+    assert_eq!(computer.shared.missing(), Some(folder.as_path()));
+    assert!(computer.said.is_empty(), "{:?}", computer.said);
+    assert!(!computer.shared.still_missing());
+    computer.shared.try_again();
+    computer.frame(false);
+    assert!(computer.shared.still_missing(), "looked for again");
     assert_eq!(computer.shared.line().0, widgets::Level::Warn);
     assert_eq!(
         computer.tools.path(),
@@ -260,14 +262,18 @@ fn the_folder_gone_and_back() {
     computer.said.clear();
     computer.frame(true);
     assert!(computer.errors().is_empty(), "{:?}", computer.said);
+    assert_eq!(computer.shared.missing(), None);
+    assert!(!computer.shared.still_missing());
+    let [(level, text)] = computer.said.as_slice() else {
+        panic!("{:?}", computer.said);
+    };
+    assert_eq!(*level, Level::Warn);
+    let own = dir.join("one").join("tools.toml");
     assert!(
-        computer
-            .said
-            .iter()
-            .any(|(_, s)| s.contains("can be reached again")),
-        "{:?}",
-        computer.said
+        text.contains("Your changes to tools ") && text.contains(&own.display().to_string()),
+        "{text}"
     );
+    assert!(text.contains("Settings you changed"), "{text}");
     assert_eq!(
         computer.tools.path(),
         Some(folder.join("tools.toml").as_path())
@@ -280,6 +286,30 @@ fn the_folder_gone_and_back() {
     );
     // The folder's settings are taken up again, not this computer's.
     assert!(computer.settings.drag);
+}
+
+/// The folder not there as the app starts, as before a network folder is
+/// mounted, and there by the first look: nothing was changed here, so there is
+/// nothing to say.
+#[test]
+fn the_folder_back_with_nothing_changed_says_nothing() {
+    if variables_set() {
+        return;
+    }
+    let dir = scratch("late");
+    let folder = dir.join("shared");
+    let mut computer = Computer::new(&dir.join("one"), Some(&folder));
+    assert_eq!(computer.shared.missing(), Some(folder.as_path()));
+    std::fs::create_dir_all(&folder).unwrap();
+    for file in ["tools.toml", "machines.toml"] {
+        std::fs::copy(dir.join("one").join(file), folder.join(file)).unwrap();
+    }
+    std::fs::create_dir_all(folder.join("themes")).unwrap();
+    std::fs::write(folder.join("themes").join("dawn.toml"), "x\n").unwrap();
+    computer.shared.try_again();
+    computer.frame(false);
+    assert_eq!(computer.shared.missing(), None);
+    assert!(computer.said.is_empty(), "{:?}", computer.said);
 }
 
 /// Preferences another computer changed are taken up as the app comes to

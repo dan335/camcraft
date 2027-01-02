@@ -199,6 +199,12 @@ pub struct App {
     generating: Option<crate::progress::Strip>,
     /// Whether the log window is open.
     log_open: bool,
+    /// The lines of the app's own log taken off the start screen, by their
+    /// places in it, which only grows.
+    dismissed: std::collections::BTreeSet<usize>,
+    /// Whether the person has been told that the shared folder is not there,
+    /// since it last was.
+    folder_told: bool,
     /// Whether the checks window is open.
     checks_open: bool,
     recent: Vec<PathBuf>,
@@ -282,7 +288,10 @@ impl App {
             settings_open: false,
             dock_top: f32::INFINITY,
             generating: None,
-            log_open: said.iter().any(|(level, _)| *level == Level::Error),
+            // What went wrong is on the start screen.
+            log_open: false,
+            dismissed: std::collections::BTreeSet::new(),
+            folder_told: false,
             checks_open: false,
             recent,
             prompt: None,
@@ -1280,7 +1289,9 @@ impl App {
 
     /// Keep everything the shared folder holds where Settings says
     /// ([`Shared::follow`]), and the preferences written to it once editing
-    /// settles; what happened in the Log, which opens for a failure.
+    /// settles; what happened in the Log, which opens for a failure over a job.
+    /// The start screen shows the folder missing for as long as it is; with a
+    /// job open, it is said once.
     fn keep_shared(&mut self, ctx: &egui::Context, editing: bool) {
         let focused = ctx.input(|i| i.focused);
         let mut said = self.shared.follow(
@@ -1294,12 +1305,35 @@ impl App {
         }
         camcraft_ui::themes::keep_in(self.shared.themes());
         self.say(said);
+        match self.shared.missing() {
+            None => self.folder_told = false,
+            Some(folder) if !self.folder_told && !self.docs.is_empty() => {
+                let text = format!(
+                    "{}: {}. {}",
+                    opening::FOLDER_MISSING,
+                    folder.display(),
+                    opening::folder_advice(false)
+                );
+                if let Some(doc) = self.doc_mut() {
+                    doc.note(Level::Error, text);
+                }
+                self.log_open = true;
+                self.folder_told = true;
+            }
+            Some(_) => {}
+        }
     }
 
-    /// Put `said` in the Log, opening it for a failure.
+    /// Put `said` in the app's log, which the start screen shows, and in that
+    /// of the job open, if one is, as that is the Log seen then, opening it for
+    /// a failure.
     fn say(&mut self, said: Vec<Said>) {
-        if said.iter().any(|(level, _)| *level == Level::Error) {
-            self.log_open = true;
+        if let Some(doc) = self.doc_mut() {
+            let failed = said.iter().any(|(level, _)| *level == Level::Error);
+            for (level, text) in &said {
+                doc.note(*level, text.clone());
+            }
+            self.log_open |= failed;
         }
         self.log.extend(said);
     }

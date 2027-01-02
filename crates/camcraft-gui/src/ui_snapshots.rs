@@ -563,6 +563,47 @@ fn start_screen_recent_and_a_failure() {
     }
 }
 
+/// The start screen with the shared folder not there, looked for again and
+/// still not, and a failure with a long path under it: on the dark palette and
+/// a light one, and in a narrow window.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn start_screen_shared_folder_missing() {
+    let folder = PathBuf::from(if cfg!(windows) {
+        r"S:\cnc\share\models"
+    } else {
+        "/Volumes/cnc/share/models"
+    });
+    let recent = ["bowl.camcraft", "tray.camcraft"].map(|n| folder.join(n));
+    let (_, colors) = camcraft_ui::themes::BUNDLED
+        .iter()
+        .find(|(n, _)| *n == "white")
+        .unwrap();
+    let light = camcraft_ui::desktop::palette_of(colors, false).unwrap();
+    for (size, name) in [
+        (egui::vec2(1200.0, 760.0), "start_screen_folder"),
+        (egui::vec2(480.0, 900.0), "start_screen_folder_narrow"),
+    ] {
+        let mut h = harness_of(size, 1.0);
+        h.state_mut().recent_for_snapshot(recent.to_vec());
+        h.state_mut().folder_for_snapshot(&folder, false);
+        h.run_steps(3);
+        shoot(&mut h, name);
+        h.get_by_label("Try again").click();
+        h.state_mut().log_for_snapshot(
+            "The shared folder is back, and camcraft is using it again. Your changes to tools \
+             while it was away were saved on this computer only, in \
+             /Users/someone/Library/Application Support/camcraft/tools.toml.",
+        );
+        h.run_steps(4);
+        shoot(&mut h, &format!("{name}_still"));
+        let ctx = h.ctx.clone();
+        camcraft_ui::theme::set_palette(&ctx, light);
+        h.run_steps(3);
+        shoot(&mut h, &format!("{name}_still_light"));
+    }
+}
+
 /// The router jig from STEP with the example job, run: the view a person gets
 /// after pressing Run.
 #[test]

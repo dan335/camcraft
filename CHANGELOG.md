@@ -29,6 +29,12 @@ distance* is *Rapid clearance*, among others. The [job
 guide](docs/jobs.md) lists every setting with its name and tab. Your saved jobs
 open as they were and post the same G-code.
 
+**Clearer messages on the start page.** While the shared folder is not
+connected, one card says so, with a **Try again** button, and goes away once the
+folder is back. You are told that it is back only if you changed something
+meanwhile, and where that was saved. Other messages are cards that you can
+dismiss, and no longer lines across the whole window.
+
 **A stepped pocket is cut in steps.** 2D Pocket and 2D Adaptive Clearing cut
 picked floors that touch each to its own height. They were all cut to the lowest
 of them, and the program failed its check.
