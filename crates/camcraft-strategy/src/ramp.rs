@@ -716,10 +716,12 @@ impl Down<'_, '_> {
         Ok(())
     }
 
-    /// Whether `ring` runs along a ledge: it is at a flat face, and the ring
-    /// `below` it goes round somewhere else, out past the ledge. The tool
-    /// leaves the ledge for the ring below without having been round it at
-    /// its height, only falling to it.
+    /// Whether `ring` runs along a ledge: the tool, moved off the wall, stays
+    /// at its height, on a flat face, and the ring `below` it goes round
+    /// somewhere else, out past the ledge. The tool leaves the ledge for the
+    /// ring below without having been round it at its height, only falling to
+    /// it. A flat face elsewhere at that height, as a pocket's floor is beside
+    /// the block's outside, makes no ledge of it.
     fn on_a_ledge(&self, ring: &Ring, below: Option<&Ring>) -> bool {
         let flat = self
             .params
@@ -727,7 +729,21 @@ impl Down<'_, '_> {
             .iter()
             .any(|z| (z - ring.z).abs() < SAME_LEVEL);
         let apart = self.params.tolerance;
-        flat && below.is_some_and(|b| ring.points.iter().any(|&p| b.distance(p) > apart))
+        let Some(below) = below.filter(|_| flat) else {
+            return false;
+        };
+        let mut scratch = Vec::new();
+        closed_edges(&ring.points).any(|(a, b)| {
+            let (Some(way), p) = ((b - a).try_normalize(), a.midpoint(b)) else {
+                return false;
+            };
+            let off = p - way.perp() * self.side * 4.0 * apart;
+            below.distance(p) > apart
+                && self
+                    .seat
+                    .drop_at_in(off.x, off.y, &mut scratch)
+                    .is_some_and(|h| h > ring.z - 0.25 * apart)
+        })
     }
 
     /// Along `ring` from `u`, at its points, falling from `from` at `slope`
@@ -852,7 +868,15 @@ impl Down<'_, '_> {
             // The lap as it is cut: between each two, kept on the part; then
             // each point at the height the way round it gives, along the
             // points added as well, and put on the part there.
-            let mut lap: Vec<DVec3> = std::iter::once(cur.extend(z_top - slope * gone))
+            // From where the tool is: the last lap's end may have been raised
+            // over what the way round gives, to clear the part.
+            let z = z_top - slope * gone;
+            let start = self
+                .path
+                .end()
+                .filter(|e| e.truncate().distance(cur) < 1e-9)
+                .map_or(z, |e| e.z.max(z));
+            let mut lap: Vec<DVec3> = std::iter::once(cur.extend(start))
                 .chain(second.iter().zip(&zs).map(|(&(p, _), &z)| p.extend(z)))
                 .collect();
             lap = self.between_all(&lap).into_iter().map(|(p, _)| p).collect();
@@ -868,7 +892,7 @@ impl Down<'_, '_> {
                     .collect()
             };
             let gone_round = along(&lap);
-            for (p, s) in lap.iter_mut().zip(gone_round) {
+            for (p, s) in lap.iter_mut().zip(gone_round).skip(1) {
                 p.z = (z_top - slope * s).max(z_bottom);
             }
             lap = self.onto_at_heights(&lap);
