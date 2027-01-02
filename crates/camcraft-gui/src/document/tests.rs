@@ -3082,3 +3082,21 @@ fn checks_pass_only_a_run_that_was_checked() {
     state.trim_run(1);
     assert!(state.ran.as_ref().unwrap().ran.checks.groups.is_empty());
 }
+
+/// A setup cut on two machines: its mark is the worse run's, and says whose
+/// it is, or the shown machine's where they stand alike.
+#[test]
+fn a_setups_mark_is_of_the_machine_that_stands_worst() {
+    let (mut doc, _) = quick_example();
+    let shown = doc.shown_machine_of("top").unwrap();
+    let mut other = doc.job.machines[0].clone();
+    other.name = "other".into();
+    doc.job.machines.push(other);
+    assert_eq!(doc.worst("top"), (Some(shown.clone()), Status::NotRun));
+    let seq = doc.started_for("top", Some("other"), Control::new(2), &[]);
+    doc.lost(seq, "it broke".into());
+    assert_eq!(doc.worst("top"), (Some("other".into()), Status::Failed));
+    assert_eq!(doc.status("top"), Status::NotRun);
+    doc.run_on("top", "other");
+    assert_eq!(doc.worst("top"), (Some("other".into()), Status::Failed));
+}

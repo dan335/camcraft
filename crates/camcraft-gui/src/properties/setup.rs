@@ -53,9 +53,9 @@ enum PlaceAsk {
     Remove(usize),
 }
 
-/// Where setup `name` stands, as its dot in the tree says, and its Checks
-/// button beside it, lit while the checks are open: what they found, at
-/// each move.
+/// Where setup `name` stands on the machine it is shown for, and on the one
+/// its dot in the tree is for where that is another, and its Checks button
+/// beside it, lit while the checks are open: what they found, at each move.
 fn standing(
     ui: &mut egui::Ui,
     doc: &Document,
@@ -63,16 +63,21 @@ fn standing(
     checks_open: bool,
     actions: &mut Vec<PropAction>,
 ) {
-    let status = doc.worst_status(name);
+    let mut said = crate::browser::status_text(doc.status(name)).to_string();
+    let (machine, worst) = doc.worst(name);
+    if let Some(machine) = machine.filter(|_| worst != doc.status(name)) {
+        said = format!(
+            "{said}. On {machine}: {}",
+            crate::browser::status_text(worst)
+        );
+    }
     // The button first, at the right: the words wrap in the room it leaves.
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
         if super::window_button(ui, checks_open, "Checks", "what its checks found") {
             actions.push(PropAction::ToggleChecks);
         }
         ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
-            ui.add(
-                egui::Label::new(widgets::hint_text(crate::browser::status_text(status))).wrap(),
-            );
+            ui.add(egui::Label::new(widgets::hint_text(said)).wrap());
         });
     });
     ui.add_space(theme::SPACE_3);

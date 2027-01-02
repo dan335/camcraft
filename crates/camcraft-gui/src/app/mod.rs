@@ -973,10 +973,13 @@ impl App {
             BrowserAction::Save => self.save_job(id, None),
             BrowserAction::ShowJob => self.show_job_file(id),
             BrowserAction::ShowLog => self.log_open = true,
-            BrowserAction::ShowChecks(selection) => {
+            BrowserAction::ShowChecks(selection, machine) => {
                 // Selected, as its row selects it, so the checks are its
                 // setup's.
                 if let Some(doc) = self.find(id) {
+                    if let (Selection::Setup(name), Some(machine)) = (&selection, machine) {
+                        doc.run_on(name, &machine);
+                    }
                     doc.select(selection);
                 }
                 self.checks_open = true;

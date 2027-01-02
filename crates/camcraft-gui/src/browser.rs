@@ -62,8 +62,8 @@ pub enum BrowserAction {
     /// Open the job's log.
     ShowLog,
     /// Select what it names, as its row does, and open the checks of its
-    /// setup.
-    ShowChecks(Selection),
+    /// setup: of its run for the machine named, or the one it is shown for.
+    ShowChecks(Selection, Option<String>),
     /// Pick model files to add, for what they are for: the job, or a
     /// setup's fixtures.
     AddModels(ModelsFor),
@@ -242,12 +242,16 @@ fn first_and_more(said: &[String]) -> String {
     }
 }
 
-/// What setup `name`'s mark, red or amber as `status` is, says on hover:
-/// the first of its run's failures where it was refused, or of its warnings,
-/// each with where it is; `None` for any other mark.
-fn found_hover(d: &Document, name: &str, status: Status) -> Option<String> {
-    let machine = d.shown_machine_of(name);
-    let ran = d.setups.get(name)?.run_for(machine.as_deref()).ran?;
+/// What setup `name`'s mark, red or amber as its run for `machine` stands,
+/// `status`, says on hover: the first of that run's failures where it was
+/// refused, or of its warnings, each with where it is, and which machine it is
+/// for where the setup shows another's; `None` for any other mark.
+fn found_hover(
+    d: &Document,
+    name: &str,
+    (machine, status): (Option<&str>, Status),
+) -> Option<String> {
+    let ran = d.setups.get(name)?.run_for(machine).ran?;
     // The one count the dock and the Checks window take theirs from.
     let look = ran.ran.to_look_at();
     let said: Vec<String> = match status {
@@ -263,7 +267,11 @@ fn found_hover(d: &Document, name: &str, status: Status) -> Option<String> {
             .collect(),
         _ => return None,
     };
-    Some(first_and_more(&said))
+    let said = first_and_more(&said);
+    Some(match machine {
+        Some(m) if d.shown_machine_of(name).as_deref() != machine => format!("On {m}. {said}"),
+        _ => said,
+    })
 }
 
 /// What operation `i` of setup `name`'s mark, amber with its warnings as
@@ -1310,9 +1318,10 @@ fn setup(
     let id = row.id;
     let drawn = look::row(ui, row);
     if drawn.status {
-        actions
-            .borrow_mut()
-            .push(BrowserAction::ShowChecks(selection.clone()));
+        actions.borrow_mut().push(BrowserAction::ShowChecks(
+            selection.clone(),
+            d.worst(&name).0,
+        ));
     }
     // The + key on it presses its Operations' +, the setup opened to show
     // it: the press is kept until that row is drawn.
@@ -1403,12 +1412,10 @@ fn setup_groups(
             let (line, checks) =
                 operation_row(ui, d, (name, i, status, time), op, (edits, actions));
             if checks {
-                actions
-                    .borrow_mut()
-                    .push(BrowserAction::ShowChecks(Selection::Operation(
-                        name.clone(),
-                        i,
-                    )));
+                actions.borrow_mut().push(BrowserAction::ShowChecks(
+                    Selection::Operation(name.clone(), i),
+                    None,
+                ));
             }
             if let Some(edit) = drag::drop_on(ui, line, |what, after, carry| {
                 drag::onto_operation((name, i), what, (after, carry), d)
@@ -1538,8 +1545,8 @@ fn setup_row<'a>(d: &Document, s: &Setup) -> Row<'a> {
     } else if let Some((t, hover)) = setup_time(d, name, d.status(name)) {
         row = row.rank(Piece::new(Rank::Figure(clock(t))).hover(hover));
     }
-    let status = d.worst_status(name);
-    let about = found_hover(d, name, status);
+    let (machine, status) = d.worst(name);
+    let about = found_hover(d, name, (machine.as_deref(), status));
     row.status(move |ui| status_dot(ui, status, about.as_deref()))
 }
 
@@ -2257,11 +2264,10 @@ fn setup_menu(
         .on_hover_text("what its checks found, at each move")
         .clicked()
     {
-        actions
-            .borrow_mut()
-            .push(BrowserAction::ShowChecks(Selection::Setup(
-                name.to_string(),
-            )));
+        actions.borrow_mut().push(BrowserAction::ShowChecks(
+            Selection::Setup(name.to_string()),
+            None,
+        ));
         ui.close();
     }
     ui.separator();

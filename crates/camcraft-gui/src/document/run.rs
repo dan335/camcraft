@@ -421,7 +421,7 @@ pub enum Status {
 
 impl Status {
     /// How much it asks to be looked at, the most first: of a setup's runs,
-    /// the one its dot shows ([`Document::worst_status`]).
+    /// the one its dot shows ([`Document::worst`]).
     fn rank(self) -> u8 {
         match self {
             Status::Running => 0,
@@ -1397,18 +1397,18 @@ impl Document {
     }
 
     /// Where setup `name` stands for whichever of the machines it is
-    /// generated for asks most to be looked at: what its dot in the tree
-    /// shows. Running while any run of it is.
-    pub fn worst_status(&self, name: &str) -> Status {
-        let Some(index) = self.setup_index(name) else {
-            return Status::NotRun;
-        };
-        self.job
-            .machines_of(index)
+    /// generated for asks most to be looked at, and that machine, the one it
+    /// is shown for where they stand alike: what its dot in the tree shows.
+    /// Running while any run of it is.
+    pub fn worst(&self, name: &str) -> (Option<String>, Status) {
+        let shown = self.shown_machine_of(name);
+        let machines = self.setup_index(name).map(|i| self.job.machines_of(i));
+        machines
+            .unwrap_or_default()
             .into_iter()
-            .map(|m| self.status_for(name, m))
-            .min_by_key(|s| s.rank())
-            .unwrap_or(Status::NotRun)
+            .map(|m| (m, self.status_for(name, m)))
+            .min_by_key(|(m, s)| (s.rank(), *m != shown.as_deref()))
+            .map_or((None, Status::NotRun), |(m, s)| (m.map(str::to_string), s))
     }
 
     /// Where setup `name` stands, as generated for machine `machine`.

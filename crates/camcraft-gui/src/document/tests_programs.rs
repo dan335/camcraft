@@ -970,8 +970,8 @@ fn a_setup_is_generated_for_each_machine() {
     generate(&mut doc, &dir, "top", Some("bare"));
     assert_eq!(doc.status_for("top", Some("nose")), Status::NotRun);
     assert_eq!(
-        doc.worst_status("top"),
-        Status::NotRun,
+        doc.worst("top"),
+        (Some("nose".into()), Status::NotRun),
         "the worse of the two"
     );
     assert!(

@@ -230,7 +230,7 @@ fn a_frame_with_nothing_changed_makes_no_key() {
         doc.invalidate_changed_operations();
         doc.stop_changed_runs();
         let _ = doc.wanting_runs();
-        let _ = doc.worst_status(&setup);
+        let _ = doc.worst(&setup);
         let _ = doc.op_statuses(&setup);
         let _ = doc.refresh_ready(&setup);
         let _ = doc.plans(0, None);
