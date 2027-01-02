@@ -4372,6 +4372,28 @@ fn a_new_flat_plunges_and_one_read_ramps() {
     ));
 }
 
+/// A flat's rings are closed and go the one way or the other: both ways is
+/// refused, not cut as climb.
+#[test]
+fn a_flat_cuts_one_way_or_the_other() {
+    let flat = |direction: &str| {
+        let text = SAMPLE.replacen(
+            "strategy = \"parallel\"\n",
+            &format!("strategy = \"flat\"\ndirection = \"{direction}\"\n"),
+            1,
+        );
+        toml::from_str::<Job>(&text.replace("angle = 90.0\n", ""))
+            .unwrap()
+            .validate()
+    };
+    flat("climb").unwrap();
+    flat("conventional").unwrap();
+    assert!(matches!(
+        flat("both-ways"),
+        Err(JobError::NotOffered { field, .. }) if field.ends_with("direction")
+    ));
+}
+
 /// A new operation starts with its strategy's own depths and stock to leave,
 /// and no tool.
 #[test]

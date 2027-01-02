@@ -1084,12 +1084,17 @@ impl Operation {
             check_centred(field, centre, inner_radius, outer_radius)?;
         }
         // One spiral goes round one way, climbing on an inside wall and so
-        // conventional on an outside one, or the other way: never both.
+        // conventional on an outside one, or the other way: never both. A
+        // flat's rings are closed, and each goes the one way or the other.
         if let StrategySpec::Spiral3d {
             direction: CutDirection::BothWays,
             ..
         }
         | StrategySpec::GrainFinish {
+            direction: CutDirection::BothWays,
+            ..
+        }
+        | StrategySpec::Flat {
             direction: CutDirection::BothWays,
             ..
         } = self.strategy

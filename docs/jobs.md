@@ -694,8 +694,9 @@ its picks. It stays down between passes within 50 mm, as parallel does, and
 comes straight down onto the first along its lead.
 Flat (`"flat"`) clears each flat face of the part between
 the top and bottom at its own height, in rings a stepover apart in from its
-edges, climbing unless conventional, `order = "outside-in"` unless
-`"inside-out"`; its stepover starts as a pocket's. Each ring has what it
+edges, climbing unless conventional (`"both-ways"` is refused, as each ring is
+closed), `order = "outside-in"` unless `"inside-out"`; its stepover starts as a
+pocket's. Each ring has what it
 cuts on the side asked: the walls beyond it, or the floor still to cut. From
 the outside in, the ring along the edges has its walls there, a ring round
 an island going the other way from one along the outer walls, and the rings
