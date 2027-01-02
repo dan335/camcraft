@@ -199,7 +199,7 @@ impl Document {
                 name: o.name.clone(),
                 part: if kept(i) {
                     Part::Kept
-                } else if i < running.made {
+                } else if running.made_already(i) {
                     Part::Made
                 } else {
                     match running.ops.get(i).copied().flatten() {

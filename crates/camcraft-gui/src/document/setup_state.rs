@@ -279,7 +279,7 @@ pub struct Running {
     pub ops: Vec<Option<(OpWork, Instant)>>,
     /// Each operation it keeps from before, by its place.
     pub kept: Vec<bool>,
-    /// How many operations it has made so far, from the first.
+    /// How many operations it has made so far, from the first cut.
     pub made: usize,
     /// The order it cuts its operations in, each by its place as listed,
     /// where it groups them by tool and that moves any
@@ -298,20 +298,25 @@ pub struct Running {
 }
 
 impl Running {
+    /// Whether operation `op`, by its place as listed, is made already:
+    /// those cut first are.
+    pub fn made_already(&self, op: usize) -> bool {
+        self.order.iter().position(|&i| i == op).unwrap_or(op) < self.made
+    }
+
+    /// The operation it is making, by its place as listed: the first cut of
+    /// those not made. Past the last, it has made them all.
+    pub(super) fn making(&self) -> usize {
+        self.order.get(self.made).copied().unwrap_or(self.made)
+    }
+
     /// Draw again what the operations not yet made have shown.
     pub(super) fn preview_again(&mut self) {
-        let made = self.made;
-        // Made, by its place as listed: those cut first.
-        let order = &self.order;
-        let made_already = |op: usize| match order.iter().position(|&i| i == op) {
-            Some(place) => place < made,
-            None => op < made,
-        };
         self.preview.lines = self
             .shown
             .iter()
             .enumerate()
-            .filter(|(op, _)| !made_already(*op))
+            .filter(|(op, _)| !self.made_already(*op))
             .flat_map(|(_, (lines, _))| lines.iter().copied())
             .collect();
         self.preview_key = next_key();
@@ -335,8 +340,9 @@ pub enum Halt {
     Stopped,
     /// Its run failed, at operation `at`, for `why`.
     Failed {
-        /// The operation it failed at, by its place: the first it had not
-        /// made. Past the last, it failed after them all.
+        /// The operation it failed at, by its place as listed: the first
+        /// cut of those it had not made. Past the last, it failed after them
+        /// all.
         at: usize,
         /// Why, to read.
         why: String,

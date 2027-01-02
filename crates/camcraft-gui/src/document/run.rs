@@ -871,8 +871,13 @@ impl Document {
                 continue;
             }
             let mut grew = false;
+            let under_way: Vec<bool> = (0..running.shown.len())
+                .map(|op| {
+                    !running.made_already(op) && !running.kept.get(op).copied().unwrap_or(false)
+                })
+                .collect();
             for (op, (lines, taken)) in running.shown.iter_mut().enumerate() {
-                if op < running.made || running.kept.get(op).copied().unwrap_or(false) {
+                if !under_way.get(op).copied().unwrap_or(false) {
                     continue;
                 }
                 let new = running.control.shown_since(op, *taken);
@@ -945,14 +950,9 @@ impl Document {
                 Halt::Failed { at, .. } if self.read_stands(i, keys) => Some(*at),
                 _ => None,
             });
-        // Where each operation, by its place as listed, was cut, made
-        // or being made: cut tool by tool, its place in the order cut.
+        // Where each operation, by its place as listed, was cut: cut tool by
+        // tool, its place in the order cut.
         let place = |index: usize| ran.map_or(index, |r| r.ran.result.place_of(index));
-        let made_place = |index: usize, r: &Running| match r.order.iter().position(|&i| i == index)
-        {
-            Some(p) => p,
-            None => index,
-        };
         let status = |(index, op): (usize, &Operation)| {
             if !op.enabled {
                 return OpStatus::Disabled;
@@ -960,7 +960,7 @@ impl Document {
             // In flight: what it has made is as it stands, below; what it keeps
             // stands as it was; the rest is under way or waiting its turn.
             if let Some(r) = running
-                && made_place(index, r) >= r.made
+                && !r.made_already(index)
                 && !r.kept.get(index).copied().unwrap_or(false)
             {
                 return match r.ops.get(index).copied().flatten() {
@@ -1039,10 +1039,11 @@ impl Document {
                 Err(e) if e.is_stopped() => {}
                 Err(e) => {
                     let why = crate::app::explain(&e);
+                    let at = running.making();
                     state.halted = Some((
                         running.keys,
                         Halt::Failed {
-                            at: running.made,
+                            at,
                             why: why.clone(),
                         },
                     ));
@@ -1072,13 +1073,8 @@ impl Document {
     pub fn lost(&mut self, seq: u64, why: String) {
         self.on_run(seq, |state, _| {
             if let Some(running) = state.running.take() {
-                state.halted = Some((
-                    running.keys,
-                    Halt::Failed {
-                        at: running.made,
-                        why,
-                    },
-                ));
+                let at = running.making();
+                state.halted = Some((running.keys, Halt::Failed { at, why }));
             }
         });
     }

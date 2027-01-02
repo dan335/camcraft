@@ -3022,6 +3022,47 @@ fn every_setup_keeps_in_the_documents_keep() {
     assert!(Arc::ptr_eq(doc.setups[&name].store.kept_in(), &doc.keep));
 }
 
+/// Cut tool by tool, an operation moved up is made before one listed before
+/// it: what is made, what waits and what failed are each the operation it is,
+/// in the tree and in the bar.
+#[test]
+fn what_is_made_tool_by_tool_is_marked_where_it_is_listed() {
+    use super::progress::Part;
+    let (mut doc, dir) = quick_example();
+    doc.duplicate_operation("top", 0);
+    doc.job.setups[0].group_by_tool = true;
+    let (ran, scene) = ran_zero(&quick_example().0.job, &dir).unwrap();
+    let seq = start(&mut doc, "top");
+    // Listed A, B, C, cut A, C, B: two made.
+    let mut two = ran;
+    two.finished = false;
+    two.result.order = vec![0, 2, 1];
+    assert_eq!(two.result.operations.len(), 2);
+    doc.so_far(seq, two, scene);
+    let waits: Vec<bool> = doc
+        .op_statuses("top")
+        .iter()
+        .map(|s| *s == OpStatus::Waiting)
+        .collect();
+    assert_eq!(waits, [false, true, false]);
+    let parts: Vec<bool> = doc
+        .bar_of("top", doc.shown_machine_of("top").as_deref())
+        .unwrap()
+        .ops
+        .iter()
+        .map(|o| matches!(o.part, Part::Made))
+        .collect();
+    assert_eq!(parts, [true, false, true]);
+
+    doc.lost(seq, "it broke".into());
+    let failed: Vec<bool> = doc
+        .op_statuses("top")
+        .iter()
+        .map(|s| *s == OpStatus::Failed)
+        .collect();
+    assert_eq!(failed, [false, true, false]);
+}
+
 /// What the Checks window says of `state`, standing as `status`.
 fn checks_said(state: &mut SetupState, status: Status) -> String {
     use egui_kittest::kittest::{NodeT as _, Queryable as _};
