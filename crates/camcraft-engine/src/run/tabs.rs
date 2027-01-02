@@ -15,6 +15,7 @@
 
 use camcraft_geom::contour::Contour;
 use camcraft_geom::mesh::{Aabb, TriMesh};
+use camcraft_geom::steps::bounded_count;
 use camcraft_sim::stock::Stock;
 use glam::DVec2;
 
@@ -22,6 +23,7 @@ use super::{RunError, TabHeld, TabsHeld};
 use crate::setup::Prepared;
 use camcraft_geom::heightmap::cell_index;
 use camcraft_job::Job;
+use camcraft_toolpath::fixtures::{Fixtures, PlacedFixture};
 use camcraft_toolpath::path::tabs::{TabBar, place_on_ring, ray_out_of_box, ray_to_rings};
 
 /// Where a setup's tabs stand, each as a bar and as the solid a clearing
@@ -30,8 +32,15 @@ use camcraft_toolpath::path::tabs::{TabBar, place_on_ring, ray_out_of_box, ray_t
 pub struct SetupTabs {
     /// Each tab, outline by outline round the part.
     bars: Vec<TabBar>,
+    /// How far out from the part each bar stands in stock over its whole
+    /// width as the setup starts, in the order of `bars`: a bar runs to its
+    /// block's box, past the edge of a round one.
+    in_stock: Vec<f64>,
     /// Each tab's solid, in the order of `bars`.
     meshes: Vec<TriMesh>,
+    /// The same solids, as moves are kept off them: with no clearance, as a
+    /// tab is stock to leave, not something to keep away from.
+    solids: Fixtures,
     /// How many of the outlines that were to have tabs were too short for
     /// any.
     too_short: u64,
@@ -136,6 +145,19 @@ impl SetupTabs {
             bar.top = bottom + bar.height();
             bar.bottom = bottom;
         }
+        self.in_stock = self
+            .bars
+            .iter()
+            .map(|bar| {
+                pieces(0.0, bar.length, stock.top().pitch())
+                    .take_while(|&u| {
+                        across(stock, bar, u)
+                            .all(|at| at.is_some_and(|(ix, iy)| stock.top().get(ix, iy).is_some()))
+                    })
+                    .last()
+                    .unwrap_or(0.0)
+            })
+            .collect();
         self.meshes = self
             .bars
             .iter()
@@ -149,6 +171,17 @@ impl SetupTabs {
                     .unwrap_or_default(),
                 why: e.to_string(),
             })?;
+        self.solids = Fixtures::of(
+            &self
+                .meshes
+                .iter()
+                .map(|mesh| PlacedFixture {
+                    name: "tab".to_owned(),
+                    clearance: 0.0,
+                    mesh: mesh.clone(),
+                })
+                .collect::<Vec<_>>(),
+        );
         Ok(self)
     }
 
@@ -162,13 +195,19 @@ impl SetupTabs {
         &self.meshes
     }
 
+    /// Each tab's solid, for an operation's moves to be kept off.
+    pub(super) fn solids(&self) -> &Fixtures {
+        &self.solids
+    }
+
     /// Whether there are none.
     pub fn is_empty(&self) -> bool {
         self.bars.is_empty()
     }
 
-    /// What they hold in `stock`, the stock as the setup leaves it: at each
-    /// one's middle, the stock standing above its bottom and under its top.
+    /// What they hold in `stock`, the stock as the setup leaves it: where
+    /// the least of each is left where the part was cut free, the stock
+    /// standing above its bottom and under its top, a mean over its width.
     /// `None` where the setup has no tabs, and none were asked for.
     pub fn held(&self, stock: &Stock) -> Option<TabsHeld> {
         if self.bars.is_empty() && self.too_short == 0 {
@@ -177,12 +216,11 @@ impl SetupTabs {
         let tabs = self
             .bars
             .iter()
-            .map(|bar| {
-                let c = bar.middle();
-                let held = column(stock, c)
-                    .map_or(0.0, |(ix, iy)| stock.standing(ix, iy, bar.bottom, bar.top));
+            .zip(&self.in_stock)
+            .map(|(bar, &in_stock)| {
+                let (at, held) = least_held(stock, bar, in_stock);
                 TabHeld {
-                    at: [c.x, c.y],
+                    at: [at.x, at.y],
                     asked: bar.height(),
                     held,
                 }
@@ -193,6 +231,63 @@ impl SetupTabs {
             too_short: self.too_short,
         })
     }
+}
+
+/// Where along `bar` the least of it is left in `stock`, and how much stock
+/// stands there above its bottom and under its top, a mean over its width:
+/// cut half through from a side, it holds as one cut down to half its height
+/// does. Its middle, where no place holds less.
+///
+/// It is read across the cut that frees the part, from the first place out
+/// from the part where stock was cut down to it to the next that stands
+/// higher than it over all its width, the waste it holds to, and no further
+/// than `in_stock`, where the stock it was to stand in ended.
+fn least_held(stock: &Stock, bar: &TabBar, in_stock: f64) -> (DVec2, f64) {
+    let uncut = |u: f64| {
+        across(stock, bar, u).all(|at| {
+            at.and_then(|(ix, iy)| stock.top().get(ix, iy))
+                .is_some_and(|top| top > bar.top + 1e-3)
+        })
+    };
+    let held = |u: f64| {
+        let (sum, n) = across(stock, bar, u).fold((0.0, 0.0), |(sum, n), at| {
+            let here = at.map_or(0.0, |(ix, iy)| stock.standing(ix, iy, bar.bottom, bar.top));
+            (sum + here, n + 1.0)
+        });
+        sum / n
+    };
+    let middle = bar.middle().distance(bar.foot);
+    let (u, least) = pieces(0.0, in_stock, stock.top().pitch())
+        .skip_while(|&u| uncut(u))
+        .take_while(|&u| !uncut(u))
+        .map(|u| (u, held(u)))
+        .fold((middle, held(middle)), |least, here| {
+            if here.1 < least.1 - 1e-9 { here } else { least }
+        });
+    (bar.foot + bar.out * u, least)
+}
+
+/// The middles of the pieces no longer than `pitch` that `lo` to `hi` is cut
+/// into, in order.
+fn pieces(lo: f64, hi: f64, pitch: f64) -> impl Iterator<Item = f64> {
+    let n = bounded_count(((hi - lo) / pitch).ceil());
+    (0..n).map(move |k| lo + (hi - lo) * (f64::from(k) + 0.5) / f64::from(n))
+}
+
+/// The columns of `stock`'s grid over the width of `bar`, `u` out from the
+/// part: `None` for one off the grid. None stands beside the bar, where the
+/// stock is cut away: a column is up to half a cell's diagonal from the place
+/// it is the nearest to.
+fn across(stock: &Stock, bar: &TabBar, u: f64) -> impl Iterator<Item = Option<(u32, u32)>> {
+    let along = bar.foot + bar.out * u;
+    let side = bar.out.perp();
+    let pitch = stock.top().pitch();
+    let edge = (bar.half_width - pitch * std::f64::consts::FRAC_1_SQRT_2).max(0.0);
+    let n = bounded_count((2.0 * edge / pitch).ceil());
+    (0..=n).map(move |k| {
+        let v = edge * (2.0 * f64::from(k) / f64::from(n) - 1.0);
+        column(stock, along + side * v)
+    })
 }
 
 /// The column of `stock`'s grid `p` is in, seen from above: `None` off it.

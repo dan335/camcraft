@@ -3640,13 +3640,15 @@ four largest places each one's area, where it is and how tall. The picture
 part.
 
 **CC259** warns of a setup whose layouts' tabs hold less than half the
-height asked of them. For each tab it reads the stock standing between the
-tab's bottom and its top, at the tab's middle, in the stock as the setup
-leaves it. A drilling through a tab, or stock thinner than the tab is
-high, leaves it standing in less stock or in none, and the part may come
-loose. Every setup that holds the layout leaves the same tabs, so a block
-cut from both sides keeps them through both. It says how many tabs hold too little, the most any of them
-holds, the height asked, and where the first is.
+height asked of them. For each tab it reads the stock standing between
+the tab's bottom and its top, in the stock as the setup leaves it, a
+mean over the tab's width, at the place in the cut that frees the part
+where the least is left: a tab cut half through from its side holds as
+one cut down to half its height does. A drilling through a tab, or stock
+thinner than the tab is high, leaves it standing in less stock or in none,
+and the part may come loose. Every setup that holds the layout leaves the
+same tabs, so a block cut from both sides keeps them through both. It says how many tabs hold too little, the most any of
+them holds, the height asked, and where the first is.
 
 **CC261** warns of a fixture standing where the stock under it was cut
 away. A fixture's foot is where it stands over the stock as bought, read a

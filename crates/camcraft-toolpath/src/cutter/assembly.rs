@@ -223,7 +223,7 @@ impl Ring {
 /// The tool above its flutes, as what must not touch: an underside, the
 /// lowest any piece of it is at each distance from the axis, as a cutter's
 /// is, so the simulator sweeps it the way it sweeps a cutter, cutting nothing.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Body {
     rings: Vec<Ring>,
 }

@@ -336,6 +336,64 @@ feed = 1200.0
     );
 }
 
+/// A disc cut out with a 12 mm tool between tabs 18 mm apart: there is no
+/// room between two of them for the helix a pass goes down by, so none of
+/// them is cut by it, and each holds all its height over all its width.
+#[test]
+fn no_entry_cuts_a_tab() {
+    let text = format!(
+        r#"{TOOLS}
+[[model]]
+name = "disc"
+shape = {{ kind = "tube", outer = 100.0, inner = 8.0, height = 12.0 }}
+
+[[layout]]
+name = "board"
+
+[layout.tabs]
+width = 5.0
+height = 3.0
+spacing = 18.0
+
+[[layout.part]]
+model = "disc"
+
+[[layout.stock]]
+name = "stock"
+kind = "around-models"
+margin = [22.0, 22.0, 0.0]
+
+[[setup]]
+name = "cut"
+
+[[setup.place]]
+layout = "board"
+
+[[setup.operation]]
+name = "cutout"
+strategy = "profile"
+tool = "flat-12"
+
+[setup.operation.linking]
+entry = "helix"
+
+[setup.operation.heights.bottom]
+ref = "stock-bottom"
+offset = -0.2
+
+[setup.operation.passes]
+stepdown = 4.0
+feed = 1200.0
+"#
+    );
+    let cut = ran(&text, 0);
+    let tabs = cut.result.tabs.as_ref().unwrap();
+    assert!(tabs.tabs.len() > 10, "{tabs:?}");
+    for t in &tabs.tabs {
+        assert!((t.held - 3.0).abs() < 0.05, "{t:?}");
+    }
+}
+
 /// Tabs taller than the stock is thick hold only the stock there is, and
 /// CC259 says how much.
 #[test]

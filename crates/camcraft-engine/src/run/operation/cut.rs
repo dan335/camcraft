@@ -16,7 +16,7 @@ use camcraft_toolpath::path::fed::Fed;
 
 use super::link::{Cutting, OnPart};
 use super::*;
-use crate::run::named;
+use crate::run::{SetupTabs, named};
 
 /// All that linking an operation's path and cutting it into the stock is
 /// made from, but the stock itself.
@@ -44,6 +44,8 @@ pub(super) struct Cuts<'a> {
     pub(super) held: Option<Body>,
     /// The setup's fixtures, and the rest of the tool as it is kept off them.
     pub(super) fixtures: (&'a Fixtures, Body),
+    /// The setup's tabs, where it leaves them standing.
+    pub(super) tabs: Option<&'a SetupTabs>,
     /// The clearance height and the retract height, as they resolve.
     pub(super) heights: (f64, f64),
     /// How the tool goes from one part of the setup to another.
@@ -116,6 +118,7 @@ impl Cuts<'_> {
             watched,
             held,
             fixtures: (_, by_fixtures),
+            tabs,
             heights: (clearance, retract),
             retraction,
             apart,
@@ -132,6 +135,7 @@ impl Cuts<'_> {
             .shown(watched)
             .shown(held)
             .shown(by_fixtures)
+            .shown(&tabs.map(SetupTabs::bars))
             .number(*clearance)
             .number(*retract)
             .shown(retraction)
@@ -206,6 +210,21 @@ impl Cuts<'_> {
         let clearance = ClearOfFixtures {
             inner: &clearance,
             held: fixtures_held.as_ref(),
+        };
+        // And off every tab, its cutter alone: its passes are planned round
+        // them or lifted over them already, touching them at most, but a
+        // helix, a lead or a link is made here.
+        let tabs_held = self
+            .tabs
+            .filter(|tabs| !tabs.is_empty())
+            .map(|tabs| {
+                tabs.solids()
+                    .held(self.tool.base(), &Body::default(), tolerance, tolerance)
+            })
+            .transpose()?;
+        let clearance = ClearOfFixtures {
+            inner: &clearance,
+            held: tabs_held.as_ref(),
         };
         let mut cutting = Cutting::new(
             stock,

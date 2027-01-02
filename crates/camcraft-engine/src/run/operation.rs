@@ -451,6 +451,12 @@ impl<'a> Work<'a> {
         self.resolved.uses.rounds_tabs()
     }
 
+    /// Whether it leaves the setup's tabs standing: every operation but a
+    /// drilling, whose hole is drilled whole or not at all.
+    fn leaves_tabs(&self) -> bool {
+        !matches!(self.resolved.own, Own::Drill { .. })
+    }
+
     /// Its tool held over the setup's fixtures as its moves keep clear of
     /// them: the cutter and the rest of it ([`Work::fixture_body`]), all of
     /// each clearance kept, its arcs to the job's tolerance. `None` where it
@@ -1226,7 +1232,7 @@ fn in_order(work: &Work<'_>, raw: Toolpath) -> Result<(Toolpath, OrderReport), R
 /// drill's holes are not lifted: a hole is drilled whole or not at all.
 fn over_the_tabs(work: &Work<'_>, ordered: Toolpath) -> Result<Toolpath, RunError> {
     let r = work.resolved;
-    if work.tabs.is_empty() || work.rounds_tabs() || matches!(r.own, Own::Drill { .. }) {
+    if work.tabs.is_empty() || work.rounds_tabs() || !work.leaves_tabs() {
         return Ok(ordered);
     }
     let params = LiftParams {
@@ -1595,6 +1601,7 @@ pub(super) fn cut_operation(
         watched: body,
         held: work.held_body(),
         fixtures: (work.fixtures, work.fixture_body()),
+        tabs: work.leaves_tabs().then_some(work.tabs),
         heights: (clearance_z, retract_z),
         retraction: work.resolved.linking.retraction,
         apart: blocks_apart(work),

@@ -369,13 +369,14 @@ pub struct TabsHeld {
 /// What one tab holds.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TabHeld {
-    /// Where it is read, seen from above: out from the part's outline, where
-    /// the cut that frees the part goes.
+    /// Where the least of it is left across the cut that frees the part, seen
+    /// from above: its middle, where no place holds less.
     pub at: [f64; 2],
     /// The height asked of it, from the stock's bottom, in millimetres.
     pub asked: f64,
     /// How much stock stands there above the stock's bottom and under its
-    /// top, in the stock as the setup leaves it, in millimetres.
+    /// top, a mean over its width, in the stock as the setup leaves it, in
+    /// millimetres.
     pub held: f64,
 }
 
