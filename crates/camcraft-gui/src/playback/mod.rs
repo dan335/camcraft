@@ -38,8 +38,8 @@ pub use checks_window::checks;
 pub use readout::info;
 
 /// `12345` as `12,345`, as counts are printed ([`camcraft_session::checks::thousands`]).
-pub fn thousands(n: usize) -> String {
-    camcraft_session::checks::thousands(u64::try_from(n).unwrap_or(u64::MAX))
+pub fn thousands(n: impl TryInto<u64>) -> String {
+    camcraft_session::checks::thousands(n.try_into().unwrap_or(u64::MAX))
 }
 
 /// How the setup is being looked at, Simulate `on` or off.

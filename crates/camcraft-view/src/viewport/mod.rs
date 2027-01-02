@@ -154,6 +154,14 @@ impl Viewport {
         self.rect
     }
 
+    /// What takes a point to where the view last drew it on the screen. Only
+    /// the snapshot harness asks.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn projector(&self) -> Option<Projector> {
+        let seen = self.camera.view_projection(self.aspect());
+        Some(Projector::new(seen, self.rect?))
+    }
+
     /// Look through `camera`, kept from before, or frame the next part shown under
     /// `framing` afresh when there is none. Kept, and what it shows has
     /// changed since it was (`changed`), it is fitted again from its angle.
@@ -272,7 +280,7 @@ impl Viewport {
         self.rect = Some(rect);
         self.handle_input(ui, &response, rect);
         self.keep_turning(ui);
-        let aspect = rect.width() / rect.height().max(1.0);
+        let aspect = self.aspect();
         let projector = Projector::new(self.camera.view_projection(aspect), rect);
         let event = response
             .hover_pos()

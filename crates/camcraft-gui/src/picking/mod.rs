@@ -27,16 +27,13 @@ pub mod slots;
 
 use std::borrow::Cow;
 
+use crate::document::{Document, ModelSlot, Selection, Showing, next_key};
+use crate::worker::DocId;
 use camcraft_job::stand::WHERE_IT_IS;
 use camcraft_job::{
     Boundary, FeatureRef, MachiningBoundary, Operation, Origin, Outline, StockToLeave,
     StrategySpec, Surfaces, ToolSpec,
 };
-#[cfg(all(test, feature = "ui-snapshots"))]
-use eframe::egui;
-
-use crate::document::{Document, ModelSlot, Selection, Showing, next_key};
-use crate::worker::DocId;
 use camcraft_ui::measure::Measure;
 use camcraft_view::viewport::{Content, Highlight, PointerEvent};
 use ray::{PickScene, Target};
@@ -237,10 +234,6 @@ pub struct Picking {
     /// ([`Document::stand_in_drawn`]): nothing is picked from it, nor shown
     /// picked, until it is placed, as what could be picked is where it was.
     waiting: Option<DocId>,
-    /// Where the view is in the window, as of the last frame. Only the snapshot
-    /// harness asks.
-    #[cfg(all(test, feature = "ui-snapshots"))]
-    view: Option<egui::Rect>,
 }
 
 impl Picking {
@@ -356,20 +349,10 @@ impl Picking {
         self.hovered.as_ref().map(|(t, ..)| t)
     }
 
-    /// Where the view is in the window: the snapshot harness keeps it up to date.
-    #[cfg(all(test, feature = "ui-snapshots"))]
-    pub fn view_for_snapshot(&mut self, rect: egui::Rect) {
-        self.view = Some(rect);
-    }
-
     /// The highest round rim in the showing setup, as the point of it nearest
-    /// `eye` and its centre, in the setup's frame, and where the view is. Only the
-    /// snapshot harness asks.
+    /// `eye` and its centre, in the setup's frame. Only the snapshot harness asks.
     #[cfg(all(test, feature = "ui-snapshots"))]
-    pub fn rim_for_snapshot(
-        &self,
-        eye: glam::DVec3,
-    ) -> Option<(glam::DVec3, glam::DVec3, egui::Rect)> {
+    pub fn rim_for_snapshot(&self, eye: glam::DVec3) -> Option<(glam::DVec3, glam::DVec3)> {
         let (_, _, scene) = self.scene.as_ref()?;
         scene
             .models
@@ -396,8 +379,6 @@ impl Picking {
                     })
             })
             .max_by(|x, y| x.1.z.total_cmp(&y.1.z))
-            .zip(self.view)
-            .map(|((rim, centre), view)| (rim, centre, view))
     }
 
     /// Show the pick in row `i` of the panel's `list` as under the pointer.

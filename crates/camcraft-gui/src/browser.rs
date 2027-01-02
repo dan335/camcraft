@@ -462,26 +462,10 @@ fn section<'a>(
     name: &str,
     (selection, count): (&Selection, usize),
 ) -> Row<'a> {
-    let row = Row::new(Style::Section, egui::Id::new(("tree", salt, d.id)), name)
+    Row::new(Style::Section, egui::Id::new(("tree", salt, d.id)), name)
         .count(count)
-        .branch();
-    if SECTIONS_SELECT {
-        row.selected(d.selection == *selection)
-    } else {
-        row.folds()
-    }
-}
-
-/// Whether a section's heading selects the section, opening its panel, or
-/// only folds, as a layout's Stocks and Models do.
-const SECTIONS_SELECT: bool = true;
-
-/// Section heading `r`, clicked or right-clicked, selects `selection`, where
-/// a section's heading selects ([`SECTIONS_SELECT`]).
-fn section_selects(r: &egui::Response, selection: Selection, edits: &RefCell<Vec<Edit>>) {
-    if SECTIONS_SELECT {
-        selects(r, selection, edits);
-    }
+        .branch()
+        .selected(d.selection == *selection)
 }
 
 /// The tree for `doc`, its variables' values shown in `m`, down to the foot
@@ -619,7 +603,7 @@ fn variables(ui: &mut egui::Ui, d: &Document, edits: &RefCell<Vec<Edit>>, m: Mea
     ));
     let id = head.id;
     let drawn = look::row(ui, head);
-    section_selects(&drawn.row, Selection::Variables, edits);
+    selects(&drawn.row, Selection::Variables, edits);
     drawn.row.context_menu(|ui| {
         item(ui, "Add variable", edits, || Edit::AddVariable);
     });
@@ -701,7 +685,7 @@ fn models(
     .adds(Adds::Menu("add models or a shape", Box::new(adds)));
     let id = head.id;
     let drawn = look::row(ui, head);
-    section_selects(&drawn.row, Selection::Models, edits);
+    selects(&drawn.row, Selection::Models, edits);
     drawn.row.context_menu(adds);
     look::body(ui, id, drawn.line, |ui| {
         for (k, m) in d.job.models.iter().enumerate() {
@@ -824,7 +808,7 @@ fn layouts(
     ));
     let id = head.id;
     let drawn = look::row(ui, head);
-    section_selects(&drawn.row, Selection::Layouts, edits);
+    selects(&drawn.row, Selection::Layouts, edits);
     drawn.row.context_menu(|ui| {
         item(ui, "New layout", edits, || Edit::AddLayout);
     });
@@ -1258,7 +1242,7 @@ fn setups(
     ));
     let id = head.id;
     let drawn = look::row(ui, head);
-    section_selects(&drawn.row, Selection::Setups, edits);
+    selects(&drawn.row, Selection::Setups, edits);
     drawn.row.context_menu(|ui| {
         item(ui, "New setup", edits, || Edit::AddSetup);
         ui.separator();
@@ -1574,7 +1558,7 @@ fn nc_programs(
     .adds(Adds::Menu("add a machine", Box::new(machines)));
     let id = head.id;
     let drawn = look::row(ui, head);
-    section_selects(&drawn.row, Selection::Programs, edits);
+    selects(&drawn.row, Selection::Programs, edits);
     drawn.row.context_menu(|ui| {
         ui.menu_button("Add a machine", machines);
         if !d.job.machines.is_empty() {

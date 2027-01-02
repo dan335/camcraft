@@ -271,13 +271,8 @@ impl App {
         self.picking
             .arm(id, crate::picking::slots::Slot::WorkZero { setup });
         let eye = self.viewport.camera().eye().as_dvec3();
-        let (rim, centre, rect) = self.picking.rim_for_snapshot(eye)?;
-        let aspect = rect.width() / rect.height().max(1.0);
-        let proj = camcraft_view::camera::Projector::new(
-            self.viewport.camera().view_projection(aspect),
-            rect,
-        );
-        Some((proj.screen(rim)?, centre))
+        let (rim, centre) = self.picking.rim_for_snapshot(eye)?;
+        Some((self.screen_point_for_snapshot(rim)?, centre))
     }
 
     /// Arm `slot` for picking in the showing job. Only the snapshot harness asks.
@@ -414,10 +409,8 @@ impl App {
     /// foot. Only the snapshot harness asks.
     pub fn pin_point_for_snapshot(&mut self) -> Option<egui::Pos2> {
         let rect = self.viewport.rect()?;
-        let camera = self.viewport.camera();
+        let proj = self.viewport.projector()?;
         let state = self.state_for_snapshot()?;
-        let aspect = rect.width() / rect.height().max(1.0);
-        let proj = camcraft_view::camera::Projector::new(camera.view_projection(aspect), rect);
         crate::playback::pins(state, true)
             .into_iter()
             .filter_map(|p| proj.screen(p.at))
@@ -429,12 +422,9 @@ impl App {
     /// says how far along it, 0 its low side and 1 its high, on each axis.
     /// Only the snapshot harness asks.
     pub fn stock_point_for_snapshot(&mut self, at: glam::DVec3) -> Option<egui::Pos2> {
-        let rect = self.viewport.rect()?;
-        let camera = self.viewport.camera();
+        let proj = self.viewport.projector()?;
         let state = self.state_for_snapshot()?;
         let b = state.ready.as_ref()?.prepared.as_ref().ok()?.stock_bounds();
-        let aspect = rect.width() / rect.height().max(1.0);
-        let proj = camcraft_view::camera::Projector::new(camera.view_projection(aspect), rect);
         proj.screen(b.min + (b.max - b.min) * at)
     }
 
@@ -524,10 +514,7 @@ impl App {
     /// Where `p`, in the coordinates of what is shown, is drawn on the
     /// screen. Only the snapshot harness asks.
     pub fn screen_point_for_snapshot(&self, p: glam::DVec3) -> Option<egui::Pos2> {
-        let rect = self.viewport.rect()?;
-        let aspect = rect.width() / rect.height().max(1.0);
-        let camera = self.viewport.camera();
-        camcraft_view::camera::Projector::new(camera.view_projection(aspect), rect).screen(p)
+        self.viewport.projector()?.screen(p)
     }
 
     /// What the view lights as under the pointer, if anything. Only the
@@ -543,12 +530,9 @@ impl App {
         &self,
         b: camcraft_geom::mesh::Aabb,
     ) -> Vec<(egui::Pos2, bool)> {
-        let Some(rect) = self.viewport.rect() else {
+        let (Some(rect), Some(proj)) = (self.viewport.rect(), self.viewport.projector()) else {
             return Vec::new();
         };
-        let camera = self.viewport.camera();
-        let aspect = rect.width() / rect.height().max(1.0);
-        let proj = camcraft_view::camera::Projector::new(camera.view_projection(aspect), rect);
         (0..8)
             .filter_map(|k| {
                 let pick = |bit: i32, lo: f64, hi: f64| if k & bit == 0 { lo } else { hi };

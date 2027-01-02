@@ -1680,8 +1680,6 @@ impl App {
     fn centre(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame, m: Measure) {
         let ctx = ui.ctx().clone();
         let view_rect = ui.available_rect_before_wrap();
-        #[cfg(all(test, feature = "ui-snapshots"))]
-        let rect = view_rect;
         // After the panel, so the heights drawn are the ones just edited.
         let tab = self.operation_tab;
         match self.docs.get(self.active) {
@@ -1744,8 +1742,6 @@ impl App {
         {
             ctx.request_repaint();
         }
-        #[cfg(all(test, feature = "ui-snapshots"))]
-        self.picking.view_for_snapshot(rect);
     }
 
     /// The end of each frame: an edit finished becomes a step to undo, closing

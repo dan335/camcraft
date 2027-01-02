@@ -66,10 +66,10 @@ fn eased_words(m: Measure, e: &Eased) -> String {
 fn ways_words(m: Measure, w: &Ways) -> String {
     format!(
         "; turned {} rings and {} passes, {} cut backwards in {} stretches, {} of {} conventional left",
-        thousands_u64(u64::from(w.rings)),
-        thousands_u64(u64::from(w.passes)),
+        thousands(w.rings),
+        thousands(w.passes),
         distance(m, w.length),
-        thousands_u64(u64::from(w.stretches)),
+        thousands(w.stretches),
         distance(m, w.left),
         distance(m, w.conventional),
     )
@@ -81,26 +81,18 @@ fn ways_words(m: Measure, w: &Ways) -> String {
 /// corners were cut first, and how many had no room to be.
 fn walls_words(w: &WallCount) -> String {
     let room = if w.no_room > 0 {
-        format!(
-            ", {} with no room past the corner",
-            thousands_u64(w.no_room)
-        )
+        format!(", {} with no room past the corner", thousands(w.no_room))
     } else {
         String::new()
     };
     format!(
         "; {} closed {} started where most along the grain, {} of {} outside corners weak, {} of them cut first{room}",
-        thousands_u64(w.passes),
+        thousands(w.passes),
         if w.passes == 1 { "pass" } else { "passes" },
-        thousands_u64(w.weak),
-        thousands_u64(w.corners),
-        thousands_u64(w.first)
+        thousands(w.weak),
+        thousands(w.corners),
+        thousands(w.first)
     )
-}
-
-/// A count with its thousands apart, as [`thousands`] writes one.
-fn thousands_u64(n: u64) -> String {
-    thousands(usize::try_from(n).unwrap_or(usize::MAX))
 }
 
 /// The figures, as text: each a label and its lines, never blank.
