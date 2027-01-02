@@ -235,7 +235,12 @@ fn top_line() {
     press(&mut h, "Log");
     shoot(&mut h, "top_line_job_log");
     press(&mut h, "Log");
-    press(&mut h, "top");
+    // The setup, and not its program, whose row further down is named as it is.
+    h.get_all_by_label("top")
+        .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+        .unwrap()
+        .click();
+    h.run_steps(4);
     press(&mut h, "Checks");
     shoot(&mut h, "top_line_setup_checks");
     press(&mut h, "Checks");
@@ -1494,7 +1499,7 @@ fn replace_tool() {
 
 /// Where the labels of the cards of an NC program's panel start, in the
 /// harness's window, the panel at its ordinary width.
-const PANEL_LABELS: f32 = 1042.0;
+const PANEL_LABELS: f32 = 936.0;
 
 /// An NC program's panel at its ordinary width with everything long: a
 /// machine with a long name, a folder given in full deep in folders with long
@@ -1723,7 +1728,7 @@ fn variables() {
         doc.select(Selection::Stock("block".into(), "block".into()));
     }
     h.run_steps(12);
-    h.get_by_label("underneath").scroll_to_me();
+    h.get_by_label("Z underneath").scroll_to_me();
     h.run_steps(12);
     shoot(&mut h, "variables_stock_small");
 }
@@ -5694,6 +5699,39 @@ fn choices() {
         for (tabs, what) in [(1, "yes_no"), (2, "units"), (3, "box")] {
             keyboard_to(&mut h, tabs);
             shoot(&mut h, &format!("choices_{what}_{name}"));
+        }
+    }
+}
+
+/// The operation panel on each of its tabs, in millimetres and in inches: the
+/// fields of every section, and of every tab, in one column.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn operation_panel_on_each_tab() {
+    use crate::document::Selection;
+    let mut h = harness_of(egui::vec2(1400.0, 1000.0), 1.0);
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut()
+        .open_job(&ctx, repo("examples/rail-jig.camcraft"));
+    settle(&mut h);
+    for unit in [camcraft_job::LengthUnit::Mm, camcraft_job::LengthUnit::Inch] {
+        if let Some(doc) = h.state_mut().doc_for_snapshot() {
+            doc.change_unit(unit).unwrap();
+            doc.select(Selection::Operation("top".into(), 0));
+        }
+        h.run_steps(4);
+        for tab in ["Tool", "Geometry", "Heights", "Passes", "Entry & travel"] {
+            h.get_by(|n| {
+                n.role() == egui::accesskit::Role::Tab && n.label().as_deref() == Some(tab)
+            })
+            .click();
+            h.run_steps(4);
+            let name = tab.to_lowercase().replace(" & ", "_");
+            shoot(
+                &mut h,
+                &format!("panel_operation_{unit:?}_{name}").to_lowercase(),
+            );
         }
     }
 }

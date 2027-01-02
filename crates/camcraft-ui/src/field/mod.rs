@@ -94,8 +94,8 @@ use read::{Kind, Read};
 pub use look::paint_focus_ring;
 
 /// How wide a field is at the least: so fields down a form's column are one
-/// width, a value with its unit in each.
-pub const WIDTH: f32 = 128.0;
+/// width, the longest units and a whole number's arrows in it.
+pub const WIDTH: f32 = 160.0;
 
 /// How many digits a field has room for at the least, where fields stand
 /// side by side ([`narrow`]).

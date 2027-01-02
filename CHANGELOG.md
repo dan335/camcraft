@@ -6,6 +6,11 @@ the same notes at more length.
 
 ## Unreleased
 
+**Panels are easier to read.** The fields of every section, and of every tab,
+are in one column and one width. Sections are set apart by a line, notes are
+smaller and sit under the setting they are about, and nothing touches the
+panel's edges.
+
 **See a program's G-code from the program.** Click a program under *NC programs*
 and press **View G-code**, or right-click it in the tree. The G-code opens under
 the view. Click a line to see the cut it makes. The tab it opens used to be

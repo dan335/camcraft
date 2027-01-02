@@ -416,6 +416,27 @@ impl<T: Serialize + DeserializeOwned> Form<T> {
         }
     }
 
+    /// A box ticked to turn on the setting at `path`, labelled `label`, with
+    /// its ↺ beside it: one a section is about, whose name is the section's.
+    /// The rows that hang from it follow a little below, where it is `on`.
+    pub fn switch(
+        &mut self,
+        ui: &mut egui::Ui,
+        topic: &Topic,
+        (path, label): (&str, &str),
+        on: &mut bool,
+    ) {
+        #[cfg(any(test, feature = "testing"))]
+        note_row(path, topic.title, topic, None);
+        ui.horizontal(|ui| {
+            typed::named(path, || choice::toggle(ui, on, label).help(topic));
+            self.reset(ui, path);
+        });
+        if *on {
+            ui.add_space(crate::theme::SPACE_2);
+        }
+    }
+
     /// A box ticked to give the optional group at `path`, labelled `label`,
     /// with its ↺ beside it: ticked, the group is given as it starts;
     /// unticked, it is taken away. Its rows, if it is given, follow a little

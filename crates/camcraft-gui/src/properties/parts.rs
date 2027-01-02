@@ -949,7 +949,6 @@ pub(super) fn part(
         let sheet = p.sheet.clone();
         if let Some(sheet) = &sheet {
             on_sheet(ui, m, p, (sheet, sheet_turns), formulas.clone());
-            ui.add_space(theme::SPACE_3);
         }
         let (t, kept) = (&mut p.transform, &mut p.expressions);
         transform(
@@ -960,7 +959,6 @@ pub(super) fn part(
             formulas.clone(),
         );
         if sheet.is_none() {
-            ui.add_space(theme::SPACE_3);
             repeat(ui, (m, unit), p, formulas);
         }
     }
@@ -1080,8 +1078,7 @@ fn on_sheet(
     (sheet, turns): (&str, Option<camcraft_job::Rotation>),
     formulas: camcraft_ui::formulas::Formulas,
 ) {
-    ui.label(widgets::section_label(&format!("On sheet {sheet}")));
-    ui.add_space(theme::SPACE_2);
+    widgets::section(ui, &format!("On sheet {sheet}"));
     let def = LayoutPart {
         copies: 1,
         turns: None,
@@ -1140,8 +1137,7 @@ fn repeat(
     formulas: camcraft_ui::formulas::Formulas,
 ) {
     use camcraft_job::{limits, starting};
-    ui.label(widgets::section_label("Repeat"));
-    ui.add_space(theme::SPACE_2);
+    widgets::section(ui, "Repeat");
     let start = Repeat {
         gap: starting::REPEAT_GAP.of(unit),
         ..Repeat::default()
@@ -1195,20 +1191,16 @@ fn transform(
     (t, kept): (&mut Transform, &mut BTreeMap<String, String>),
     formulas: camcraft_ui::formulas::Formulas,
 ) {
-    ui.horizontal(|ui| {
-        ui.label(widgets::section_label("Transform"));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let moved =
-                *t != Transform::default() || kept.keys().any(|k| k.starts_with("transform."));
-            let reset = ui.add_enabled(
-                moved,
-                egui::Button::new(widgets::hint_text("reset")).frame(false),
-            );
-            if reset.on_hover_text("back where its file puts it").clicked() {
-                *t = Transform::default();
-                kept.retain(|k, _| !k.starts_with("transform."));
-            }
-        });
+    widgets::section_with(ui, "Transform", |ui| {
+        let moved = *t != Transform::default() || kept.keys().any(|k| k.starts_with("transform."));
+        let reset = ui.add_enabled(
+            moved,
+            egui::Button::new(widgets::hint_text("reset")).frame(false),
+        );
+        if reset.on_hover_text("back where its file puts it").clicked() {
+            *t = Transform::default();
+            kept.retain(|k, _| !k.starts_with("transform."));
+        }
     });
     let id = ui.id().with(("uniform-scale", name));
     let even = t.scale.iter().all(|&s| s.to_bits() == t.scale[0].to_bits());

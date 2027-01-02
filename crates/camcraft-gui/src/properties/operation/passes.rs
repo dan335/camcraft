@@ -71,24 +71,24 @@ pub(super) fn passes(
 /// grain, slower against it, a finish cut both ways turned to climb there,
 /// and walls started on long grain; then the feed on the worst stretch.
 fn grain(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, passes: &mut Passes) {
-    form(ui, "grain", |ui| {
-        d.row(ui, &pass::USE_GRAIN, "passes.use_grain", |ui| {
-            choice::toggle(ui, &mut passes.use_grain, "for less tear-out");
-        });
-        widgets::dependent(ui, passes.use_grain, |ui| {
-            d.row(
-                ui,
-                &pass::AGAINST_GRAIN_FEED,
-                "passes.against_grain_feed",
-                |ui| {
-                    ui.add(
-                        m.entry(&mut passes.against_grain_feed, &entries::AGAINST_GRAIN_FEED)
-                            .step(5.0),
-                    );
-                    ui.label("of the feed, at worst");
-                },
-            );
-        });
+    let ids = ("passes.use_grain", pass::USE_GRAIN.title);
+    d.switch(ui, &pass::USE_GRAIN, ids, &mut passes.use_grain);
+    if !passes.use_grain {
+        return;
+    }
+    widgets::sub_form(ui, "grain", |ui| {
+        d.row(
+            ui,
+            &pass::AGAINST_GRAIN_FEED,
+            "passes.against_grain_feed",
+            |ui| {
+                ui.add(
+                    m.entry(&mut passes.against_grain_feed, &entries::AGAINST_GRAIN_FEED)
+                        .step(5.0),
+                );
+                ui.label("of the feed, at worst");
+            },
+        );
     });
 }
 
@@ -717,30 +717,30 @@ fn radial_angles(
 /// Smoothing: ticked to fit the passes with arcs and longer lines,
 /// then how far they may stray, the job's tolerance unless given.
 fn smoothing(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, passes: &mut Passes) {
-    form(ui, "smoothing", |ui| {
-        d.row(ui, &pass::SMOOTHING, "passes.smoothing", |ui| {
-            choice::toggle(ui, &mut passes.smoothing, "fit arcs and longer lines");
-        });
-        widgets::dependent(ui, passes.smoothing, |ui| {
-            d.row(
-                ui,
-                &pass::SMOOTHING_TOLERANCE,
-                "passes.smoothing_tolerance",
-                |ui| {
-                    choice::optional(
-                        ui,
-                        &mut passes.smoothing_tolerance,
-                        0.01,
-                        words_of(&entries::SMOOTHING_TOLERANCE),
-                        |ui, t| {
-                            // A tolerance is in thousandths: a length's step
-                            // would be a hundred of it.
-                            ui.add(m.entry(t, &entries::SMOOTHING_TOLERANCE).step(0.001));
-                        },
-                    );
-                },
-            );
-        });
+    let ids = ("passes.smoothing", "Fit arcs and longer lines");
+    d.switch(ui, &pass::SMOOTHING, ids, &mut passes.smoothing);
+    if !passes.smoothing {
+        return;
+    }
+    widgets::sub_form(ui, "smoothing", |ui| {
+        d.row(
+            ui,
+            &pass::SMOOTHING_TOLERANCE,
+            "passes.smoothing_tolerance",
+            |ui| {
+                choice::optional(
+                    ui,
+                    &mut passes.smoothing_tolerance,
+                    0.01,
+                    words_of(&entries::SMOOTHING_TOLERANCE),
+                    |ui, t| {
+                        // A tolerance is in thousandths: a length's step
+                        // would be a hundred of it.
+                        ui.add(m.entry(t, &entries::SMOOTHING_TOLERANCE).step(0.001));
+                    },
+                );
+            },
+        );
     });
 }
 

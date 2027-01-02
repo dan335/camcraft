@@ -252,9 +252,7 @@ impl Settings {
                     d.row(ui, &app::GENERATE, "generate", |ui| {
                         choice::toggle(ui, &mut self.generate, "as soon as editing settles");
                     });
-                    widgets::form_break(ui);
                     d.row(ui, &app::THEME, "theme", |ui| self.theme_choice(ui));
-                    widgets::form_break(ui);
                     widgets::row(ui, &app::SHARED_FOLDER, |ui| self.folder_buttons(ui, shared));
                     // Where it is, under the way to change it, then what it
                     // holds, in words that need no help.

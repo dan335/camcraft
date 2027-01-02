@@ -263,12 +263,47 @@ pub fn section_label(text: &str) -> egui::RichText {
         .color(theme::egui_color(theme::text_3()))
 }
 
-/// A section of a panel's form starting: a gap above, its label, and a
-/// smaller gap before what is in it.
+/// A section of a panel's form starting: a hairline across the panel with room
+/// either side of it, its label, and a smaller gap before what is in it. The
+/// first under a panel's tabs stands under their own line ([`section_starts`]).
 pub fn section(ui: &mut egui::Ui, title: &str) {
-    ui.add_space(theme::SPACE_4);
-    ui.label(section_label(title));
+    section_with(ui, title, |_| {});
+}
+
+/// As [`section`], with what `beside` draws at the right of its label.
+pub fn section_with(ui: &mut egui::Ui, title: &str, beside: impl FnOnce(&mut egui::Ui)) {
+    let first = ui
+        .data(|d| d.get_temp::<f32>(starts_id()))
+        .is_some_and(|y| (y - ui.cursor().min.y).abs() < 0.5);
+    if !first {
+        ui.add_space(theme::SPACE_4);
+        let (line, _) =
+            ui.allocate_exact_size(egui::vec2(ui.available_width(), 1.0), egui::Sense::hover());
+        ui.painter().hline(
+            line.x_range(),
+            line.center().y,
+            egui::Stroke::new(1.0, theme::egui_color(theme::border())),
+        );
+        ui.add_space(theme::SPACE_3);
+    }
+    ui.horizontal(|ui| {
+        // What is beside the label no higher than its words.
+        ui.spacing_mut().interact_size.y = 0.0;
+        ui.label(section_label(title).color(theme::egui_color(theme::text_2())));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), beside);
+    });
     ui.add_space(theme::SPACE_2);
+}
+
+fn starts_id() -> egui::Id {
+    egui::Id::new("sections start")
+}
+
+/// Sections start here, under a line already drawn: one that is next draws
+/// none of its own.
+fn section_starts(ui: &egui::Ui) {
+    let y = ui.cursor().min.y;
+    ui.data_mut(|d| d.insert_temp(starts_id(), y));
 }
 
 /// How far a form's row is indented for each setting it hangs from.
@@ -348,19 +383,39 @@ fn form_row_open<R>(
     } else {
         theme::text_3()
     };
+    let column = label_column(ui);
     let label = ui.horizontal(|ui| {
         ui.add_space(indent);
-        let label = ui.label(egui::RichText::new(text).color(theme::egui_color(tint)));
+        // Every label in one column, a long one on two lines.
+        let room = column - indent;
+        let label = ui
+            .scope(|ui| {
+                ui.set_max_width(room);
+                let text = egui::RichText::new(text).color(theme::egui_color(tint));
+                ui.add(egui::Label::new(text).wrap())
+            })
+            .inner;
         if changed {
             // A mark beside the label, so a setting changed is not told by
-            // colour alone.
-            let (dot, _) = ui.allocate_exact_size(egui::vec2(DOT, DOT), egui::Sense::hover());
-            ui.painter()
-                .rect_filled(dot, 0.0, theme::egui_color(theme::accent()));
+            // colour alone: in the gap between the columns where the label
+            // fills its own, so it moves nothing.
+            let at = label.rect.right_center() + egui::vec2(3.0 + DOT / 2.0, 0.0);
+            ui.painter().rect_filled(
+                egui::Rect::from_center_size(at, egui::Vec2::splat(DOT)),
+                0.0,
+                theme::egui_color(theme::accent()),
+            );
         }
         label
     });
-    let field = ui.horizontal(add);
+    // What has no room left in the row goes under it: a row never makes its
+    // panel wider, which would move the view beside it. Not while the form is
+    // first measured, when its columns have no width yet.
+    let field = if ui.is_sizing_pass() {
+        ui.horizontal(add)
+    } else {
+        ui.horizontal_wrapped(add)
+    };
     let (label, field_rect) = (label.inner.rect, field.response.rect);
     if depth > 0 {
         let gap = ui.spacing().item_spacing.y.max(6.0) / 2.0;
@@ -470,9 +525,10 @@ pub fn hint_text(text: impl Into<String>) -> egui::RichText {
     egui::RichText::new(text).color(theme::egui_color(theme::text_3()))
 }
 
-/// [`hint_text`] on its own line, wrapped to the width there is.
+/// [`hint_text`] on its own line, wrapped to the width there is, in the small
+/// size: it is read once, and the rows it explains many times.
 pub fn hint(ui: &mut egui::Ui, text: &str) -> egui::Response {
-    ui.add(egui::Label::new(hint_text(text)).wrap())
+    ui.add(egui::Label::new(hint_text(text).size(theme::TEXT_SM)).wrap())
 }
 
 /// Text that says something is wrong: `--err`.
@@ -523,13 +579,58 @@ pub fn dialog<R>(
     .inner
 }
 
+/// How wide a form's labels are: the same in every form, so that the fields of
+/// a panel's sections, and of its tabs, are one column. Room for all but the
+/// longest labels, which take two lines.
+const LABEL_COLUMN: f32 = 144.0;
+
+/// The most of a form's width its labels take, and the least they are given,
+/// where it is too narrow for [`LABEL_COLUMN`].
+const LABEL_SHARE: f32 = 0.42;
+const LEAST_LABELS: f32 = 112.0;
+
+fn label_column_id() -> egui::Id {
+    egui::Id::new("label column")
+}
+
+/// How wide the labels of the form being drawn are.
+fn label_column(ui: &egui::Ui) -> f32 {
+    ui.data(|d| d.get_temp(label_column_id()))
+        .unwrap_or(LABEL_COLUMN)
+}
+
 /// A form: labels in a column on the left, their fields lined up on the right.
+/// The column is one width in every form as wide ([`LABEL_COLUMN`]).
 pub fn form(ui: &mut egui::Ui, id: impl egui::AsIdSalt, body: impl FnOnce(&mut egui::Ui)) {
+    let column = (ui.available_width() * LABEL_SHARE)
+        .clamp(LEAST_LABELS, LABEL_COLUMN)
+        .round();
+    let outer = ui.data_mut(|d| {
+        let outer = d.get_temp::<f32>(label_column_id());
+        d.insert_temp(label_column_id(), column);
+        outer
+    });
     egui::Grid::new(id)
         .num_columns(2)
         .spacing([theme::SPACE_4, theme::ROW_GAP])
-        .min_col_width(96.0)
+        .min_col_width(column)
         .show(ui, body);
+    // A form in another's row leaves the outer its own.
+    ui.data_mut(|d| match outer {
+        Some(w) => {
+            d.insert_temp(label_column_id(), w);
+        }
+        None => d.remove::<f32>(label_column_id()),
+    });
+}
+
+/// What is said of a [`form`]'s rows above, or done with them: in the column
+/// of their fields, and no part of any row.
+pub fn under_fields<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    ui.label("");
+    let out = ui.vertical(add).inner;
+    ui.end_row();
+    out
 }
 
 /// A break in a [`form`] between rows that have nothing to do with each
@@ -1069,6 +1170,7 @@ pub fn remembered_tabs(
         d.insert_temp(asked, wanted);
     });
     ui.add_space(theme::SPACE_4);
+    section_starts(ui);
     // Another tab chosen while a field of this one is typed into: this one
     // is drawn once more, for the field to take what is typed and let the
     // keyboard go, and the one chosen shows from the next frame.

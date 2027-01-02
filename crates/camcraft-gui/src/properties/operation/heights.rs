@@ -15,7 +15,7 @@ use glam::DVec2;
 use super::OperationTab;
 use crate::document::{Document, Selection};
 use crate::worker::DocId;
-use camcraft_ui::field::choice;
+use camcraft_ui::field::{self, choice};
 use camcraft_ui::form::Form;
 use camcraft_ui::help::topics::heights as ht;
 use camcraft_ui::measure::Measure;
@@ -375,7 +375,8 @@ pub(in crate::properties) fn height_field(
     if picks || h.from_selection() {
         from.push(HeightRef::Selection);
     }
-    ui.horizontal(|ui| {
+    // Two inputs in the room of one column: each as wide as what it holds.
+    let pair = |ui: &mut egui::Ui| {
         ui.add(
             m.field(&mut h.offset, Quantity::Length)
                 .within(range)
@@ -390,7 +391,8 @@ pub(in crate::properties) fn height_field(
             HeightRef::Absolute => "work zero",
             HeightRef::Selection => "selection",
         });
-    });
+    };
+    field::narrow(ui, |ui| ui.horizontal(pair));
 }
 
 /// A top or bottom that need not be given: `default` when it is not, said as
