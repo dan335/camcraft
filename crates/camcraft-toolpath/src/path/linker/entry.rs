@@ -253,9 +253,10 @@ impl<C: Clearance, M: Material, S: Surface, F: FeedKind> Linker<'_, C, M, S, F> 
 
     /// Down a helix beside where `pass` starts, at `to`, then along `lead`,
     /// its vertical lead, if it has one: the largest helix clear of the part,
-    /// no smaller than the least, if there is material to go down through at
-    /// all. Where there is no room for one, along the pass, where a pass with
-    /// no room is ramped into. `None` for neither.
+    /// no smaller than the least, if going straight down meets material at all:
+    /// beside it the helix would only go round in air. Where there is no room
+    /// for one, along the pass, where a pass with no room is ramped into.
+    /// `None` for neither.
     fn helix_into(
         &self,
         to: DVec3,
@@ -265,6 +266,10 @@ impl<C: Clearance, M: Material, S: Surface, F: FeedKind> Linker<'_, C, M, S, F> 
         ccw: bool,
     ) -> Option<Way<F>> {
         let end = lead.map_or(to, |(top, _)| top);
+        // Straight down through air beside the material, not round in it.
+        if !self.starts_in_material(end) && !self.starts_in_material(to) {
+            return None;
+        }
         // The ring where it starts: its first cut, after any lead. The waste is
         // on the side the helix turns towards, as the cut climbs, so a helix
         // off that side, touching the ring's line where it ends, runs on the

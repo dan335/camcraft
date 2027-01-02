@@ -1,10 +1,11 @@
 use std::f64::consts::FRAC_PI_2;
 
+use camcraft_geom::heightmap::HeightMap;
 use glam::dvec2;
 
 use super::*;
 use crate::path::linker::tests::{FlatPart, level_material, params, roles, zigzag};
-use crate::path::linker::{Air, ClearancePlane, LinkParams, NoPart, StayDown, link};
+use crate::path::linker::{Air, ClearancePlane, LinkParams, NoPart, StayDown, Unchanging, link};
 use crate::path::toolpath::Toolpath;
 
 /// A vertical lead: a quarter turn of the lead radius from straight
@@ -261,6 +262,24 @@ fn a_helix_is_in_the_waste() {
             assert!(a.centre.y > 0.0, "the helix is off the waste side: {a:?}");
         }
     }
+}
+
+/// A pass starting in air beside the material is gone straight down to, though
+/// a helix round there would reach into it: it would only go round in air.
+#[test]
+fn no_helix_goes_round_in_air_beside_the_material() {
+    let plane = ClearancePlane::new(10.0).unwrap();
+    let p = entering(EntryKind::Helix);
+    // From 4 up along Y: clear of the tool, 3 in radius, at the start, not of
+    // its helix.
+    let mut beside = Unchanging(HeightMap::filled(dvec2(-20.0, 4.0), 0.5, 81, 33, 0.0).unwrap());
+    let (out, report) = link(&ring(), &plane, &mut beside, &NoPart, &p).unwrap();
+    assert_eq!(report.helixes, 0);
+    assert!(out.moves().iter().all(|m| m.role != MoveRole::Ramp));
+    // A millimetre nearer, and it goes into the material.
+    let mut under = Unchanging(HeightMap::filled(dvec2(-20.0, 2.5), 0.5, 81, 36, 0.0).unwrap());
+    let (_, report) = link(&ring(), &plane, &mut under, &NoPart, &p).unwrap();
+    assert_eq!(report.helixes, 1);
 }
 
 /// Where the part leaves no room for a helix beside the pass, even a quarter

@@ -1743,6 +1743,10 @@ along it at the level, rather than leave the area. With `slot_clearing` it goes
 in along a slot down the area's middle instead, each lap no deeper than
 `ramp_stepdown`, or a third of the tool's diameter where the job gives none.
 
+Where going straight down meets no stock, beside the block or over what is
+already cut, the tool goes straight down whichever the entry: a helix or a
+ramp there would only go round in air.
+
 Neither a helix nor a ramp round a ring goes down more in one lap than the
 *maximum depth per lap* (`ramp_stepdown`): the
 operation's stepdown, or the tool's diameter without one; the
