@@ -191,7 +191,7 @@ fn strategy_rows(
             direction_row(ui, d, &pass::DIRECTION_MORPH, direction, PROJECTED_WAYS);
         }
         StrategySpec::Flat { direction, order } => {
-            climb_direction(ui, d, &pass::DIRECTION_2D, direction);
+            direction_row(ui, d, &pass::DIRECTION_2D, direction, ONE_WAY_ROUND);
             order_row(ui, d, &pass::SCALLOP_ORDER, order, OUTSIDE_IN_OR_INSIDE_OUT);
         }
         StrategySpec::Spiral {
@@ -557,7 +557,8 @@ fn drill_rows(
     let says = if spot.is_some() {
         "Spotting goes down only as far as the spot's width."
     } else {
-        "Every hole goes down to the Bottom on the Heights tab, and no further."
+        "A hole goes down to its bottom edge where that is picked, and otherwise to the Bottom on \
+         the Heights tab."
     };
     let breaks_through = spot.is_none() && !bottom_given;
     d.row(ui, &pass::BREAK_THROUGH, "break_through", |ui| {
@@ -1225,6 +1226,13 @@ const BOTH_WAYS_OR_CLIMB: &[(CutDirection, &str)] = &[
     (CutDirection::Conventional, "conventional"),
 ];
 
+/// A flat's ways: a job's both ways, which it refuses, shows neither chosen,
+/// so choosing either mends it.
+const ONE_WAY_ROUND: &[(CutDirection, &str)] = &[
+    (CutDirection::Climb, "climb"),
+    (CutDirection::Conventional, "conventional"),
+];
+
 /// Facing's ways, as a finishing pass's.
 const FACING_WAYS: &[(FaceDirection, &str)] = &[
     (FaceDirection::BothWays, "both ways"),
@@ -1624,6 +1632,47 @@ mod field_tests {
         h.key_press(egui::Key::Enter);
         h.run();
         assert_eq!(h.state().passes.fine_stepdown, Some(2.54));
+    }
+
+    /// A flat with both ways from a job file, which is refused, is mended by
+    /// one click on Climb.
+    #[test]
+    fn a_flats_both_ways_is_mended_by_choosing_climb() {
+        let mut op = Operation::new("flats", StrategySpec::named("flat").unwrap());
+        let StrategySpec::Flat { direction, .. } = &mut op.strategy else {
+            unreachable!("a flat");
+        };
+        *direction = CutDirection::BothWays;
+        let def = op.clone();
+        let mut h = Harness::new_ui_state(
+            move |ui, op: &mut Operation| {
+                let mut d = Form::of(&*op, &def);
+                let r = op.resolve(
+                    &super::super::stand_in_tool(op),
+                    &camcraft_job::Job::default(),
+                    None,
+                );
+                strategy_rows(
+                    ui,
+                    &mut d,
+                    Measure::Metric,
+                    (op, &r),
+                    (SpindleDirection::Clockwise, None),
+                );
+                d.apply(op);
+            },
+            op,
+        );
+        h.run();
+        h.get_by_label("climb").click();
+        h.run();
+        assert!(matches!(
+            h.state().strategy,
+            StrategySpec::Flat {
+                direction: CutDirection::Climb,
+                ..
+            }
+        ));
     }
 
     /// A drilling's break-through is dimmed while it spots, which drills no

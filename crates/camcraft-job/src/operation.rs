@@ -344,7 +344,8 @@ impl Operation {
 
     /// Whether a drilling goes past the far face of a hole through the part
     /// by its `break_through`: one that only spots drills no hole through,
-    /// and one given a Bottom goes down to that and no further.
+    /// and one given a Bottom goes down to that, or to a hole's own bottom
+    /// rim where that is picked.
     pub fn breaks_through(&self) -> bool {
         matches!(self.strategy, StrategySpec::Drill { spot: None, .. })
             && self.heights.bottom.is_none()
