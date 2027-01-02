@@ -587,3 +587,43 @@ fn post_writes_each_nc_program_into_its_folder_and_records_it() {
     assert_eq!(none.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&none.stderr).contains("no machine called 'nowhere'"));
 }
+
+/// A setup chosen that no machine cuts has no program of its own, and where it
+/// fails its checks no program of the others is written: the command says a
+/// check failed and ends 1, as it does for one a machine cuts. Left out of
+/// the setups chosen, or with `--force`, they are written.
+#[test]
+fn a_failing_setup_no_machine_cuts_stops_the_posting() {
+    let dir = scratch("a_failing_setup_no_machine_cuts_stops_the_posting");
+    dome(&dir);
+    let job = dir.join("job.camcraft");
+    // Not held from below: its roughing cuts the dome loose, which fails.
+    let loose = r#"
+[[setup]]
+name = "loose"
+models = ["dome"]
+stocks = ["block"]
+
+[[setup.operation]]
+name = "rough"
+strategy = "pocket-clearing"
+tool = "rough"
+passes = { stepdown = 2.0, stepover = 2.0, feed = 1800.0 }
+heights = { clearance = { ref = "stock-top", offset = 5.0 } }
+"#;
+    std::fs::write(&job, two_outputs() + loose).unwrap();
+    let path = job.to_str().unwrap();
+
+    let refused = common::camcraft(&["job", path, "--post"]);
+    let said = String::from_utf8_lossy(&refused.stderr);
+    assert_eq!(refused.status.code(), Some(1), "{said}");
+    assert!(said.contains("CC121"), "{said}");
+    assert!(!dir.join("nc").exists() && !dir.join("far").exists());
+
+    camcraft(&["job", path, "--post", "--setup", "top"]);
+    assert_eq!(files_in(&dir.join("nc")).len(), 2);
+    let out = dir.join("out");
+    let forced = common::camcraft(&["job", path, "--force", "--out", out.to_str().unwrap()]);
+    assert_eq!(forced.status.code(), Some(2));
+    assert_eq!(files_in(&out).len(), 3);
+}

@@ -184,7 +184,7 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
         write_programs(
             &args,
             (&mut job, &job_dir),
-            (&kept, &runs),
+            (&kept, &chosen, &runs),
             &loaded,
             (&mut programs, &mut removed),
         )
@@ -361,28 +361,23 @@ fn resume_setup(
 }
 
 /// Write the programs `kept` of `job`, read from `job_dir`, from the
-/// setups' `runs`, with the models as `loaded` to run them, as `args` say:
-/// every setup written passes, or nothing is; each program written is added
+/// `runs` of the setups `chosen` and those they start from, with the models
+/// as `loaded` to run them, as `args` say: every setup chosen passes, or
+/// nothing is written; each program written is added
 /// to `programs`, and each file an earlier posting wrote that this one did
 /// not, removed, to `removed` with its program; and with `--post`
 /// what was written is recorded in the job file.
 fn write_programs(
     args: &JobArgs,
     (job, job_dir): (&mut JobSpec, &Path),
-    (kept, runs): (&[(String, String)], &[SetupRun]),
+    (kept, chosen, runs): (&[(String, String)], &[usize], &[SetupRun]),
     loaded: &camcraft_session::Loaded,
     (programs, removed): (&mut Vec<ProgramFile>, &mut Vec<Removed>),
 ) -> Fallible<()> {
-    // Every setup written passes, or no program is written: half a job's
-    // programs are a trap on the machine.
-    for ((i, machine), ran) in runs {
-        let Some(name) = job.setups.get(*i).map(|s| s.name.as_str()) else {
-            continue;
-        };
-        if kept
-            .iter()
-            .any(|(m, s)| s == name && Some(m) == machine.as_ref())
-        {
+    // Every setup chosen passes, one that no machine cuts too, or no program
+    // is written: half a job's programs are a trap on the machine.
+    for ((i, _), ran) in runs {
+        if chosen.contains(i) {
             check_gate(
                 ran,
                 args.force,

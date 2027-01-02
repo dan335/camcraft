@@ -4020,8 +4020,8 @@ where none does, and checks each run. Options:
   many as `RAYON_NUM_THREADS` says where it is set, else one for every core.
   The programs are the same, byte for byte, however many.
 
-With `--post` or `--out`, every setup written passes or nothing is written,
-and every program is rendered before any is written: half a job's programs are
+With `--post` or `--out`, every setup chosen passes, one that no machine cuts
+too, or nothing is written, and every program is rendered before any is written: half a job's programs are
 a trap on the machine. In the app each program is posted by itself. Two files of
 one name are refused before anything is written: two machines cutting a setup
 into one folder must name its files apart (`file`).
