@@ -3064,6 +3064,7 @@ fn what_is_made_tool_by_tool_is_marked_where_it_is_listed() {
 }
 
 /// What the Checks window says of `state`, standing as `status`.
+#[cfg(feature = "ui-snapshots")]
 fn checks_said(state: &mut SetupState, status: Status) -> String {
     use egui_kittest::kittest::{NodeT as _, Queryable as _};
     let h = egui_kittest::Harness::builder().build_ui(|ui| {
@@ -3082,6 +3083,7 @@ fn checks_said(state: &mut SetupState, status: Status) -> String {
 /// The Checks window says that nothing is wrong only of a whole run that
 /// stands: one still being made, or stopped, is not checked, and one cut back
 /// by an edit has no checks.
+#[cfg(feature = "ui-snapshots")]
 #[test]
 fn checks_pass_only_a_run_that_was_checked() {
     const FINE: &str = "No problems found.";
