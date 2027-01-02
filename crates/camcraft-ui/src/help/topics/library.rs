@@ -17,7 +17,7 @@ topics! {
     CENTRE_CUTTING: "Center cutting",
         "Whether the tool's end cuts right to the middle, so it can go straight down. If it does not, a run that plunges it into the stock fails.";
     KIND: "Type",
-        "The cutter's shape: a flat, ball or bullnose end mill, a V-bit or chamfer mill, or a drill.",
+        "The cutter's shape: a flat, ball or bullnose end mill, a V-bit or chamfer mill, a drill, or a thread mill.",
         Figure::ToolKinds;
     DIAMETER: "Diameter",
         "The diameter the tool cuts.",

@@ -130,7 +130,7 @@ topics! {
         "Cuts down in several levels. When it is not ticked, the whole depth is cut in one pass.",
         Figure::Stepdown;
     STEPDOWN: "Stepdown",
-        "The deepest each level may be. Levels are spaced evenly down to the Bottom.",
+        "The deepest each level may be. Some operations space the levels evenly down to the Bottom. In others each level is this deep, and the last takes what is left.",
         Figure::Stepdown;
     FINE_STEPDOWN: "Fine stepdown",
         "Adds levels this far apart between the stepdowns, each cutting only what was left. A slope's steps are then no taller than this.",

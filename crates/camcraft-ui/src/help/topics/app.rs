@@ -8,7 +8,7 @@ topics! {
     TOLERANCE: "Tolerance",
         "How closely toolpaths follow the part. Smaller is more accurate but slower to work out.";
     UNITS: "Units for new jobs",
-        "The unit a new job starts in, and the unit the libraries show. Each job has its own unit, beside its Job row. Files and programs stay in millimetres.";
+        "The unit a new job starts in and the libraries show. Each job has its own unit. Job files stay in millimetres. A program is in its post processor's unit.";
     DECIMALS: "Decimals shown",
         "The most decimal places a length shows, in millimetres and in inches. Zeros at the end are left off. While you type in a field, it shows its whole value.";
     DRAG: "Drag to change",
@@ -110,7 +110,7 @@ topics! {
     GRAPH_SPEED: "Speed",
         "The fastest the machine reaches on each move at a feed, solid, and the set feed, dashed. Rapid moves are left out.";
     GRAPH_DEPTH: "Depth of cut",
-        "How deep the stock the tool cuts was above its tip. The dashed line is half the bit. A full-width cut deeper than it is flagged.";
+        "How deep the stock was above the tip. The dashed line is half the bit. A full-width cut deeper than it is flagged, or in steel and brass, than the whole bit.";
     GRAPH_WIDTH: "Width of cut",
         "What share of the bit's width its side cuts. In a slot, it is all of it.";
     GRAPH_POWER: "Power",

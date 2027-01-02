@@ -1609,8 +1609,8 @@ The radius and distance are a twentieth and a fifth of the tool when not given,
 the feed half the cutting feed. With `only_inner_corners` (on unless turned off), only the corners
 turning into the stock are slowed, judged from which side of the passes the
 stock is on: where they cut both ways, every corner is. Every strategy but
-drilling, bore, circular, thread, engrave, adaptive clearing, 3D and 2D, and the
-3D spiral has it; adaptive holds its load at every step. The 3D spiral's one pass has the stock on one side
+drilling, bore, circular, thread, engrave, adaptive clearing, 3D and 2D, the
+3D spiral and the grain finish has it; adaptive holds its load at every step. The 3D spiral's one pass has the stock on one side
 round a wall round a hollow and on the other round a boss, while the side is
 taken for the whole operation, so round a boss the corners that turn into the
 stock would be let be: asked, it slowed into a pointed hollow's corners but
@@ -2359,7 +2359,8 @@ nothing of the tool are worked out with no tool chosen; those that do wait
 for one. There are `+ - * / ^`, comparisons, `&& || !`, `a ? b : c`, and
 `Math.min`, `Math.max`, `Math.abs`, `Math.sqrt`, `Math.floor`, `Math.ceil`,
 `Math.round`, `Math.floorto`, `Math.ceilto`, `Math.roundto` and the
-trigonometric functions, their arguments split by `;` or `,`. Expressions read
+trigonometric functions, in radians (`tool_taperAngle` is in degrees:
+`Math.sin(tool_taperAngle * Math.PI / 180)`), their arguments split by `;` or `,`. Expressions read
 the settings as they stand, and are worked out in turns until none changes, so
 one may read what another sets. An expression that cannot be worked out, or
 that reads a variable that cannot be, stops the setup it belongs to (that of
@@ -4524,7 +4525,7 @@ meaning from block numbers. They write
 numbers without their trailing zeros but with their point (`Z2.2`, `I0.`, `F150.`), inches to four places.
 
 The Centroid profiles are for CNC12 on an Avid CNC router (the EX control), and
-write `.tap` files with no line numbers, no trailing zeros and no bare point (`Z2.2`, `I0`, `F1200`; feeds to a tenth in
+write `.tap` files with no line numbers, no trailing zeros and no bare point (`Z2.2`, `I0`, `F1200`; feeds to a hundredth in
 inches), and comments in capitals holding only letters, digits and ` .,=_-`
 (`comment_upper`, `comment_chars`). CNC12 runs Avid's tool change at `M6`, which
 measures the tool on the tool height setter, and the first move down after it
@@ -4579,7 +4580,7 @@ what is not confirmed. What they do:
   (`ends_at_file_end`). Read back, the end of the file is the program's end,
   and must find the spindle stopped and the coolant off;
 - `.nc` files, comments in round brackets, no line numbers, numbers without
-  trailing zeros; in inches, feeds to a tenth.
+  trailing zeros; in inches, feeds to a hundredth.
 
 Before the tool change the spindle
 stops and the tool goes straight up clear of everything (`safe_retract`: Masso's
