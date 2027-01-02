@@ -415,6 +415,47 @@ fn area(region: Region, top: f64, bottom: f64) -> Area {
     }
 }
 
+/// In a hole hardly wider than the tool, whose centre goes round a ring a
+/// tenth of a millimetre across, a lead that does not fit inside the ring is
+/// left off: it does not go out past the ring, however little.
+#[test]
+fn a_lead_does_not_pass_the_ring_it_joins() {
+    let hole = Region::new(vec![
+        Contour::new(
+            (0..40)
+                .map(|k| DVec2::from_angle(f64::from(k) * std::f64::consts::TAU / 40.0) * 1.5875)
+                .collect(),
+        )
+        .unwrap(),
+    ]);
+    let areas = areas(
+        &hole,
+        &[(DVec2::ZERO, 1.5875)],
+        -1.5,
+        0.005,
+        &[],
+        &floor(-1.0),
+    )
+    .unwrap();
+    for k in 1..=40 {
+        let size = f64::from(k) * 0.01;
+        let p = PlanarParams {
+            arc: 0.005,
+            leads: Some(LeadArc {
+                radius: size,
+                sweep: 90f64.to_radians(),
+                straight: size,
+            }),
+            ..params()
+        };
+        let (path, _) = profile(&areas, ProfileSide::Inside, &p).unwrap();
+        for m in path.moves() {
+            let out = m.to.truncate().length() - 0.0875;
+            assert!(out < 0.006, "lead {size}: {out} past the ring at {}", m.to);
+        }
+    }
+}
+
 /// A pocket of two floors that touch is one area down to the higher, and
 /// what lies lower an area under it, from there down to its own, cut after
 /// it though it is nearer; a third pocket apart from them goes to its own.

@@ -281,11 +281,13 @@ pub fn areas(
     areas_of(shape, pieces, circles, offset, arc, levels)
 }
 
-/// The level floors picked for a pocket, each seen from above with how high
-/// it is, and the part seen from above, past which a pocket has no floor.
+/// The level floors picked for a pocket, and the part, past which a pocket has
+/// no floor, each seen from above.
 #[derive(Debug, Clone, Copy)]
 pub struct Floors<'a> {
+    /// Each floor, and how high it is.
     pub faces: &'a [(Region, f64)],
+    /// The part.
     pub part: &'a Region,
 }
 
@@ -894,17 +896,20 @@ fn beside_ring(arc: f64) -> f64 {
 }
 
 /// Leads of the shape `asked` for, if any, onto and off a ring, in what
-/// `waste` says is waste or beside the ring.
+/// `waste` says is waste or beside the ring on the waste's side: on the other,
+/// the tool would cut the wall, however near the ring.
 fn lead_fit<'a>(
     asked: Option<LeadArc>,
     params: &'a PlanarParams,
     waste: impl Fn(DVec2) -> bool + 'a,
 ) -> impl Fn(&Ring) -> Option<RingLeads> + 'a {
     let beside = beside_ring(params.arc);
+    let left = params.kept_on_right;
     move |r: &Ring| {
         asked.and_then(|l| {
-            leads_for(r, l, params.kept_on_right, |p| {
-                waste(p) || r.distance_to(p) <= beside
+            leads_for(r, l, left, |p| {
+                let off = r.left_by(p) * if left { 1.0 } else { -1.0 };
+                waste(p) || (-1e-6..=beside).contains(&off)
             })
         })
     }

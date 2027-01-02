@@ -512,6 +512,19 @@ impl Ring {
             .fold(f64::INFINITY, f64::min)
     }
 
+    /// How far to the left of the ring, as it runs, `p` is from the nearest
+    /// point of it: less than nothing to its right.
+    pub fn left_by(&self, p: DVec2) -> f64 {
+        self.pieces()
+            .map(|(from, s)| {
+                let (t, q) = s.nearest(from, p);
+                let left = s.tangent_at(from, t).perp_dot(p - q);
+                q.distance(p).copysign(left)
+            })
+            .min_by(|a, b| a.abs().total_cmp(&b.abs()))
+            .unwrap_or(f64::INFINITY)
+    }
+
     /// Whether the ring and the closed polygon through `points` are the same
     /// shape, within `tolerance`: every point of either within it of the other.
     pub fn close_to(&self, points: &[DVec2], tolerance: f64) -> bool {
