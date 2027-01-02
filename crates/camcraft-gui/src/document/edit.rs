@@ -84,7 +84,7 @@ impl Document {
             if is_stl(&def.path) && def.units.is_none() {
                 continue;
             }
-            let key = ModelKey::of(&dir, def, self.job.tolerance);
+            let key = self.key_in(&dir, def);
             let current = self.models.get(&def.name);
             if current.map(ModelSlot::key) != Some(&key) {
                 if self.reading.contains_key(&def.name) {
@@ -437,9 +437,27 @@ impl Document {
         self.select(Selection::Setup(setup.to_string()));
     }
 
-    /// Point model `name` at `file`, as when it has been found elsewhere.
+    /// What model `def` is to be loaded as now.
+    pub fn model_key(&self, def: &ModelDef) -> ModelKey {
+        self.key_in(&self.dir(), def)
+    }
+
+    /// [`Document::model_key`], the job's folder `dir` known.
+    pub(super) fn key_in(&self, dir: &Path, def: &ModelDef) -> ModelKey {
+        let key = ModelKey::of(dir, def, self.job.tolerance);
+        ModelKey {
+            again: self.chosen_again.get(&key.path).copied().unwrap_or(0),
+            ..key
+        }
+    }
+
+    /// Point model `name` at `file`, as when it has been found elsewhere, or
+    /// put back where it was, or written anew: the file is read again, though
+    /// it is the one the model has.
     pub fn locate_model(&mut self, name: &str, file: &Path) {
         let path = self.job_path_for(file);
+        let read = camcraft_session::files::fs::named(file);
+        *self.chosen_again.entry(read).or_default() += 1;
         if let Some(m) = self.job.models.iter_mut().find(|m| m.name == name) {
             m.path = path;
         }

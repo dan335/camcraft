@@ -117,7 +117,7 @@ impl Document {
     /// does not have.
     pub fn part_key(&self, part: &LayoutPart) -> Option<ModelKey> {
         let def = self.job.model(&part.model)?;
-        Some(ModelKey::of(&self.dir(), def, self.job.tolerance).placed(&part.transform))
+        Some(self.model_key(def).placed(&part.transform))
     }
 
     /// Layout `layout`'s part at `index` in its list, loaded and placed

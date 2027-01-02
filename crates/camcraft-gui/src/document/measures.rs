@@ -49,7 +49,7 @@ impl Document {
         };
         // Not one still shown as it was while it is turned again.
         let def = self.job.model(name)?;
-        if *key != ModelKey::of(&self.dir(), def, self.job.tolerance) {
+        if *key != self.model_key(def) {
             return None;
         }
         let asked = self.measuring.get(name).is_some_and(|(k, _)| k == key);

@@ -42,7 +42,7 @@ impl Document {
             }
         };
         let def = self.job.model(name)?;
-        let key = ModelKey::of(&self.dir(), def, self.job.tolerance).placed(&transform);
+        let key = self.model_key(def).placed(&transform);
         Some((key, transform))
     }
 

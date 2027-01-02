@@ -719,6 +719,40 @@ fn a_models_own_turn_or_scale_turns_it_again_and_shows_it_at_once() {
     assert!(doc.wanted_loads().is_empty());
 }
 
+/// The file a model has chosen for it again is read again, as one written
+/// anew since: the setup waits for it, and stands on what it holds now. So is
+/// one that was missing and has been put back.
+#[test]
+fn a_models_file_chosen_again_is_read_again() {
+    let (mut doc, setup) = with_plate();
+    doc.job.tools.insert("t".into(), ToolSpec::default());
+    let face = StrategySpec::named("face").unwrap();
+    let i = doc.add_operation(&setup, face).unwrap();
+    doc.use_tool(&setup, i, "t".into(), None);
+    assert!(doc.wanted_loads().is_empty());
+    let file = doc.dir().join("p.stl");
+    doc.locate_model("p", &file);
+    let why = doc.cannot_generate(&setup, None).unwrap();
+    assert!(why.contains("is loading"), "{why}");
+    let [load] = doc.wanted_loads().try_into().unwrap();
+    assert!(matches!(load.how, Wanted::Read));
+    doc.loading(&load.what, load.key.clone());
+    let gone = SessionError::ModelMissing {
+        name: "p".into(),
+        path: file.display().to_string(),
+    };
+    doc.loaded(&load.what, &load.key, Err(gone));
+    assert!(doc.wanted_loads().is_empty());
+
+    doc.locate_model("p", &file);
+    let [load] = doc.wanted_loads().try_into().unwrap();
+    doc.loading(&load.what, load.key.clone());
+    let taller = camcraft_geom::synthetic::plate_with_hole(20.0, 8.0, 4.0, 32);
+    doc.loaded(&load.what, &load.key, Ok(model_of(taller)));
+    let (model, _) = doc.models["p"].loaded().unwrap();
+    assert!((model.bounds.extent().z - 8.0).abs() < 1e-9);
+    assert!(doc.wanted_loads().is_empty());
+}
 
 /// A model renamed while its file is read, first or again, is loaded when
 /// the file has been read, under its new name.

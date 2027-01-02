@@ -239,6 +239,10 @@ pub struct ModelKey {
     /// thread, every frame, and the file system may be a network share that
     /// is asleep and takes long to answer.
     pub path: PathBuf,
+    /// How many times a person has chosen that file again for a model of the
+    /// job ([`Document::locate_model`]): read anew each time, as it may hold
+    /// another shape by now.
+    again: u32,
     /// What the job makes, for a model that has no file: 0 for a box, or a
     /// shape's place in [`Shape::ALL`] counted from 1, then its sizes as
     /// bits, three at most, nothing after its last.
@@ -313,6 +317,7 @@ impl ModelKey {
             } else {
                 named(&resolve(dir, &def.path))
             },
+            again: 0,
             made: made_key(def),
             units: def.units,
             body: def.body,
@@ -485,6 +490,8 @@ pub struct Document {
     /// Models being read or turned again, by name, with what as: each still
     /// shown as it was until it is.
     reading: BTreeMap<String, ModelKey>,
+    /// How many times each file has been chosen again ([`ModelKey::again`]).
+    chosen_again: BTreeMap<PathBuf, u32>,
     /// What models and parts are drawn as while they are placed again: each
     /// loaded one moved from where it was placed to where the job puts it
     /// now ([`stand_in`]).
@@ -683,6 +690,7 @@ impl Document {
             parts: BTreeMap::new(),
             placing: BTreeMap::new(),
             reading: BTreeMap::new(),
+            chosen_again: BTreeMap::new(),
             stand_ins: BTreeMap::new(),
             measured_before: BTreeMap::new(),
             measuring: BTreeMap::new(),

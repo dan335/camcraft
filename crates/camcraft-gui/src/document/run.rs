@@ -514,9 +514,7 @@ impl Document {
             // One still shown as it was while it is read or turned again is
             // not the model the job has now.
             match self.models.get(&m.name)? {
-                ModelSlot::Ready(key, model, _)
-                    if *key == ModelKey::of(&dir, m, self.job.tolerance) =>
-                {
+                ModelSlot::Ready(key, model, _) if *key == self.key_in(&dir, m) => {
                     given.files.insert(m.name.clone(), model.clone());
                 }
                 _ => return None,
@@ -586,9 +584,7 @@ impl Document {
         let dir = self.dir();
         for m in self.job.models_for(index) {
             match self.models.get(&m.name) {
-                Some(ModelSlot::Ready(k, ..))
-                    if *k != ModelKey::of(&dir, m, self.job.tolerance) =>
-                {
+                Some(ModelSlot::Ready(k, ..)) if *k != self.key_in(&dir, m) => {
                     return Some(format!("'{}' is loading", m.name));
                 }
                 Some(ModelSlot::Ready(..)) => {}
