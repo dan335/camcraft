@@ -560,9 +560,9 @@ pub(super) fn panel(
     for p in all.iter_mut() {
         let wanted = parts.contains(&p.model);
         if on_it(p) && !wanted {
-            p.sheet = None;
+            p.take_off_sheet();
         } else if wanted && !on_it(p) {
-            crate::document::put_on_sheet(p, cx.stock);
+            p.put_on_sheet(cx.stock);
         }
     }
 

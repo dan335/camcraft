@@ -820,17 +820,6 @@ impl Document {
     }
 }
 
-/// Part `p` put on sheet `sheet`, which places it: a position or a row of
-/// copies would do nothing, and the job refuses either, so they and their
-/// formulas go, with the same edit; the sheet lays its copies.
-pub fn put_on_sheet(p: &mut LayoutPart, sheet: &str) {
-    p.sheet = Some(sheet.to_string());
-    p.transform.position = [0.0; 3];
-    p.repeat = camcraft_job::Repeat::default();
-    p.expressions
-        .retain(|k, _| !k.starts_with("transform.position.") && !k.starts_with("repeat."));
-}
-
 /// The words for another part of a model that could not be laid in layout
 /// `layout`, by Duplicate or by adding a model it lays already: its models
 /// are still being placed, so there is nowhere known to put it clear of

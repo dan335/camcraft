@@ -86,7 +86,8 @@ pub(super) fn panel(doc: Document, m: Measure) -> Harness<'static, Document> {
             },
             doc,
         );
-    h.run();
+    // Not until it is still: a sheet waiting on its arrangement never is.
+    h.run_steps(4);
     h
 }
 
@@ -360,7 +361,7 @@ pub(super) fn every_panel(
         .unwrap();
     {
         let part = &mut h.state_mut().job.layouts[0].parts[at];
-        crate::document::put_on_sheet(part, &stock);
+        part.put_on_sheet(&stock);
         part.turns = Some(Rotation::Step(30.0));
     }
     look(h, "sheet", "layout.0.stock.0");
@@ -934,6 +935,49 @@ fn a_formulas_hover_says_what_it_reads() {
     h.run_steps(60);
     assert!(h.query_by_label_contains("stock_height = 1.5").is_some());
     assert!(h.query_by_label("stock_height * 20").is_some());
+}
+
+/// Choose `to` for the shape of the stock shown, now `from`.
+fn shape(h: &mut Harness<'_, Document>, from: &str, to: &str) {
+    use egui::accesskit::Role;
+    h.get_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some(from))
+        .click();
+    h.run_steps(4);
+    h.query_all_by(|n| n.role() == Role::Button && n.label().as_deref() == Some(to))
+        .last()
+        .unwrap_or_else(|| panic!("no {to} to choose"))
+        .click();
+    h.run_steps(4);
+}
+
+/// A sheet made a box lays nothing, and its models' copies and turns go with
+/// it, the formulas of them too: a job that says how many copies of a model
+/// on no sheet does not run. A model the layout holds twice goes on no sheet.
+#[test]
+fn a_sheet_made_a_box_leaves_a_job_that_runs() {
+    use camcraft_job::{Arranged, LayoutPart, Rotation};
+    let (mut doc, _) = owners_job(LengthUnit::Mm);
+    let stock = doc.job.layouts[0].stocks[0].name.clone();
+    doc.job.layouts[0].stocks[0].spec = StockSpec::Arranged(Arranged::new([400.0, 200.0, 18.0]));
+    let part = &mut doc.job.layouts[0].parts[0];
+    part.put_on_sheet(&stock);
+    part.copies = 4;
+    part.turns = Some(Rotation::Step(30.0));
+    part.expressions.insert("copies".into(), "2 * 2".into());
+    doc.select(Selection::Stock("Layout 1".into(), stock));
+    let mut h = panel(doc, Measure::Metric);
+    shape(&mut h, "arranged sheet", "around models");
+    let part = &h.state().job.layouts[0].parts[0];
+    assert_eq!(*part, LayoutPart::of("p"));
+    h.state().job.check_common().unwrap();
+
+    let again = LayoutPart::of("p");
+    h.state_mut().job.layouts[0].parts.push(again);
+    h.run_steps(2);
+    shape(&mut h, "around models", "arranged sheet");
+    let job = &h.state().job;
+    assert!(job.layouts[0].parts.iter().all(|p| p.sheet.is_none()));
+    job.check_common().unwrap();
 }
 
 /// Type `text` over the number field at `setting`, then press Enter.

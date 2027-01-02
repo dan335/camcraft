@@ -474,7 +474,7 @@ fn a_model_repeated_in_a_row() {
 
     let p = &mut doc.job.layouts[0].parts[0];
     p.expressions.insert("repeat.gap".into(), "2 * 3".into());
-    crate::document::put_on_sheet(p, "Stock 1");
+    p.put_on_sheet("Stock 1");
     assert_eq!(p.repeat, camcraft_job::Repeat::default());
     assert!(p.expressions.is_empty());
 }

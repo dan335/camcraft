@@ -212,7 +212,7 @@ fn a_part_put_on_a_sheet_has_no_position() {
     doc.checkpoint();
     let sheet = Arranged::new([200.0, 100.0, 18.0]);
     doc.job.layouts[0].stocks[0].spec = StockSpec::Arranged(sheet);
-    put_on_sheet(&mut doc.job.layouts[0].parts[0], "Stock 1");
+    doc.job.layouts[0].parts[0].put_on_sheet("Stock 1");
     let part = &doc.job.layouts[0].parts[0];
     assert_eq!(part.transform.position, [0.0; 3]);
     assert_eq!(part.transform.rotation, [0.0, 0.0, 90.0], "its own");

@@ -511,11 +511,7 @@ impl Job {
             .iter_mut()
             .filter(|p| p.sheet.as_deref() == Some(stock))
         {
-            p.sheet = None;
-            p.copies = 1;
-            p.turns = None;
-            p.expressions
-                .retain(|k, _| k != "copies" && !k.starts_with("turns."));
+            p.take_off_sheet();
             freed.push(p.model.clone());
         }
         Some(freed)

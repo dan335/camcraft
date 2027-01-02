@@ -110,16 +110,16 @@ pub(super) fn stock(
     });
     shape.apply(spec);
     let is_sheet = matches!(spec, StockSpec::Arranged(_));
-    // Made a sheet, it lays the parts no other sheet does; made a box, it
-    // lays none, each then standing where its transform puts it.
+    // Made a sheet, it lays the parts it can; made a box, it lays none, each
+    // then standing where its transform puts it.
     if is_sheet != was_sheet
         && let Some(l) = doc.job.layout_mut(layout)
     {
         for p in &mut l.parts {
             if is_sheet && seatable.contains(&p.model) {
-                crate::document::put_on_sheet(p, name);
+                p.put_on_sheet(name);
             } else if !is_sheet && p.sheet.as_deref() == Some(name) {
-                p.sheet = None;
+                p.take_off_sheet();
             }
         }
     }
@@ -238,11 +238,13 @@ pub(super) fn stock(
 }
 
 /// What a sheet made of stock `name` of layout `l` starts with: its parts
-/// that no other sheet lays.
+/// that no other sheet lays, but for those of a model it holds more than
+/// once, which goes on no sheet ([`on_other_sheets`] says so in its panel).
 fn seatable(l: &Layout, name: &str) -> Vec<String> {
     l.parts
         .iter()
         .filter(|p| p.sheet.as_deref().is_none_or(|s| s == name))
+        .filter(|p| l.parts_of(&p.model).nth(1).is_none())
         .map(|p| p.model.clone())
         .collect()
 }

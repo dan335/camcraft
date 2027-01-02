@@ -1331,7 +1331,7 @@ mod tests {
         use camcraft_job::{Arranged, Rotation};
         let mut sheet = Arranged::new([2440.0, 1220.0, 18.0]);
         h.state_mut().job.layouts[0].stocks[0].spec = StockSpec::Arranged(sheet.clone());
-        crate::document::put_on_sheet(&mut h.state_mut().job.layouts[0].parts[0], &stock);
+        h.state_mut().job.layouts[0].parts[0].put_on_sheet(&stock);
         h.run_steps(4);
         // Its kind is not one: a job file must give it, so it has no
         // default to go back to.

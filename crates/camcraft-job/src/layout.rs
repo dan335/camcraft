@@ -404,6 +404,28 @@ impl LayoutPart {
         }
     }
 
+    /// Put it on sheet `sheet`, which places it: a position or a row of
+    /// copies would do nothing, and the job refuses either, so they and their
+    /// formulas go, with the same edit; the sheet lays its copies.
+    pub fn put_on_sheet(&mut self, sheet: &str) {
+        self.sheet = Some(sheet.to_string());
+        self.transform.position = [0.0; 3];
+        self.repeat = Repeat::default();
+        self.expressions
+            .retain(|k, _| !k.starts_with("transform.position.") && !k.starts_with("repeat."));
+    }
+
+    /// Take it off its sheet: it stands where its transform puts it, one
+    /// copy. How many the sheet laid and at what turns mean nothing off it,
+    /// and the job refuses either, so they and their formulas go too.
+    pub fn take_off_sheet(&mut self) {
+        self.sheet = None;
+        self.copies = 1;
+        self.turns = None;
+        self.expressions
+            .retain(|k, _| k != "copies" && !k.starts_with("turns."));
+    }
+
     /// How many copies of it stand: as many as it asks its sheet for, or
     /// as many as it repeats off a sheet.
     pub fn count(&self) -> u32 {

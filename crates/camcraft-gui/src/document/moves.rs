@@ -205,11 +205,7 @@ impl Document {
                 .and_then(|l| l.stock(&sheet))
                 .is_some_and(|s| matches!(s.spec, StockSpec::Arranged(_)));
             if !kept {
-                laid.sheet = None;
-                laid.copies = 1;
-                laid.turns = None;
-                laid.expressions
-                    .retain(|k, _| k != "copies" && !k.starts_with("turns."));
+                laid.take_off_sheet();
                 said.push(format!(
                     "Layout '{to}' has no sheet '{sheet}': it stands where its transform puts \
                      it, one copy."

@@ -115,7 +115,7 @@ fn a_stock_that_needs_its_models_stays() {
     assert_eq!(doc.job, before);
 
     doc.job.layouts[0].stocks[0].spec = StockSpec::Arranged(Arranged::new([200.0, 100.0, 18.0]));
-    put_on_sheet(&mut doc.job.layouts[0].parts[0], "Stock 1");
+    doc.job.layouts[0].parts[0].put_on_sheet("Stock 1");
     doc.checkpoint();
     let before = doc.job.clone();
     assert_eq!(
@@ -218,7 +218,7 @@ fn a_laid_model_is_moved_or_copied_to_another_layout() {
 fn a_model_off_its_sheet_stands_where_its_transform_puts_it() {
     let mut doc = two_layouts();
     doc.job.layouts[0].stocks[0].spec = StockSpec::Arranged(Arranged::new([200.0, 100.0, 18.0]));
-    put_on_sheet(&mut doc.job.layouts[0].parts[0], "Stock 1");
+    doc.job.layouts[0].parts[0].put_on_sheet("Stock 1");
     doc.job.layouts[0].parts[0].copies = 4;
     doc.checkpoint();
     doc.move_laid(("Layout 1", 0), "Layout 2", Carry::Copy)
