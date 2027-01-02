@@ -169,7 +169,10 @@ fn dish() -> std::path::PathBuf {
 
 /// With the switch on, each finish that cuts both ways cuts none of the
 /// surface it makes conventional against the grain on its cutting moves, as
-/// the report reads the program, but what turning it says it left; and on
+/// the report reads the program, but what turning it says it left and a
+/// millimetre: a ring beside the parallel passes has a hook 0.4 mm long in
+/// it, out and back, one way of which is conventional however it is cut, and a
+/// pass reads a little of it where its ends meet the walls; and on
 /// its leads and links little more than it did with the switch off, no
 /// more than a tenth of all it cut so then, and a millimetre. The checks do
 /// not note its walls (CC240).
@@ -184,7 +187,7 @@ fn a_finish_cut_both_ways_climbs_against_the_grain() {
         let ways = on.ways.unwrap();
         let cut = |f: &Finished| f.kinds.get("Cut").copied().unwrap_or_default();
         let links = |f: &Finished| f.figures.conventional - cut(f);
-        if cut(&on) > ways.left + 0.5
+        if cut(&on) > ways.left + 1.0
             || links(&on) > links(&off) + 0.1 * off.figures.conventional + 1.0
             || on.noted
         {
