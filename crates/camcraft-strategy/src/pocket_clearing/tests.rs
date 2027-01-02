@@ -738,6 +738,69 @@ fn stock_left_as_this_leaves_it_is_not_cut() {
     assert_eq!(report.rings, 0, "{report:?}");
 }
 
+/// What a point of the stock stands in is told row by row just as asking of
+/// every column in turn whether the piece holds it tells it: of thin rings
+/// with few columns standing, their corners on the grid's own lines among
+/// them.
+#[test]
+fn what_stands_is_told_as_asking_every_column_would() {
+    let plainly = |region: &Region, stock: &HeightMap, level: f64| {
+        let rings = region
+            .pieces()
+            .into_iter()
+            .filter(|piece| {
+                (0..stock.ny()).any(|iy| {
+                    (0..stock.nx()).any(|ix| {
+                        stock.get(ix, iy).is_some_and(|h| h >= level)
+                            && piece.contains(stock.position(ix, iy).unwrap())
+                    })
+                })
+            })
+            .flat_map(|piece| piece.rings().to_vec())
+            .collect();
+        Region::new(rings)
+    };
+    let (mut kept, mut dropped) = (0, 0);
+    for round in 0..60_u32 {
+        // One column in so many stands.
+        let mut stock = full_stock(0.0);
+        for iy in 0..stock.ny() {
+            for ix in 0..stock.nx() {
+                if (ix * 7 + iy * 13 + round).is_multiple_of(5 + round % 37) {
+                    stock.set(ix, iy, 10.0);
+                }
+            }
+        }
+        let mut region = Region::default();
+        for k in 0..9_u32 {
+            let at = DVec2::new(f64::from(k % 3), f64::from(k / 3)) * 8.0 - DVec2::splat(8.0);
+            let corners = 3 + (k + round) % 6;
+            let size = 1.0 + 0.5 * f64::from((k * 3 + round) % 6);
+            let turned = f64::from(round) * 0.3;
+            let outer: Vec<DVec2> = (0..corners)
+                .map(|c| {
+                    let p = DVec2::from_angle(turned + TAU * f64::from(c) / f64::from(corners));
+                    // Every other one with its corners on the grid's points.
+                    if k % 2 == 0 {
+                        at + (p * size * 2.0).round() * 0.5
+                    } else {
+                        at + p * size
+                    }
+                })
+                .collect();
+            let outer = Region::new(vec![Contour::new(outer).unwrap()]);
+            let thick = 0.05 + 0.1 * f64::from((k + round) % 5);
+            let ring = outer.difference(&outer.offset(-thick, 0.01)).unwrap();
+            region = region.union(&ring).unwrap();
+        }
+        let told = standing(&region, &stock, 5.0);
+        assert_eq!(told, plainly(&region, &stock, 5.0), "round {round}");
+        kept += told.pieces().len();
+        dropped += region.pieces().len() - told.pieces().len();
+    }
+    assert!(kept > 50 && dropped > 50, "{kept} kept, {dropped} dropped");
+}
+
 /// More left on a wall than this operation leaves is cut at every level it
 /// stands at, not only at the level below it, where the shank would rub
 /// what stood above the flutes.

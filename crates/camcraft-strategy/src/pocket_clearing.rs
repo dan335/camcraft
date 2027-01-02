@@ -362,18 +362,23 @@ fn standing(region: &Region, stock: &HeightMap, level: f64) -> Region {
             let Some((lo, hi)) = piece.bounds() else {
                 return false;
             };
-            let (x0, y0) = (
-                index(((lo.x - origin.x) / pitch).floor(), stock.nx()),
-                index(((lo.y - origin.y) / pitch).floor(), stock.ny()),
-            );
-            let (x1, y1) = (
-                index(((hi.x - origin.x) / pitch).ceil() + 1.0, stock.nx()),
-                index(((hi.y - origin.y) / pitch).ceil() + 1.0, stock.ny()),
-            );
+            let y0 = index(((lo.y - origin.y) / pitch).floor(), stock.ny());
+            let y1 = index(((hi.y - origin.y) / pitch).ceil() + 1.0, stock.ny());
+            // Row by row, only the columns between the piece's edges: a thin ring
+            // round the whole part has a box as large as the part, and next to
+            // none of its columns are the ring's.
             (y0..y1).any(|iy| {
-                (x0..x1).any(|ix| {
-                    stock.get(ix, iy).is_some_and(|h| h >= level)
-                        && stock.position(ix, iy).is_some_and(|p| piece.contains(p))
+                stock.position(0, iy).is_some_and(|row| {
+                    piece.spans(DVec2::X, row.y).into_iter().any(|(u0, u1)| {
+                        let x0 = index(((u0 - origin.x) / pitch).floor(), stock.nx());
+                        let x1 = index(((u1 - origin.x) / pitch).ceil() + 1.0, stock.nx());
+                        (x0..x1).any(|ix| {
+                            stock.get(ix, iy).is_some_and(|h| h >= level)
+                                && stock
+                                    .position(ix, iy)
+                                    .is_some_and(|p| u0 <= p.x && p.x < u1)
+                        })
+                    })
                 })
             })
         })
