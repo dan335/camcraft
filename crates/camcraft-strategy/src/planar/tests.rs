@@ -411,7 +411,77 @@ fn area(region: Region, top: f64, bottom: f64) -> Area {
         rings,
         top,
         bottom,
+        under: None,
     }
+}
+
+/// A pocket of two floors that touch is one area down to the higher, and
+/// what lies lower an area under it, from there down to its own, cut after
+/// it though it is nearer; a third pocket apart from them goes to its own.
+/// Where a bottom asked for is the same for both, and where a floor of the
+/// pocket is not picked, it is one area as before.
+#[test]
+fn floors_that_touch_are_each_cut_to_their_own() {
+    let box_of =
+        |x0: f64, x1: f64, y0: f64, y1: f64| Region::rectangle(dvec2(x0, y0), dvec2(x1, y1));
+    let faces = [
+        (box_of(0.0, 20.0, 0.0, 20.0), -4.0),
+        (box_of(20.0, 40.0, 0.0, 20.0), -7.0),
+        (box_of(60.0, 80.0, 0.0, 20.0), -7.0),
+    ];
+    let shape = Region::union_all(&faces.iter().map(|f| f.0.clone()).collect::<Vec<_>>()).unwrap();
+    let picked: Vec<DVec3> = faces
+        .iter()
+        .flat_map(|(r, z)| {
+            let corners: Vec<DVec3> = r
+                .rings()
+                .iter()
+                .flat_map(|c| c.points().iter().map(|p| p.extend(*z)))
+                .collect();
+            corners
+        })
+        .collect();
+    let part = box_of(-10.0, 90.0, -10.0, 30.0);
+    let found = |faces: &[(Region, f64)], levels: &dyn Fn(Option<Picks>) -> (f64, f64)| {
+        let floors = Floors { faces, part: &part };
+        let open = |r: &Region| Ok(r.clone());
+        floor_areas((&shape, &open), &[], -1.5, 0.01, &picked, floors, levels).unwrap()
+    };
+    let spans = |areas: &[Area]| -> Vec<(f64, f64, f64, Option<usize>)> {
+        areas
+            .iter()
+            .map(|a| {
+                let (lo, hi) = a.region.bounds().unwrap();
+                ((hi.x - lo.x).round(), a.top, a.bottom, a.under)
+            })
+            .collect()
+    };
+    let stepped = found(&faces, &floor(-1.0));
+    let own = spans(&stepped);
+    assert_eq!(own.len(), 3, "{own:?}");
+    let whole = own.iter().position(|a| a.0 == 37.0);
+    for want in [
+        (37.0, 0.0, -4.0, None),
+        (17.0, 0.0, -7.0, None),
+        (17.0, -4.0, -7.0, whole),
+    ] {
+        assert!(own.contains(&want), "{want:?} in {own:?}");
+    }
+    let (path, report) = pocket(&stepped, &[], &params()).unwrap();
+    assert_eq!(report.areas, 3);
+    let mut lowest = 0.0f64;
+    for m in path.moves().iter().filter(|m| m.to.x < 50.0) {
+        assert!(m.to.z > -4.1 || m.to.x > 21.4, "{}", m.to);
+        // Cut from the top down, so nothing low comes before what is over it.
+        assert!(m.to.z <= lowest + 1e-9, "{} after {lowest}", m.to);
+        lowest = lowest.min(m.to.z);
+    }
+    assert_eq!(lowest, -7.0);
+
+    let same = spans(&found(&faces, &|_| (0.0, -5.0)));
+    assert_eq!(same.len(), 2, "{same:?}");
+    let unpicked = spans(&found(&faces[1..], &floor(-1.0)));
+    assert_eq!(unpicked.len(), 2, "{unpicked:?}");
 }
 
 /// A part inside another part's hole is cut out before that hole frees it.

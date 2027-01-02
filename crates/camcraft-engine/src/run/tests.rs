@@ -3170,6 +3170,86 @@ fn a_chamfer_is_cut_to_the_width_asked_and_verifies() {
     ));
 }
 
+/// A stepped pocket, its floors both picked, is cut to each: the shallow one
+/// is not cut down to the deep one, and nothing of the deep one is left but
+/// what the tool's radius cannot reach.
+#[test]
+fn a_stepped_pockets_floors_are_each_cut_to_their_own() {
+    use camcraft_geom::parts::{Piece, solid};
+    use camcraft_job::{Finishing, Operation};
+    let outline = |x0: f64, x1: f64, y0: f64, y1: f64| {
+        vec![dvec2(x0, y0), dvec2(x1, y0), dvec2(x1, y1), dvec2(x0, y1)]
+    };
+    let hole = vec![
+        dvec2(10.0, 10.0),
+        dvec2(30.0, 10.0),
+        dvec2(50.0, 10.0),
+        dvec2(50.0, 30.0),
+        dvec2(30.0, 30.0),
+        dvec2(10.0, 30.0),
+    ];
+    let piece = |outline: Vec<DVec2>, holes: Vec<Vec<DVec2>>, top: f64| Piece {
+        outline,
+        holes,
+        floor: 0.0,
+        top,
+    };
+    let body = Body::derived(solid(&[
+        piece(outline(0.0, 60.0, 0.0, 40.0), vec![hole], 20.0),
+        piece(outline(10.0, 30.0, 10.0, 30.0), Vec::new(), 12.0),
+        piece(outline(30.0, 50.0, 10.0, 30.0), Vec::new(), 8.0),
+    ]));
+    let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
+    for strategy in ["pocket", "adaptive-2d"] {
+        let mut job = flush_stock();
+        let mut op = Operation::new("floors", StrategySpec::named(strategy).unwrap());
+        op.tool = Some("rough".into());
+        op.outline = Outline::Selection;
+        op.selection = picks_at(&body, &[[20.0, 20.0, 12.0], [40.0, 20.0, 8.0]], &[]);
+        op.passes.feed = 1000.0;
+        op.passes.stepdown = Some(3.0);
+        op.passes.stepover = 2.0;
+        op.passes.stock_to_leave = camcraft_job::StockToLeave::default();
+        if strategy == "pocket" {
+            op.passes.finishing = Some(Finishing {
+                passes: Some(1),
+                stepover: Some(0.3),
+                ..Finishing::default()
+            });
+        }
+        job.setups[0].operations = vec![op];
+        job.validate().unwrap();
+        let result = run_setup(&job, 0, &bodies).unwrap();
+        assert!(
+            !any_into(&gouges_of(&job, 0, &bodies, &result).unwrap()),
+            "{strategy}"
+        );
+        assert_eq!(result.verify.gouged, 0, "{strategy}");
+        let stock = result.keyframes.last().unwrap().unpack().unwrap();
+        let field = stock.top();
+        let mut seen = 0;
+        for iy in 0..field.ny() {
+            for ix in 0..field.nx() {
+                let p = field.position(ix, iy).unwrap();
+                let (x, y) = ((p.x - 20.0).abs(), (p.y - 20.0).abs());
+                let (deep, h) = ((p.x - 40.0).abs(), field.get(ix, iy).unwrap());
+                let floor = if x < 8.0 {
+                    12.0
+                } else if deep < 8.0 {
+                    8.0
+                } else {
+                    continue;
+                };
+                if y < 8.0 {
+                    seen += 1;
+                    assert!((h - floor).abs() < 0.1, "{strategy}: {h} at {p}");
+                }
+            }
+        }
+        assert!(seen > 1000);
+    }
+}
+
 /// One edge of a block chamfered, and not those it meets at its ends: the
 /// block's end faces there are what the chamfer runs out through, so neither
 /// its clearance nor the check of the part keeps it from them, and it is as

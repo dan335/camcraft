@@ -606,6 +606,33 @@ impl Picked {
         Picks::of(self.points().map(|p| p.z))
     }
 
+    /// The level faces, each seen from above with how high it is, where they
+    /// are not all at one height, to within `tolerance`; none where they are.
+    pub fn floors(&self, tolerance: f64) -> Result<Vec<(Region, f64)>, FeatureError> {
+        let level: Vec<(&PickedFace, f64)> = self
+            .faces
+            .iter()
+            .filter_map(|f| {
+                let p = Picks::of(f.triangles.iter().flatten().map(|p| p.z))?;
+                (p.highest - p.lowest <= 1e-6).then_some((f, p.lowest))
+            })
+            .collect();
+        let heights = Picks::of(level.iter().map(|f| f.1));
+        if heights.is_none_or(|h| h.highest - h.lowest <= tolerance) {
+            return Ok(Vec::new());
+        }
+        level
+            .into_iter()
+            .map(|(face, z)| {
+                let alone = Self {
+                    faces: vec![face.clone()],
+                    chains: Vec::new(),
+                };
+                Ok((alone.area()?, z))
+            })
+            .collect()
+    }
+
     /// The area they enclose, seen from above: the faces' triangles projected
     /// straight down and joined, dropping any seen edge-on, with the loops the
     /// edges close read even-odd, so a loop inside another is a hole.

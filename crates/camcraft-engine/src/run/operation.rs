@@ -31,8 +31,8 @@ use camcraft_strategy::parallel::{ParallelParams, parallel_finish_within};
 use camcraft_strategy::patterns::{Centred, radial, reaching, spiral};
 use camcraft_strategy::pencil::{PencilParams, pencil};
 use camcraft_strategy::planar::{
-    Area, LeadArc, PlanarParams, PlanarReport, Spiral, WallFinish, areas, centre_offset, pocket,
-    profile,
+    Area, Floors, LeadArc, PlanarParams, PlanarReport, Spiral, WallFinish, areas, centre_offset,
+    floor_areas, pocket, profile,
 };
 use camcraft_strategy::pocket_clearing::{ClearingParams, pocket_clearing};
 use camcraft_strategy::project::picked_lines;

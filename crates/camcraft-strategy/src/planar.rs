@@ -15,7 +15,10 @@
 //!
 //! Where the tool's centre goes falls into areas, each an outer ring and the holes
 //! inside it. Each is cut down to its own floor, the lowest picked point in it, so
-//! pockets picked at different depths are each cut to theirs. With nothing
+//! pockets picked at different depths are each cut to theirs. Floors of a pocket
+//! that touch, as a stepped pocket's do, or an island's top and the floor round
+//! it, are one area as far as the highest of them, and the lower ones areas of
+//! their own from there down ([`floor_areas`]). With nothing
 //! picked, or a bottom asked for, every
 //! area goes to the same one; unless the bottom asked for is measured from the
 //! selection, when each is measured from the picks in it. A top measured from the
@@ -36,7 +39,7 @@
 //! the tool's right; a spindle turning the other way, or conventional cutting,
 //! puts it on the left.
 
-use camcraft_geom::contour::{Contour, Region};
+use camcraft_geom::contour::{Contour, Region, RegionError};
 use camcraft_geom::ring::{Ring, Span};
 use camcraft_job::{Own, Picks, ProfileSide, Resolved};
 use camcraft_toolpath::path::rate::{Rate, RatedPath};
@@ -62,6 +65,9 @@ pub struct Area {
     pub top: f64,
     /// The lowest level it is cut at.
     pub bottom: f64,
+    /// Which of the areas it is the lower part of, and so is cut after, if
+    /// any.
+    pub under: Option<usize>,
 }
 
 impl Area {
@@ -86,6 +92,7 @@ impl Area {
                     region,
                     rings,
                     top: self.top,
+                    under: self.under,
                     bottom: self.bottom,
                 }
             })
@@ -270,6 +277,126 @@ pub fn areas(
     picked: &[DVec3],
     levels: &dyn Fn(Option<Picks>) -> (f64, f64),
 ) -> Result<Vec<Area>, StrategyError> {
+    let pieces = picked_pieces(shape, arc, picked);
+    areas_of(shape, pieces, circles, offset, arc, levels)
+}
+
+/// The level floors picked for a pocket, each seen from above with how high
+/// it is, and the part seen from above, past which a pocket has no floor.
+#[derive(Debug, Clone, Copy)]
+pub struct Floors<'a> {
+    pub faces: &'a [(Region, f64)],
+    pub part: &'a Region,
+}
+
+impl Floors<'_> {
+    /// The highest of the floors `piece` of a pocket is made of, and what of
+    /// it lies lower; `None` where it is at one height, where `bottom` puts
+    /// them all at one, and where the floors are not all there is of it, so
+    /// that how deep the rest goes is not known.
+    fn stepped(
+        &self,
+        piece: &Region,
+        arc: f64,
+        bottom: impl Fn(f64) -> f64,
+    ) -> Result<Option<(f64, Vec<Region>)>, StrategyError> {
+        let bounds = piece.bounds();
+        let mut own: Vec<(Region, f64)> = Vec::new();
+        for (face, z) in self.faces {
+            if overlapping(bounds, face.bounds()) {
+                let here = face.intersection(piece)?;
+                if here.area() > 1e-9 {
+                    own.push((here, *z));
+                }
+            }
+        }
+        let highest = own.iter().map(|f| f.1).fold(f64::MIN, f64::max);
+        let lower: Vec<Region> = own
+            .iter()
+            .filter(|(_, z)| bottom(highest) - bottom(*z) > 2.0 * arc)
+            .map(|(r, _)| r.clone())
+            .collect();
+        if lower.is_empty() {
+            return Ok(None);
+        }
+        let floors: Vec<Region> = own.into_iter().map(|(r, _)| r).collect();
+        let bare = piece
+            .intersection(self.part)?
+            .difference(&Region::union_all(&floors)?)?;
+        let whole = bare.offset(-2.0 * arc, arc).area() <= 1e-9;
+        Ok(whole.then_some((highest, lower)))
+    }
+}
+
+/// [`areas`] of a pocket, `floors` its picked ones: where floors at different
+/// heights touch, the piece of the boundary they make is cut as far as the
+/// highest of them, and what lies lower is the boundary of areas of its own,
+/// each [`under`](Area::under) the one it goes on down from. `open` is what a
+/// boundary is once its open sides are opened.
+pub fn floor_areas(
+    (shape, open): (&Region, &dyn Fn(&Region) -> Result<Region, RegionError>),
+    circles: &[(DVec2, f64)],
+    offset: f64,
+    arc: f64,
+    picked: &[DVec3],
+    floors: Floors<'_>,
+    levels: &dyn Fn(Option<Picks>) -> (f64, f64),
+) -> Result<Vec<Area>, StrategyError> {
+    let mut found: Vec<Area> = Vec::new();
+    let mut shape = open(shape)?;
+    let mut above = 0..0;
+    // Bounded: each time round, the highest floor of every stepped piece is
+    // done with.
+    loop {
+        let mut lower = Vec::new();
+        let mut pieces = Vec::new();
+        for (piece, picks) in picked_pieces(&shape, arc, picked) {
+            let to = |z: f64| {
+                picks.map(|p| Picks {
+                    lowest: z,
+                    highest: p.highest,
+                })
+            };
+            let stepped = floors.stepped(&piece, arc, |z| levels(to(z)).1)?;
+            let picks = match stepped {
+                Some((highest, rest)) => {
+                    lower.extend(rest);
+                    to(highest)
+                }
+                None => picks,
+            };
+            pieces.push((piece, picks));
+        }
+        let from = found.len();
+        for mut area in areas_of(&shape, pieces, circles, offset, arc, levels)? {
+            for i in above.clone() {
+                let Some(over) = found.get(i) else { continue };
+                if meets(&area.region, &over.region)? {
+                    area.top = area.top.min(over.bottom);
+                    area.under = Some(i);
+                    break;
+                }
+            }
+            found.push(area);
+        }
+        if lower.is_empty() {
+            return Ok(found);
+        }
+        above = from..found.len();
+        shape = open(&Region::union_all(&lower)?)?;
+    }
+}
+
+/// The areas of boundary `shape`, whose `pieces` each have the picks in them,
+/// as [`areas`] finds them.
+fn areas_of(
+    shape: &Region,
+    pieces: Vec<(Region, Option<Picks>)>,
+    circles: &[(DVec2, f64)],
+    offset: f64,
+    arc: f64,
+    levels: &dyn Fn(Option<Picks>) -> (f64, f64),
+) -> Result<Vec<Area>, StrategyError> {
     // The boundary exactly: its points on the model's circles within a micron,
     // a tessellation's chords no further from them than the tolerance.
     let sources: Vec<Ring> = shape
@@ -280,7 +407,7 @@ pub fn areas(
     // The clipping's rings are out by up to the tolerance, and their chords in by
     // up to it again.
     let close = 2.0 * arc + 1e-3;
-    let shapes: Vec<(Region, Option<Bounds>, (f64, f64))> = picked_pieces(shape, arc, picked)
+    let shapes: Vec<(Region, Option<Bounds>, (f64, f64))> = pieces
         .into_iter()
         .map(|(s, picks)| {
             let bounds = s.bounds();
@@ -312,6 +439,7 @@ pub fn areas(
             rings,
             top,
             bottom,
+            under: None,
         });
     }
     Ok(out)
@@ -1010,10 +1138,24 @@ pub fn pocket(
     let mut path = RatedPath::new();
     let mut at: Option<DVec2> = None;
     let mut left: Vec<usize> = (0..cleared.len()).collect();
-    // The nearest area next, by where its middle is first cut.
-    while let Some(i) = take_nearest(&mut left, |&i| {
-        ring_distance(cleared.get(i).map(|a| a.middle.as_slice()), at)
-    }) {
+    // The nearest area next, by where its middle is first cut, of those not
+    // under one still to be cut.
+    let index = |i: usize| cleared.get(i).map(|a| a.index);
+    loop {
+        let waits: Vec<bool> = (0..cleared.len())
+            .map(|i| {
+                let over = index(i).and_then(|k| areas.get(k)).and_then(|a| a.under);
+                over.is_some() && left.iter().any(|&j| index(j) == over)
+            })
+            .collect();
+        let Some(i) = take_nearest(&mut left, |&i| {
+            if waits.get(i).copied().unwrap_or(false) {
+                return f64::INFINITY;
+            }
+            ring_distance(cleared.get(i).map(|a| a.middle.as_slice()), at)
+        }) else {
+            break;
+        };
         let Some(area) = cleared.get(i) else {
             continue;
         };

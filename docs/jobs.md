@@ -825,7 +825,11 @@ hole out) or on it for a profile, inside for a pocket. Each is cut from the top
 (the stock's, unless given) down in even levels no deeper than `passes.stepdown`
 (without one, the floor in one pass), to its
 floor: the bottom given, or else the lowest picked point in each area, so pockets
-picked at different depths each go to theirs, or the part's bottom. A top or
+picked at different depths each go to theirs, or the part's bottom. Floors of a
+pocket (and of a 2D adaptive's) that touch, a stepped pocket's or an island's
+top and the floor round it, are cleared together down to the highest of them,
+then the lower ones from there down to their own, where the faces picked are
+all the floor there is; a profile goes to the lowest. A top or
 bottom measured from the selection (`ref = "selection"`) is each area's own: the highest or lowest point picked in it, plus the
 offset, so `bottom = { ref = "selection", offset = -0.5 }` cuts half a millimetre
 under every picked loop. A pocket clearing or facing operation measures one from all its

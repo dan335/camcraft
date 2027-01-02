@@ -107,3 +107,19 @@ backwards compatibility while camcraft is in very early development
 - A start point chosen by the person.
 - Chamfering with a V-bit beside an edge: a V-bit profiles only on the line.
 - Rest machining: a pocket cuts its whole area at every level, air included.
+
+## Amended 2027-01-01
+
+**Floors that touch each go to their own.** A pocket's picked floors were
+joined seen from above, and the whole cut to the lowest point picked: two
+floors of a stepped pocket, or an island's top with the floor round it, were
+one area, and the higher was cut down to the lower, which the check of the
+part refused (4 mm into the part, on a pocket 8 and 12 mm deep). Such an area
+now goes as far as its highest floor, and what lies lower is an area of its
+own from there down, cut after it, and so on. Only level faces are floors, and
+only where they are all there is of the area on the part: with a sloped face
+or a loop of edges among them nothing says how deep the rest goes, and the
+area goes to the lowest pick as before. 2D adaptive does the same, and so
+keeps apart two pockets at different depths that open to one side and join
+outside the part. A profile, which cuts only along the outline, still goes to
+the lowest.
