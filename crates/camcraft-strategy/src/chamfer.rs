@@ -459,19 +459,11 @@ pub fn chamfer(
                 read_wall(&pass, e, (out, out + p.width), w, p, &mut report.walls);
             pass = started;
             for line in &first {
-                path.link_to(
-                    line.start,
-                    Rate::CUT,
-                    Facts {
-                        closed: Some(false),
-                        ..facts
-                    },
-                )?;
-                match p.lift {
-                    Some(lift) => cut_clear(line, lift, p, &mut path, &mut report)?,
-                    None => line.cut_into(&mut path, MoveRole::Cut, Rate::CUT)?,
-                }
-                report.passes += 1;
+                let facts = Facts {
+                    closed: Some(false),
+                    ..facts
+                };
+                cut_pass(line, facts, p, &mut path, &mut report)?;
             }
         }
         if closed && p.overlap > 0.0 {
@@ -497,12 +489,7 @@ pub fn chamfer(
         if p.lead > 0.0 {
             whole.pieces.push(Piece::Line { to: lead_to });
         }
-        path.link_to(whole.start, Rate::CUT, facts)?;
-        match p.lift {
-            Some(lift) => cut_clear(&whole, lift, p, &mut path, &mut report)?,
-            None => whole.cut_into(&mut path, MoveRole::Cut, Rate::CUT)?,
-        }
-        report.passes += 1;
+        cut_pass(&whole, facts, p, &mut path, &mut report)?;
     }
     Ok((path, report))
 }
@@ -566,44 +553,46 @@ fn read_wall(
     (line(started_at(&points, i, t, DVec3::lerp), true), first)
 }
 
-/// `pass` cut into `path`, lifted where `lift` says the tool must be higher
-/// to keep its clearance: as it is where it need not be anywhere, else as
-/// points along it, each at least as high as it must be.
-fn cut_clear(
+/// `pass` linked to and cut into `path`, lifted where [`ChamferParams::lift`]
+/// says the tool must be higher to keep its clearance: as it is where it need
+/// not be anywhere, else as points along it, its start among them, each at
+/// least as high as it must be.
+fn cut_pass(
     pass: &Curve,
-    lift: &(dyn Fn(DVec2) -> Option<f64> + Sync),
+    facts: Facts,
     p: &ChamferParams<'_>,
     path: &mut RatedPath,
     report: &mut ChamferReport,
 ) -> Result<(), ChamferError> {
-    let step = (p.radius * 0.25).max(p.tolerance);
-    let points = points_along(pass, step, p.tolerance);
-    let raised: Vec<DVec3> = points
-        .iter()
-        .map(|q| match lift(q.truncate()) {
-            Some(z) if z > q.z => DVec3::new(q.x, q.y, z),
-            _ => *q,
-        })
-        .collect();
-    let mut was = false;
-    let mut lifted = 0;
-    for (q, r) in points.iter().zip(&raised) {
-        let up = r.z > q.z + p.tolerance;
-        if up && !was {
-            lifted += 1;
+    report.passes += 1;
+    if let Some(lift) = p.lift {
+        let step = (p.radius * 0.25).max(p.tolerance);
+        let points = points_along(pass, step, p.tolerance);
+        let mut raised = Vec::with_capacity(points.len());
+        let (mut was, mut lifted) = (false, 0);
+        for q in points {
+            let z = lift(q.truncate()).map_or(q.z, |z| z.max(q.z));
+            let up = z > q.z + p.tolerance;
+            lifted += u64::from(up && !was);
+            was = up;
+            raised.push(DVec3::new(q.x, q.y, z));
         }
-        was = up;
-    }
-    report.lifted += lifted;
-    if lifted == 0 {
-        pass.cut_into(path, MoveRole::Cut, Rate::CUT)?;
-        return Ok(());
-    }
-    for r in raised.iter().skip(1) {
-        if path.end().is_none_or(|e| e.distance(*r) > 1e-9) {
-            path.feed_to(*r, MoveRole::Cut, Rate::CUT)?;
+        if lifted > 0 {
+            report.lifted += lifted;
+            let mut raised = raised.into_iter();
+            if let Some(start) = raised.next() {
+                path.link_to(start, Rate::CUT, facts)?;
+            }
+            for r in raised {
+                if path.end().is_none_or(|e| e.distance(r) > 1e-9) {
+                    path.feed_to(r, MoveRole::Cut, Rate::CUT)?;
+                }
+            }
+            return Ok(());
         }
     }
+    path.link_to(pass.start, Rate::CUT, facts)?;
+    pass.cut_into(path, MoveRole::Cut, Rate::CUT)?;
     Ok(())
 }
 

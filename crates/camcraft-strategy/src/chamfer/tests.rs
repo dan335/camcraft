@@ -240,6 +240,29 @@ fn the_clearance_lifts_the_tool_where_it_must() {
     assert_eq!(kept.moves(), plain.moves());
 }
 
+/// Where the clearance holds the tool up at the start of a pass, it comes down
+/// no lower than that there: the move to the start is lifted with the rest.
+#[test]
+fn the_start_of_a_pass_is_lifted_too() {
+    // The lead starts 1.1 mm left of the square's lower left corner.
+    let lift = |p: DVec2| (p.x < -6.0).then_some(-1.0);
+    let p = ChamferParams {
+        lift: Some(&lift),
+        ..params()
+    };
+    let edge = ChamferEdge {
+        curve: square(0.0),
+        part_on_left: true,
+    };
+    let (path, _) = chamfer(&[edge], &p).unwrap();
+    let start = path.moves()[0];
+    assert!(start.to.x < -6.0, "{}", start.to);
+    for m in path.moves() {
+        let least = lift(m.to.truncate()).unwrap_or(f64::MIN);
+        assert!(m.to.z >= least, "{:?} at {}", m.role, m.to);
+    }
+}
+
 /// A closed edge's pass goes on past its start by the finishing overlap; the
 /// edges are cut nearest next unless their order is kept.
 #[test]
