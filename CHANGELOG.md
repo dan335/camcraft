@@ -86,6 +86,10 @@ Fixed in what is cut:
   could run down beside it, and the job then failed CC106.
 - A hole that starts the rapid clearance above the stock no longer fails CC202 over
   a rounding of a millionth of a millimetre.
+- Two picked pocket floors that touch only at a corner are each cut to their own
+  height. The higher one was cut down to the lower.
+- A 2D Pocket or 2D Adaptive says how many of the picked floors the tool is too wide
+  for (CC207). They were left with nothing said.
 - In a program in inches, a small arc could be written in a way a GRBL control
   refuses (error 33) and stops at. Programs in inches you posted before show as
   out of date once. Another program in inches could be refused as not reading back
