@@ -2987,3 +2987,64 @@ fn every_setup_keeps_in_the_documents_keep() {
     doc.state_mut(&name);
     assert!(Arc::ptr_eq(doc.setups[&name].store.kept_in(), &doc.keep));
 }
+
+/// What the Checks window says of `state`, standing as `status`.
+fn checks_said(state: &mut SetupState, status: Status) -> String {
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
+    let h = egui_kittest::Harness::builder().build_ui(|ui| {
+        let _ = crate::playback::checks(ui, state, status);
+    });
+    h.query_all_by(|n| n.label().is_some() || n.value().is_some())
+        .flat_map(|n| {
+            let n = n.accesskit_node();
+            [n.label(), n.value()]
+        })
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The Checks window says that nothing is wrong only of a whole run that
+/// stands: one still being made, or stopped, is not checked, and one cut back
+/// by an edit has no checks.
+#[test]
+fn checks_pass_only_a_run_that_was_checked() {
+    const FINE: &str = "No problems found.";
+    let (mut doc, dir) = quick_example();
+    let (ran, scene) = ran_zero(&doc.job, &dir).unwrap();
+    let seq = start(&mut doc, "top");
+    doc.finished(seq, Ok((ran.clone(), scene.clone())));
+    let state = doc.setups.get_mut("top").unwrap();
+    let said = checks_said(state, Status::Verified);
+    assert!(said.contains(FINE) && said.contains("passed"), "{said}");
+
+    for (status, why) in [
+        (Status::Running, "Still generating"),
+        (Status::Stopped, "stopped"),
+        (Status::Failed, "failed"),
+    ] {
+        let seq = start(&mut doc, "top");
+        let mut so_far = ran.clone();
+        so_far.finished = false;
+        so_far.checks = Default::default();
+        doc.so_far(seq, so_far, scene.clone());
+        let said = checks_said(doc.setups.get_mut("top").unwrap(), status);
+        assert!(!said.contains(FINE), "{status:?}: {said}");
+        assert!(said.contains(why), "{status:?}: {said}");
+    }
+
+    // Changed since: what was found stands as what was found then.
+    let seq = start(&mut doc, "top");
+    doc.finished(seq, Ok((ran, scene)));
+    let state = doc.setups.get_mut("top").unwrap();
+    let said = checks_said(state, Status::Stale);
+    assert!(
+        !said.contains(FINE) && said.contains("has changed since"),
+        "{said}"
+    );
+    let seq = start(&mut doc, "top");
+    doc.finished(seq, ran_zero(&doc.job, &dir));
+    let state = doc.setups.get_mut("top").unwrap();
+    state.trim_run(1);
+    assert!(state.ran.as_ref().unwrap().ran.checks.groups.is_empty());
+}

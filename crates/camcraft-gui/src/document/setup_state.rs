@@ -729,7 +729,9 @@ impl SetupState {
             return;
         }
         if kept < ran.ran.result.operations.len() {
+            // What was checked was the whole of it.
             ran.ran.finished = false;
+            ran.ran.checks = Default::default();
         }
         let result = &mut ran.ran.result;
         result.operations.truncate(kept);

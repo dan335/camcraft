@@ -1111,6 +1111,7 @@ impl App {
                     return;
                 };
                 of = Some((doc.id, name.clone()));
+                let status = doc.status(&name);
                 let state = doc.setup_state_mut(&name);
                 if state.ran.is_none() {
                     ui.label(widgets::hint_text(format!(
@@ -1121,7 +1122,7 @@ impl App {
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
-                        focus = playback::checks(ui, state);
+                        focus = playback::checks(ui, state, status);
                     });
             });
         self.checks_open = open;

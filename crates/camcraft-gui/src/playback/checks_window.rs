@@ -2,22 +2,28 @@
 //! failures first and then the warnings, each as its sentence with a button
 //! that shows the place when it is at a move, and its code small at the end;
 //! the notes and the passes folded away under one line. When nothing failed
-//! and nothing warns, one line says so.
+//! and nothing warns, one line says so. A run that is not whole has not been
+//! checked, and one its setup has changed since was checked as it was: each
+//! says so, and neither is said to have passed.
 
 use camcraft_session::Warned;
 use camcraft_session::checks::{Finding, Group, Level};
 use eframe::egui;
 
 use super::{finding_segment, go_to_move};
-use crate::document::SetupState;
+use crate::document::{SetupState, Status};
 use camcraft_ui::theme;
 use camcraft_ui::widgets::{self, hint_text};
 
-/// What the checks found for this setup's run, failures first; showing a finding
-/// that is at a move goes there. Returns a point to bring the camera in on, and
-/// how far round it to show.
-pub fn checks(ui: &mut egui::Ui, state: &mut SetupState) -> Option<super::GoneTo> {
+/// What the checks found for this setup's run, which stands as `status` says,
+/// failures first; showing a finding that is at a move goes there. Returns a
+/// point to bring the camera in on, and how far round it to show.
+pub fn checks(ui: &mut egui::Ui, state: &mut SetupState, status: Status) -> Option<super::GoneTo> {
     let ran = state.ran.as_ref()?;
+    let checked = ran.ran.finished;
+    if let Some(said) = not_as_it_stands(status, checked) {
+        widgets::hint(ui, said);
+    }
     let checks = &ran.ran.checks;
     let scene = &ran.scene;
     // The one count the dock and the tree take theirs from.
@@ -56,8 +62,17 @@ pub fn checks(ui: &mut egui::Ui, state: &mut SetupState) -> Option<super::GoneTo
             .collect()
     };
     let (notes, passed) = (of(Level::Note), of(Level::Pass));
-    if failed == 0 && look.warnings.is_empty() {
-        ui.colored_label(widgets::Level::Ok.color(), "No problems found.");
+    match status {
+        Status::Verified => {
+            ui.colored_label(widgets::Level::Ok.color(), "No problems found.");
+        }
+        Status::Refused if failed == 0 => {
+            ui.colored_label(
+                widgets::Level::Err.color(),
+                "It did not pass its checks. Do not run this program.",
+            );
+        }
+        _ => {}
     }
     let mut go = None;
     for &(group, f) in &look.failures {
@@ -81,6 +96,9 @@ pub fn checks(ui: &mut egui::Ui, state: &mut SetupState) -> Option<super::GoneTo
             }
         }
     }
+    if !checked {
+        return go_to_move(state, go?);
+    }
     egui::CollapsingHeader::new(folded(notes.len(), passed.len()))
         .id_salt("passed")
         .show(ui, |ui| {
@@ -98,6 +116,24 @@ pub fn checks(ui: &mut egui::Ui, state: &mut SetupState) -> Option<super::GoneTo
             }
         });
     go_to_move(state, go?)
+}
+
+/// What is said first of a run that is not the setup's as it stands, `status`:
+/// that it is not checked, where it was not `checked`, or that what follows
+/// was found before the setup changed.
+fn not_as_it_stands(status: Status, checked: bool) -> Option<&'static str> {
+    Some(match status {
+        Status::NotRun | Status::Verified | Status::Warnings | Status::Refused => return None,
+        _ if checked => {
+            "The setup has changed since these checks were made. Generate it to check it again."
+        }
+        Status::Running => "Still generating. It is checked once every operation is made.",
+        Status::Stopped => {
+            "Generating was stopped, so this is not checked. Generate it to check it."
+        }
+        Status::Failed => "Generating failed, so this is not checked.",
+        Status::Stale => "Not every operation is generated, so this is not checked yet.",
+    })
 }
 
 /// The line the notes and the passes are folded under: how many of each.
