@@ -18,7 +18,7 @@
 
 use eframe::egui;
 
-use crate::document::{SetupState, SetupView, playing_back};
+use crate::document::{SetupState, SetupView, op_bit, playing_back};
 use crate::playback::{look, thousands};
 use camcraft_ui::field::choice;
 use camcraft_ui::help::Help;
@@ -324,7 +324,20 @@ fn toolpaths(ui: &mut egui::Ui, view: &mut SetupView, scene: &Scene, back: bool)
         ui.add_space(4.0);
         for (i, op) in scene.ops.iter().enumerate() {
             legend_row(ui, op.count, |ui| {
-                bit(ui, &mut view.view.ops, i, format!("{}. {}", i + 1, op.name));
+                let name = format!("{}. {}", i + 1, op.name);
+                if op_bit(i) == 0 {
+                    // Past those the view can leave out.
+                    ui.label(name);
+                    return;
+                }
+                let mut on = !view.hidden.contains(&op.name);
+                if choice::toggle(ui, &mut on, name).changed() {
+                    if on {
+                        view.hidden.remove(&op.name);
+                    } else {
+                        view.hidden.insert(op.name.clone());
+                    }
+                }
             });
         }
     }

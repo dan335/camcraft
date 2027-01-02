@@ -17,9 +17,9 @@ fn vs(@builtin(vertex_index) vi: u32, l: LineIn) -> LineOut {
     let kind_on = ((f.masks.x >> l.kind) & 1u) == 1u;
     let is_move = l.kind < MOVE_KINDS;
     // The one operation shown alone, if there is one; otherwise by the mask,
-    // operations past its 32 always.
-    let by_mask = l.op >= 32u || ((f.masks.y >> l.op) & 1u) == 1u;
-    let op_on = select(by_mask, l.op + 1u == f.masks.w, f.masks.w != 0u);
+    // operations past its 128 always.
+    let by_mask = l.op >= 128u || ((f.ops[(l.op / 32u) & 3u] >> (l.op % 32u)) & 1u) == 1u;
+    let op_on = select(by_mask, l.op + 1u == f.masks.y, f.masks.y != 0u);
     // A line on a face of the block, as the grain on its underside, seen from
     // an eye: drawn a thousandth of the way to the eye, which is where it is on
     // the screen and just in front of the face it lies on. The pull below is

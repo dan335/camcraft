@@ -55,7 +55,7 @@ fn off_the_view_is_as_designed_and_on_it_is_cut_to_the_playhead() {
     assert!(c.view.part && c.view.stock && c.view.roles != 0);
     assert_eq!(
         (c.view.shown, c.view.ops),
-        (whole, u32::MAX),
+        (whole, u128::MAX),
         "all, in full"
     );
     assert_eq!(
@@ -69,7 +69,7 @@ fn off_the_view_is_as_designed_and_on_it_is_cut_to_the_playhead() {
     assert_eq!(c.view.shown, 3, "as far as the playhead");
     assert_eq!(
         c.view.ops,
-        u32::MAX,
+        u128::MAX,
         "every operation, whatever is selected"
     );
     assert!(c.view.cutter.is_some());
@@ -339,4 +339,24 @@ fn simulate_can_be_switched_on_only_with_a_run_to_show() {
     doc.simulate(true);
     doc.select(Selection::Model(doc.job.models[0].name.clone()));
     assert!(doc.can_simulate(), "on, it can be switched off");
+}
+
+/// An operation left out of the toolpaths is the same one wherever in the
+/// order it goes.
+#[test]
+fn a_hidden_operation_stays_hidden_where_it_is_moved_to() {
+    let mut doc = generated();
+    let state = doc.setups.get_mut("top").unwrap();
+    let name = state.ran.as_ref().unwrap().scene.ops[1].name.clone();
+    state.view.hidden.insert(name);
+    assert_eq!(content(state, None, true).view.ops, !0b10);
+    state.ran.as_mut().unwrap().scene.ops.swap(0, 1);
+    assert_eq!(content(state, None, true).view.ops, !0b01);
+
+    // Renamed, in the run that stands and in the next, which names it anew.
+    doc.rename_operation("top", 1, "last").unwrap();
+    let state = doc.setups.get_mut("top").unwrap();
+    assert_eq!(content(state, None, true).view.ops, !0b01);
+    state.ran.as_mut().unwrap().scene.ops[0].name = "last".into();
+    assert_eq!(content(state, None, true).view.ops, !0b01);
 }

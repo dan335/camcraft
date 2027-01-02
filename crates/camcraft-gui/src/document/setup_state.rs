@@ -1,6 +1,7 @@
 //! What a setup keeps that is not in the job: its last run, how it is laid out,
 //! and how it is being looked at and played.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -134,8 +135,11 @@ pub struct SetupView {
     pub show_cutter: bool,
     /// What each look shows of the part and the toolpaths.
     pub looks: Looks,
-    /// What to draw.
+    /// What to draw, but for which operations ([`SetupView::ops_shown`]).
     pub view: View,
+    /// The operations whose toolpaths are not drawn, by name: each stays
+    /// hidden wherever in the order it is moved to.
+    pub hidden: BTreeSet<String>,
     /// The operations the analysis reads.
     pub picked: crate::analyze::Picked,
     /// The machine whose run is shown, where the setup is written for more
@@ -250,11 +254,29 @@ impl Default for SetupView {
                 stock: true,
                 ..View::default()
             },
+            hidden: BTreeSet::new(),
             picked: crate::analyze::Picked::default(),
             run_on: None,
             left_bounds: None,
         }
     }
+}
+
+impl SetupView {
+    /// The operations of `scene` drawn, a bit each in its order
+    /// ([`View::ops`]).
+    pub fn ops_shown(&self, scene: &Scene) -> u128 {
+        let hidden = scene.ops.iter().enumerate();
+        hidden
+            .filter(|(_, op)| self.hidden.contains(&op.name))
+            .fold(u128::MAX, |shown, (i, _)| shown & !op_bit(i))
+    }
+}
+
+/// Operation `i`'s bit of [`View::ops`]: none past its last.
+pub fn op_bit(i: usize) -> u128 {
+    let i = u32::try_from(i).unwrap_or(u32::MAX);
+    1u128.checked_shl(i).unwrap_or(0)
 }
 
 /// A setup's run in flight.
@@ -649,7 +671,7 @@ impl SetupState {
             Some(_) => view.at = Playhead::at(end),
             None => {
                 view.at = Playhead::default();
-                view.view.ops = u32::MAX;
+                view.hidden.clear();
             }
         }
     }

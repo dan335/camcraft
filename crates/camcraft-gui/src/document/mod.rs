@@ -198,7 +198,7 @@ pub use replace::{At, NewNumber, NewTool, Replaced, Replacing, Speeds, cut_setti
 use run::waiting_for;
 pub use run::{OpStatus, Status, nothing_to_generate};
 pub use setup_state::{
-    Halt, Look, OpWork, RanSetup, Ready, Running, SetupState, SetupView, Shown, Transport,
+    Halt, Look, OpWork, RanSetup, Ready, Running, SetupState, SetupView, Shown, Transport, op_bit,
     out_of_date, paths_fit, playing_back,
 };
 #[cfg(test)]

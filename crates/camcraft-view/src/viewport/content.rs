@@ -122,10 +122,10 @@ pub struct View {
     pub tabs: bool,
     /// Bit per role, in [`crate::roles::ROLES`] order.
     pub roles: u32,
-    /// Bit per operation, from zero. Operations past 32 are always shown.
-    pub ops: u32,
+    /// Bit per operation, from zero. Operations past 128 are always shown.
+    pub ops: u128,
     /// The one operation shown, whatever `ops` says: setting up, the one
-    /// selected, which may be past 32.
+    /// selected, which may be past 128.
     pub only: Option<usize>,
     /// Segments shown, in machine order.
     pub shown: usize,
@@ -144,7 +144,7 @@ impl Default for View {
             fixtures: true,
             tabs: true,
             roles: u32::MAX,
-            ops: u32::MAX,
+            ops: u128::MAX,
             only: None,
             shown: usize::MAX,
             cutter: None,

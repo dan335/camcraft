@@ -26,7 +26,9 @@ use camcraft_toolpath::path::position::Position;
 use eframe::egui;
 use glam::DVec3;
 
-use crate::document::{Look, Selection, SetupState, Shown, paths_fit, playing_back};
+use crate::document::{
+    Look, RanSetup, Selection, SetupState, Shown, op_bit, paths_fit, playing_back,
+};
 use crate::from_run::live::{Goal, LiveStock};
 use camcraft_ui::theme;
 use camcraft_view::scene::{Playhead, Scene, Steep};
@@ -283,16 +285,12 @@ pub fn content(state: &SetupState, only: Option<usize>, on: bool) -> Content<'_>
         toolpaths: show_paths,
     } = view.looks.of(look(state, on));
     let (shown, ops, only) = if back {
-        (view.at.shown, view.view.ops, None)
+        let shown = |r: &RanSetup| view.ops_shown(&r.scene);
+        (view.at.shown, scene.map_or(u128::MAX, shown), None)
     } else {
         // Setting up: the toolpaths of the operation shown alone, or of the
         // whole setup.
-        let ops = only.map_or(u32::MAX, |i| {
-            u32::try_from(i)
-                .ok()
-                .and_then(|i| 1u32.checked_shl(i))
-                .unwrap_or(0)
-        });
+        let ops = only.map_or(u128::MAX, op_bit);
         let all = scene.map_or(0, |r| r.scene.segments.len());
         (all, ops, only)
     };
@@ -354,18 +352,18 @@ mod tests {
     use super::*;
 
     /// Setting up with an operation shown, its toolpaths alone, however far
-    /// down the setup it is: past the 32 operations the mask holds too; with
+    /// down the setup it is: past the 128 operations the mask holds too; with
     /// none, the setup's. Which operation is shown is the document's to say
     /// ([`crate::document::Document::shown_operation`]), not the selection's.
     #[test]
     fn a_shown_operation_shows_alone_wherever_it_is() {
         let state = SetupState::new(&Default::default());
         for on in [false, true] {
-            for i in [0, 31, 32, 40] {
+            for i in [0, 31, 32, 127, 128, 140] {
                 assert_eq!(content(&state, Some(i), on).view.only, Some(i));
             }
             assert_eq!(content(&state, None, on).view.only, None);
-            assert_eq!(content(&state, None, on).view.ops, u32::MAX);
+            assert_eq!(content(&state, None, on).view.ops, u128::MAX);
         }
     }
 }

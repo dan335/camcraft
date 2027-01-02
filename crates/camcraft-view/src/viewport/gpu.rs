@@ -43,6 +43,7 @@ struct FrameUniforms {
     view_proj: [[f32; 4]; 4],
     viewport: [f32; 4],
     masks: [u32; 4],
+    ops: [u32; 4],
     eye: [f32; 4],
     sight: [f32; 4],
     shading: [u32; 4],
@@ -605,10 +606,14 @@ impl Gpu {
     /// The rest was written when they were made.
     fn write_uniforms(&mut self, rs: &RenderState, input: &FrameInput) {
         let view = input.view;
+        // Cut off at 32 bits: the next of the four takes those after them.
+        #[allow(clippy::cast_possible_truncation)]
+        let ops = [0, 32, 64, 96].map(|from| (view.ops >> from) as u32);
         let frame = FrameUniforms {
             view_proj: input.view_proj.to_cols_array_2d(),
             viewport: [input.pixels[0], input.pixels[1], input.line_width, 2e-4],
-            masks: [kinds_shown(&view), view.ops, 0, only_op(&view)],
+            masks: [kinds_shown(&view), only_op(&view), 0, 0],
+            ops,
             eye: input.eye.extend(1.0).to_array(),
             sight: match input.sight {
                 Some((forward, length)) => forward.extend(length).to_array(),
@@ -794,6 +799,10 @@ pub(super) mod tests {
         assert_eq!(
             offset("masks"),
             Some(std::mem::offset_of!(FrameUniforms, masks))
+        );
+        assert_eq!(
+            offset("ops"),
+            Some(std::mem::offset_of!(FrameUniforms, ops))
         );
         assert_eq!(
             offset("sight"),

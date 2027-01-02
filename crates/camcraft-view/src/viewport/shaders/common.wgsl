@@ -2,9 +2,11 @@ struct Frame {
     view_proj: mat4x4<f32>,
     // Viewport width and height in pixels, line width in pixels, depth pull.
     viewport: vec4<f32>,
-    // Visible kinds of line (a bit each), visible operations (a bit each), none,
-    // and one more than the one operation shown alone (zero for none).
+    // Visible kinds of line (a bit each), and one more than the one operation
+    // shown alone (zero for none).
     masks: vec4<u32>,
+    // Visible operations, a bit each.
+    ops: vec4<u32>,
     // Where the eye is.
     eye: vec4<f32>,
     // Looking orthographically, which way the view looks, and how far back from

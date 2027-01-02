@@ -852,6 +852,12 @@ impl Document {
             op.name.clone_from(&to);
         }
         self.job.rename_operation_refs(setup, &from, &to);
+        // Left out of the toolpaths as its run named it, and as the next will.
+        if let Some(state) = self.setups.get_mut(setup)
+            && state.view.hidden.contains(&from)
+        {
+            state.view.hidden.insert(to);
+        }
         Ok(())
     }
 
