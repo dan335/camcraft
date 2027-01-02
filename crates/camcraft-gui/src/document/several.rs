@@ -9,7 +9,7 @@
 //!
 //! [decision 0116]: ../../../../docs/decisions/0116-several-rows-selected.md
 
-use super::{Document, Level, Selection, not_duplicated};
+use super::{Carry, Document, Level, Selection, not_duplicated};
 
 /// Rows of one kind under one parent: those that may be selected together.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -431,7 +431,13 @@ impl Document {
             Selection::Stock(l, n) => {
                 self.duplicate_stock(l, n);
             }
-            Selection::Operation(setup, i) => self.duplicate_operation(setup, *i),
+            Selection::Operation(setup, i) => {
+                let refused = self.operation_carry_refused((setup, *i), setup, Carry::Copy);
+                if let Some(why) = refused {
+                    return Some(Err(format!("The operation was not duplicated: {why}.")));
+                }
+                self.duplicate_operation(setup, *i);
+            }
             Selection::Fixture(setup, f) => {
                 if let Some(copy) = self.duplicate_fixture(setup, f) {
                     self.select(Selection::Fixture(setup.clone(), copy));

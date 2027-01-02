@@ -412,6 +412,27 @@ impl Document {
 
     // ---- operations -------------------------------------------------------------
 
+    /// Why operation `index` of setup `from` cannot be moved, or copied where
+    /// `carry` says so, to setup `to`, its own or another, if it cannot: it
+    /// bores the holes for another setup's pins, and the job keeps one that
+    /// does, in the setup that one starts from.
+    pub fn operation_carry_refused(
+        &self,
+        (from, index): (&str, usize),
+        to: &str,
+        carry: Carry,
+    ) -> Option<String> {
+        if from == to && carry == Carry::Move {
+            return None;
+        }
+        let op = self.setup(from)?.operations.get(index)?;
+        let located = op.locates.as_deref()?;
+        Some(format!(
+            "it bores the holes for the pins '{located}' is located on, and '{located}' needs \
+             them once, here"
+        ))
+    }
+
     /// Move operation `from` of setup `from_setup` to place `to` of setup
     /// `to_setup`, or put a copy of it there, where `carry` says
     /// ([`Document::move_operation_to`] for a move): a copy under its own name
@@ -431,6 +452,13 @@ impl Document {
             return false;
         };
         if self.setup(to_setup).is_none() {
+            return false;
+        }
+        if let Some(why) = self.operation_carry_refused((from_setup, from), to_setup, carry) {
+            self.note(
+                Level::Warn,
+                format!("Operation '{}' stayed: {why}.", op.name),
+            );
             return false;
         }
         self.checkpoint();

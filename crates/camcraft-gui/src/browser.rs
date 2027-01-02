@@ -1411,7 +1411,7 @@ fn setup_groups(
                     )));
             }
             if let Some(edit) = drag::drop_on(ui, line, |what, after, carry| {
-                drag::onto_operation((name, i), what, (after, carry))
+                drag::onto_operation((name, i), what, (after, carry), d)
             }) {
                 edits.borrow_mut().push(edit);
             }
@@ -1912,13 +1912,21 @@ fn operation_menu(
         ui.close();
     }
     ui.separator();
-    item(ui, "Duplicate", edits, || {
-        alone_or_all(
-            d,
-            &row,
-            || Edit::DuplicateOperation(name.to_string(), i),
-            Edit::DuplicateSelected,
-        )
+    let refused = d.operation_carry_refused((name, i), name, Carry::Copy);
+    ui.add_enabled_ui(refused.is_none(), |ui| {
+        let r = ui.button("Duplicate");
+        if r.clicked() {
+            edits.borrow_mut().push(alone_or_all(
+                d,
+                &row,
+                || Edit::DuplicateOperation(name.to_string(), i),
+                Edit::DuplicateSelected,
+            ));
+            ui.close();
+        }
+        if let Some(why) = refused {
+            r.on_disabled_hover_text(why);
+        }
     });
     item(ui, "Move up", edits, || {
         Edit::MoveOperation(name.to_string(), i, -1)
@@ -1944,7 +1952,8 @@ fn operation_menu(
                     to: (setup.clone(), *count),
                     carry,
                 };
-                (setup.clone(), Ok(edit))
+                let refused = d.operation_carry_refused((name, i), setup, carry);
+                (setup.clone(), refused.map_or(Ok(edit), Err))
             },
             edits,
         );

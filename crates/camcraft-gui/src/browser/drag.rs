@@ -436,11 +436,16 @@ pub(super) fn onto_setup(
                 edit: Edit::MoveSetupTo(s.clone(), to),
             })
         }
-        Dragged::Operation(from, i) => Some(Drop::Into(Edit::CarryOperation {
-            from: (from.clone(), *i),
-            to: (setup.to_string(), count),
-            carry,
-        })),
+        Dragged::Operation(from, i) => {
+            Some(match d.operation_carry_refused((from, *i), setup, carry) {
+                Some(why) => Drop::Refused(why),
+                None => Drop::Into(Edit::CarryOperation {
+                    from: (from.clone(), *i),
+                    to: (setup.to_string(), count),
+                    carry,
+                }),
+            })
+        }
         Dragged::Layout(l) => Some(match d.place_refused(setup, l) {
             Some(why) => Drop::Refused(why),
             None => Drop::Into(Edit::PlaceLayout(setup.to_string(), l.clone())),
@@ -455,10 +460,14 @@ pub(super) fn onto_operation(
     (setup, index): (&str, usize),
     what: &Dragged,
     (after, carry): (bool, Carry),
+    d: &Document,
 ) -> Option<Drop> {
     let Dragged::Operation(from_setup, from) = what else {
         return None;
     };
+    if let Some(why) = d.operation_carry_refused((from_setup, *from), setup, carry) {
+        return Some(Drop::Refused(why));
+    }
     let gap = index + usize::from(after);
     let to = if from_setup == setup && carry == Carry::Move {
         to_in_list(*from, index, after)?

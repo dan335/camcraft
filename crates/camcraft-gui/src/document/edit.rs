@@ -837,7 +837,8 @@ impl Document {
         Ok(())
     }
 
-    /// A copy of an operation, after it.
+    /// A copy of an operation, after it: of one that may have one
+    /// ([`Document::operation_carry_refused`]).
     pub fn duplicate_operation(&mut self, setup: &str, index: usize) {
         let Some(s) = self.setup_mut(setup) else {
             return;
@@ -853,16 +854,18 @@ impl Document {
         self.select(Selection::Operation(setup.to_string(), index + 1));
     }
 
-    /// Delete an operation. One boring pin holes takes the pins with it: the
-    /// setup located on them is located by the edges (decision 0125), or the
-    /// job would add the holes again.
+    /// Delete an operation. The one boring a setup's pin holes takes the pins
+    /// with it: the setup located on them is located by the edges (decision
+    /// 0125), or the job would add the holes again.
     pub fn remove_operation(&mut self, setup: &str, index: usize) {
         if let Some(s) = self.setup_mut(setup)
             && index < s.operations.len()
         {
             let gone = s.operations.remove(index);
+            let others_bore = s.operations.iter().any(|o| o.locates == gone.locates);
             self.job.remove_operation_refs(setup, &gone.name);
             if let Some(located) = gone.locates.as_deref()
+                && !others_bore
                 && let Some(l) = self.setup_mut(located)
             {
                 l.locate = camcraft_job::Locate::Edges;

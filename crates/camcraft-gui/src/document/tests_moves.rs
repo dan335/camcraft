@@ -375,3 +375,62 @@ fn setups_layouts_and_models_are_put_in_order() {
     assert_eq!(doc.job.layouts[0].name, "Layout 1");
     assert_eq!(doc.job.models[0].name, "p");
 }
+
+/// Two-sides with its bottom located on pins, which its top bores: the job,
+/// and which operation of the top bores them.
+fn on_pins() -> (Document, usize) {
+    let doc = two_sides(|job| {
+        job.setups[1].locate = camcraft_job::Locate::Pins(camcraft_job::Pins::default());
+        job.keep_pin_holes();
+    });
+    let bores = doc.job.setups[0]
+        .operations
+        .iter()
+        .position(|o| o.locates.as_deref() == Some(doc.job.setups[1].name.as_str()));
+    (doc, bores.unwrap())
+}
+
+/// The one operation that bores a setup's pin holes has no copy, and stays in
+/// its setup: each way of copying or carrying it says why and changes
+/// nothing. It is still put in another order, and deleted, the setup on the
+/// pins then located by the edges.
+#[test]
+fn what_bores_pin_holes_is_neither_copied_nor_carried() {
+    let (mut doc, bores) = on_pins();
+    let (top, bottom) = (
+        doc.job.setups[0].name.clone(),
+        doc.job.setups[1].name.clone(),
+    );
+    doc.checkpoint();
+    let before = doc.job.clone();
+    doc.select(Selection::Operation(top.clone(), bores));
+    doc.duplicate_selected();
+    assert_eq!(doc.job, before, "duplicated");
+    let said = doc.log.last().unwrap().1.clone();
+    assert!(said.contains("bores the holes for the pins"), "{said}");
+    for (to, carry) in [
+        (&top, Carry::Copy),
+        (&bottom, Carry::Copy),
+        (&bottom, Carry::Move),
+    ] {
+        assert!(!doc.carry_operation((&top, bores), (to, 0), carry));
+        assert_eq!(doc.job, before, "{carry:?} to {to}");
+    }
+
+    let last = before.setups[0].operations.len() - 1;
+    let to = if bores == 0 { last } else { 0 };
+    assert!(doc.carry_operation((&top, bores), (&top, to), Carry::Move));
+    assert_ne!(doc.job, before);
+    doc.remove_operation(&top, to);
+    doc.job.keep_pin_holes();
+    assert!(
+        doc.job.setups[0]
+            .operations
+            .iter()
+            .all(|o| o.locates.is_none())
+    );
+    assert!(matches!(
+        doc.job.setups[1].locate,
+        camcraft_job::Locate::Edges
+    ));
+}
