@@ -83,36 +83,19 @@ impl Amount {
     /// What it puts into a setting, `measured` where the setting is a length
     /// or a feed, `unit` millimetres in the job's unit: a bare number in a
     /// length or a feed is in the job's unit (a feed, the job's unit a
-    /// minute), and a length is what it is; in any other setting (degrees, a
-    /// count) a bare number is what it is. Anything else measures something
-    /// the setting does not, and is refused with what to write instead: an
-    /// area or one over a length in a length, as `3/4in` is, which divides by
-    /// four inches; and a length or a power of one in a count or an angle
-    /// (decision 0143).
+    /// minute); anything else is what it is, a length in millimetres, or a
+    /// bare number in a setting that is not a length (degrees, a count). What
+    /// divides by a length is refused in a length or a feed, with what to
+    /// write instead: `3/4in` is three over four inches, 0.0295 (decision
+    /// 0143).
     pub fn for_setting(self, measured: bool, unit: f64) -> Result<f64, &'static str> {
         match (measured, self.power) {
             (true, 0) => Ok(self.value * unit),
-            (true, 1) | (false, 0) => Ok(self.value),
             (true, ..0) => Err(
                 "it divides by a length, so it is not a length itself: for three quarters of an \
                  inch, write 3/4 * 1in",
             ),
-            (true, _) => Err(
-                "it multiplies lengths together, so it is not a length itself: give only one of \
-                 them a unit, or divide by a length",
-            ),
-            (false, 1) => Err(
-                "it is a length, and this setting is a plain number: divide it by a length, as in \
-                 tool_diameter / 1mm",
-            ),
-            (false, ..0) => Err(
-                "it divides by a length, and this setting is a plain number: give the number \
-                 divided a unit too, as in 10mm / tool_diameter",
-            ),
-            (false, _) => Err(
-                "it multiplies lengths together, and this setting is a plain number: divide it by \
-                 as many lengths",
-            ),
+            _ => Ok(self.value),
         }
     }
 }

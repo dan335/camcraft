@@ -1,4 +1,4 @@
-# 0143 — A setting takes only what it measures
+# 0143 — A length is not one over a length
 
 **Status:** decided, 2027-01-01. Amends
 [decision 0078](0078-variables-and-the-jobs-unit.md), which refused nothing
@@ -10,18 +10,16 @@ A length unit belongs to the number it is written on, so `1/4in` is one
 divided by four inches: 1 / 101.6 mm, or 0.0098. Put into a length, it was
 taken as 0.0098 mm. A quarter inch of depth became a hundredth of a
 millimetre, with nothing said, typed into a field or kept as a formula. What
-should a setting do with a value that does not measure what it does?
+should a length do with it?
 
 ## Decision
 
-- **A setting that is a length, or a feed,** takes a length, or a bare number,
-  which is in the job's unit as before. An area, or anything over a length, is
-  refused.
-- **Any other setting** (a count, a speed, an angle, a time, a ratio) takes a
-  bare number. A length, or a power of one, is refused: its number would be
-  how many millimetres it is, which changes what it means with no sign of it.
-- Each refusal says what to write instead: `3/4 * 1in`, `tool_diameter / 1mm`,
-  `10mm / tool_diameter`.
+- **A length or a feed refuses what divides by a length,** and says what to
+  write instead: `3/4 * 1in`. It takes a length, or a bare number, which is in
+  the job's unit as before.
+- **Every other odd case stays as decision 0078 has it.** A length put into a
+  count, a speed or an angle is its number in millimetres, so a spindle speed
+  of `200000 / (Math.PI * tool_diameter)` works as it did.
 - A field and a formula answer alike, by one rule
   (`camcraft_job::expr::Amount::for_setting`). A field also reads a bare
   number beside a length as a formula does, in the unit the field shows:
@@ -31,12 +29,13 @@ should a setting do with a value that does not measure what it does?
 
 ## What it costs
 
-A job whose formula relied on a length's number in a count or a speed is
-refused until it says so: `200000 / (Math.PI * tool_diameter)` in a spindle
-speed needs `200000mm` on top, `stock_height / 5` in a count, where the
-height is a length, `stock_height / 5mm`. The check says which setting of
-which operation, and what to write. Such a formula gives the same number once
-mended, and only a job in millimetres gave a sensible one before.
+A length or a feed whose formula divides a bare number by a length, as
+`6000 / tool_diameter` in a feed, is refused until the number has its unit,
+here an area's: `6000mm * 1mm / tool_diameter`. It cannot be told from `1/4in`.
+
+Refusing a length in a count or a speed as well was left out: in a job in
+millimetres such a formula gives the number meant, and jobs that run today
+would stop.
 
 Reading `1/4in` as a quarter inch in a field alone was not done: the same
 text would then be 6.35 mm in a field and refused in a formula.

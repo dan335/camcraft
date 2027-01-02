@@ -498,25 +498,28 @@ fn faults_say_whose_and_where() {
     assert!(faults[0].message.contains("operation's"), "{faults:?}");
 }
 
-/// A formula that comes to something its setting does not measure is
-/// refused, its setting left as it was, and says what to write instead:
-/// `3/4in` divides by four inches, and was 0.0295 mm.
+/// A formula that divides by a length is refused in a length, its setting
+/// left as it was, and says what to write instead: `3/4in` divides by four
+/// inches, and was 0.0295 mm. A speed takes one, and a length, as it did.
 #[test]
-fn a_formula_of_the_wrong_kind_is_refused() {
+fn what_divides_by_a_length_is_refused_in_a_length() {
     let mut job = owners_job(LengthUnit::Mm);
     let op = &mut job.setups[0].operations[0];
     let before = op.clone();
-    for (setting, text, says) in [
-        ("passes.stepover", "3/4in", "3/4 * 1in"),
-        ("passes.stepover", "2in * 3in", "multiplies lengths"),
-        ("passes.rpm", "180mm", "a plain number"),
-        ("passes.rpm", "1000 / 2mm", "divides by a length"),
-    ] {
-        op.expressions = BTreeMap::from([(setting.to_string(), text.to_string())]);
+    op.expressions = BTreeMap::from([("passes.stepover".to_string(), "3/4in".to_string())]);
+    let worked = op.work_out_expressions(None, 0.01);
+    assert_eq!(worked.faults.len(), 1);
+    assert!(
+        worked.faults[0].1.contains("3/4 * 1in"),
+        "{:?}",
+        worked.faults
+    );
+    assert_eq!(op.passes, before.passes);
+    for (text, rpm) in [("180mm", 180), ("36000 / 2mm", 18000)] {
+        op.expressions = BTreeMap::from([("passes.rpm".to_string(), text.to_string())]);
         let worked = op.work_out_expressions(None, 0.01);
-        assert_eq!(worked.faults.len(), 1, "{text}");
-        assert!(worked.faults[0].1.contains(says), "{:?}", worked.faults);
-        assert_eq!(op.passes, before.passes, "{text}");
+        assert!(worked.faults.is_empty(), "{text}: {:?}", worked.faults);
+        assert_eq!(op.passes.rpm, Some(rpm), "{text}");
     }
     // What each says to write is taken.
     for (setting, text, mm) in [
