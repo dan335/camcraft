@@ -3,7 +3,7 @@
 **Status:** decided, 2026-12-08: the owner's list, item 6 (one general tool,
 described once), the design and its six stages. Stage 1 built: a V-bit or
 chamfer mill keeps clear of faces avoided. No program held before it moves;
-one new held job, `fixtures/jobs/v-bit-avoid.camcraft`. · **Milestone:** 0.20.0
+one new held job, `fixtures/jobs/v-bit-avoid.dcpcam`. · **Milestone:** 0.20.0
 
 ## Question
 
@@ -78,7 +78,7 @@ exact drop kept, and no program moving?
 ## Stage 1, as built
 
 - **One construction.** `ball_grown_cone` in
-  `crates/camcraft-core/src/cutter/allowance.rs` builds a cone grown by a
+  `crates/dcpcam-core/src/cutter/allowance.rs` builds a cone grown by a
   ball of `m` as three convex pieces, each a tool the drop-cutter drops
   exactly: its tip grown, a corner-radius tool `m` round and `m` below it;
   its flank moved `m` out, a cone of the same angle whose flat tip is where
@@ -99,7 +99,7 @@ exact drop kept, and no program moving?
   as the three pieces, or, where `m` is nothing, that cone alone, or where
   `m` is less than nothing, that cone shrunk as allowance.rs shrinks one.
 - **A part in groups holds a group's tool as `Grown`**
-  (`crates/camcraft-core/src/cutter/surfaces.rs`). A drop over a group is the
+  (`crates/dcpcam-core/src/cutter/surfaces.rs`). A drop over a group is the
   highest of its pieces' drops; the region at a level takes each piece
   against the group's mesh as its own entry (`LevelReach::grouped`); a seat
   shrunk for a check, or a group's tool grown by the tolerance to ask
@@ -145,7 +145,7 @@ exact drop kept, and no program moving?
   with its wall and plateau avoided 1 mm beside and 0.5 down stops 4 mm from
   the wall, its widest radius and the clearance, cuts nothing avoided and
   goes into no clearance; a group machined with stock of its own is refused.
-- **The held job**, `fixtures/jobs/v-bit-avoid.camcraft`: `ops_3d` roughed
+- **The held job**, `fixtures/jobs/v-bit-avoid.dcpcam`: `ops_3d` roughed
   with an Adaptive, fine levels every half millimetre, then the pocket's
   floor finished by a Parallel at 45°, 1 mm apart, with a 6 mm 90° V-bit,
   its centre kept on the floor, the dome avoided 1 mm beside and 0.5 mm

@@ -67,7 +67,7 @@ line only
 where the lower sheet faces the wall's face at the angle or more, judged
 where they meet.
 
-**Down an upright corner, the linker.** camcraft refuses a cut that falls as
+**Down an upright corner, the linker.** dcpcam refuses a cut that falls as
 steeply as a plunge further than the deepest step cut (CC105); a stretch of a
 line that does is left to the linker, which comes down it at the plunge feed,
 as a parallel pass's is.
@@ -96,7 +96,7 @@ from the dome's ring to the next corner's mitre, past the drafted wall, where
 the roughing's 6 mm flat left material standing between the wall and the
 dome.
 
-A new Pencil of `ops_3d` with the 12 mm ball, posted by `camcraft post` from a
+A new Pencil of `ops_3d` with the 12 mm ball, posted by `dcpcam post` from a
 test build, took four minutes, its simulation and checks included; the part
 is 64,527 triangles, and the grid in the tests above 246,036 nodes at 0.1 mm,
 five drops each. How that divides between finding the lines and the rest was
@@ -107,7 +107,7 @@ not measured.
 Joining the lines through where they meet into long passes, and an order for
 the passes beside them; links that stay down through the roughing's
 leftovers; Up/Down Milling; Link from Inside to Outside and its
-Inside/Outside Direction (camcraft cuts the passes beside the lines from the
+Inside/Outside Direction (dcpcam cuts the passes beside the lines from the
 outermost in); Limit Number of Stepovers off; Minimum Fragment Length and
 Fragment Extension Distance; Fillets; Smoothing; the slope range; Contact
 Point Boundary; Rest Machining. Overthickness, one way and the other way,

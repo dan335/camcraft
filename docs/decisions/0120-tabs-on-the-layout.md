@@ -102,11 +102,11 @@ side its bottom setup rests on.
 
 ## Where it is
 
-`camcraft-core`: `job::Tabs` and `Layout::tabs` (`job/layout.rs`);
+`dcpcam-core`: `job::Tabs` and `Layout::tabs` (`job/layout.rs`);
 `path::tabs`, the solid (`TabBar`), its placing (`place_on_ring`) and the
 lift over it (`lift_over`); `run::tabs::SetupTabs`, worked out once a
 setup; `Fixtures::reach_with` adds the tab solids to what a clearing goes
-round; `SetupResult::tabs` (`TabsHeld`). `camcraft-session`:
+round; `SetupResult::tabs` (`TabsHeld`). `dcpcam-session`:
 `checks::tabs_hold` (CC259, CC260). The app shows them in the layout's
 panel.
 

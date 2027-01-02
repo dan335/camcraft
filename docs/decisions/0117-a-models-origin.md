@@ -105,14 +105,14 @@ to set its origin back to its file's first.
 
 ## Tests
 
-- `camcraft-core` (`a_models_origin_goes_to_its_zero`): `ModelDef::own`
+- `dcpcam-core` (`a_models_origin_goes_to_its_zero`): `ModelDef::own`
   puts a box point and a picked point at 0, 0, 0 after the turn and scale;
   left out, nothing is moved or written; a point that is no number is
   refused.
-- `camcraft-session` (`picks_stay_on_the_model_whatever_its_origin`): a
+- `dcpcam-session` (`picks_stay_on_the_model_whatever_its_origin`): a
   corner and a face picked as drawn are found, the same corner and the same
   face, where the model has them, with no origin, two points of its box and the corner
   itself as its origin, the corner then at 0, 0, 0.
-- The held job `fixtures/jobs/model-origin-corner.camcraft`: a model whose
+- The held job `fixtures/jobs/model-origin-corner.dcpcam`: a model whose
   origin is its box's front-left bottom corner, laid at a position in a
   layout, its program held by its hash.

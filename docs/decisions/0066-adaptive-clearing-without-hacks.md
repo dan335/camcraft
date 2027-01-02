@@ -27,7 +27,7 @@ never goes round on the spot, so nothing has to catch it doing so.
 ## Stage 1: every guard, cap and fallback counted and told
 
 Each place is counted as it is hit, in `Guards`
-(`crates/camcraft-core/src/strategy/adaptive/guards.rs`), kept in
+(`crates/dcpcam-core/src/strategy/adaptive/guards.rs`), kept in
 `AdaptiveReport::guards`, which is what the checks read of an adaptive
 operation (`StrategyDetail::Adaptive`). The run's log has a line for each
 adaptive operation after its own, naming every count that is not nought,
@@ -43,7 +43,7 @@ Stage 2 makes two notes of them, CC247 and CC248, below.
 
 Every place in `strategy/adaptive.rs` and `strategy/adaptive/` that changes
 the path when it is hit, with what it does today and what counts it. Paths
-are under `crates/camcraft-core/src/strategy/`. The last column is the
+are under `crates/dcpcam-core/src/strategy/`. The last column is the
 measured answer to which of them bite: the proof parts (below) and the held
 jobs that hit it, and how often in all.
 
@@ -132,11 +132,11 @@ jobs that hit it, and how often in all.
   whole, in mm² and mm³, on the log line.
 - Outside the scope of these files but reached from them: the slab and fine
   level clamps of `strategy/levels.rs` (10,000), and `deepest_point`'s stop at
-  a million cells (`camcraft-geom`), which says nothing when it stops short.
+  a million cells (`dcpcam-geom`), which says nothing when it stops short.
 
 ## The proof parts
 
-Made up, in code (`crates/camcraft-session/src/proof/parts.rs`), each
+Made up, in code (`crates/dcpcam-session/src/proof/parts.rs`), each
 written as binary STL beside a job that roughs it with 3D adaptive clearing,
 and run as a job file runs. A 6 mm flat, 20 mm of flute, at a load of 1.5
 mm, a quarter of it, unless said; no stock to leave; tolerance 0.05.
@@ -169,12 +169,12 @@ not asked for them.
 
 ## The measurement
 
-`cargo test -p camcraft-session --lib -- --ignored --nocapture proof::baseline`
+`cargo test -p dcpcam-session --lib -- --ignored --nocapture proof::baseline`
 runs the proof parts and the held jobs that use adaptive clearing
 (`fixtures/jobs/dish`, `ops-3d` and `slotted`; neither example uses it), and
 prints a table, one row a job, and writes it as CSV, with the parts' STL and
-jobs and each adaptive path as points, to `CAMCRAFT_PROOF_DIR` (or
-`camcraft-proof` in the temporary folder). `CAMCRAFT_PROOF_ONLY=a,b` runs
+jobs and each adaptive path as points, to `DCPCAM_PROOF_DIR` (or
+`dcpcam-proof` in the temporary folder). `DCPCAM_PROOF_ONLY=a,b` runs
 only those. Its columns:
 
 - the run's passes, links stayed down, entries, passes ended overloaded,

@@ -21,7 +21,7 @@ measurement**, on the same cores, so a wall time moves by tens of percent from
 one run to the next; where it matters the CPU time of every process a run
 started was counted too (a job object), which does not move with them.
 
-The full run as it stood, after a line added to camcraft-core:
+The full run as it stood, after a line added to dcpcam-core:
 
 | gate | run 1 | run 2 |
 |---|---|---|
@@ -38,13 +38,13 @@ From a fresh worktree it took 2,254 s, of which clippy 131 s, the test build
 
 - **The determinism gate built everything twice.** It ran its tests with
   `cargo test -p <crate>`, and cargo works out the features of a crate's
-  dependencies for the crates it is asked for alone: 14 of camcraft-core's 81
+  dependencies for the crates it is asked for alone: 14 of dcpcam-core's 81
   dependencies have fewer features for it than for the workspace, so every
   dependency and every workspace crate on the way was built a second time,
-  and each change rebuilt both. It also ran camcraft-core's sixteen
+  and each change rebuilt both. It also ran dcpcam-core's sixteen
   determinism tests a second time.
-- **Three binaries are nearly all of the test run**: camcraft-session's
-  library 597 to 737 s, camcraft-core's 266 to 349 s, the app's 69 to 125 s;
+- **Three binaries are nearly all of the test run**: dcpcam-session's
+  library 597 to 737 s, dcpcam-core's 266 to 349 s, the app's 69 to 125 s;
   nothing else took more than 21 s. Run one test at a time, each with the
   whole pool, they took 908 s, 774 s and 182 s: session's are bound by the
   processor already, twelve test threads buying them little.
@@ -54,10 +54,10 @@ From a fresh worktree it took 2,254 s, of which clippy 131 s, the test build
   a whole job: import, run, checks, posting, reading the program back and the
   stock simulated after it.
 - **The everyday run cost the same as the full run** for a change to
-  camcraft-core, every crate above it being affected: 1,205 s and 1,221 s,
+  dcpcam-core, every crate above it being affected: 1,205 s and 1,221 s,
   the golden tests among what it ran.
 - Links ran for about ten of the fourteen seconds a one-line change to
-  camcraft-core took to rebuild the tests (seventeen of them side by side,
+  dcpcam-core took to rebuild the tests (seventeen of them side by side,
   the longest 3.5 s), sampled as they ran. Not acted on.
 
 ## What was decided
@@ -93,7 +93,7 @@ From a fresh worktree it took 2,254 s, of which clippy 131 s, the test build
 
 ## What it gave
 
-For a change to camcraft-core, the everyday run took 477 s and 375 s, from
+For a change to dcpcam-core, the everyday run took 477 s and 375 s, from
 1,205 s and 1,221 s. The full run took 1,560, 1,442, 1,368 and 1,110 s, from
 1,661, 1,278, 1,472 and 2,258 s; in two runs of each, one after the other,
 its CPU time was 9,691 s and 9,574 s, from 9,566 s and 9,989 s: the same work,

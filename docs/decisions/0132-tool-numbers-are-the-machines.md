@@ -97,7 +97,7 @@ A given number is worked out again in one case: another cutter of the job now ha
 it, typed or from the table. Otherwise the job would be refused for two tools
 under one number when nobody had typed either.
 
-`camcraft job` keeps nothing: it works the numbers out the same way from what the
+`dcpcam job` keeps nothing: it works the numbers out the same way from what the
 file holds.
 
 Copies of one cutter share a number that is worked out, as they share the

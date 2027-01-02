@@ -38,7 +38,7 @@ part and the slopes, sampled on the part exactly. The measuring along a line is
 morphed spiral's (`strategy::morph::Lap`), now shared.
 
 **Two open curves are matched end to end, the second turned round where it
-runs the other way.** camcraft picks an edge as it runs, with no way to turn
+runs the other way.** dcpcam picks an edge as it runs, with no way to turn
 it, so it turns the second to pair the ends that do not cross; matched as
 picked, the passes between two curves running opposite ways would cross.
 
@@ -61,11 +61,11 @@ zero when open and anticlockwise when closed.
 
 **Linking as parallel's.** It stays down within 50 mm and has no ramp: into a
 pass it comes straight down at the plunge feed onto its vertical lead. Its
-retraction is camcraft's default, as parallel's is.
+retraction is dcpcam's default, as parallel's is.
 
 **Settings.** `direction` (`"both-ways"`, `"one-way"`, `"other-way"`, Project's
 own choices) and the slopes, with the stepover starting as parallel's. The
-CLI's `--strategy` does not offer it: `camcraft post` has no way to pick an
+CLI's `--strategy` does not offer it: `dcpcam post` has no way to pick an
 edge.
 
 ## Measured
@@ -81,7 +81,7 @@ about the dome's axis, where the matched points are closest on the whole.
 
 ## Not yet
 
-- **Not built:** other ways to match two closed curves (camcraft's is its
+- **Not built:** other ways to match two closed curves (dcpcam's is its
   own, above), Pass Extension, Contour Offset, Number of Stepovers in place of
   a stepover, Number of Offset Stepovers, Up/Down Milling, Multiple Depths,
   Fillets, Rest Machining, Contact Point Boundary, sketches, and a chain's

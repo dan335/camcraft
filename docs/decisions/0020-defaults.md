@@ -5,7 +5,7 @@
 ## Question
 
 Each operation starts with values someone has to trust: a stepover, a
-stepdown, feeds, heights, leads. Many were camcraft's own guesses, fixed
+stepdown, feeds, heights, leads. Many were dcpcam's own guesses, fixed
 numbers that suit one tool and starve or overload the next. What should a new
 operation start with?
 
@@ -55,7 +55,7 @@ is a new default, and feed optimisation arrived in 0.5.
   a millimetre on roughing, none on finishing), the **retract height** (5 mm
   above the stock), **leads** (a tenth of the tool, a quarter turn) and the
   **ramp angle** (2°).
-- **Tabs**: camcraft's (6 mm wide, 3 mm tall, every 150 mm) suit sheet goods
+- **Tabs**: dcpcam's (6 mm wide, 3 mm tall, every 150 mm) suit sheet goods
   on a router.
 - **Fine stepdown**: off.
 - **Safe distance and retraction**: 2 mm and minimum retraction (which,
@@ -70,18 +70,18 @@ Four defaults above were set again, each for a new operation only:
 
 - **2D Pocket and 2D Contour start with Multiple Depths off**: one pass to
   the bottom, the pocket's helix straight down to its floor. Their stepdown
-  expressions apply only once the box is ticked; camcraft's had them on, the
+  expressions apply only once the box is ticked; dcpcam's had them on, the
   pocket at 0.6 mm a level (25 helixes on the test part, 6.6 minutes
   feeding). A new one now starts with none, and ticking it brings the
   expression.
 - **2D Pocket starts with Stock to Leave ticked, 0.5 mm each way**, as a
-  roughing pass leaves for a finish; camcraft's started unticked.
+  roughing pass leaves for a finish; dcpcam's started unticked.
 - **2D Contour starts with Ramp off**: straight down onto the lead-in at the
-  plunge feed. camcraft's helixed down at 2°, about 630 mm of helix on a
+  plunge feed. dcpcam's helixed down at 2°, about 630 mm of helix on a
   22 mm cut. A new profile starts with `entry = "plunge"`; a job file that
   leaves the entry out still reads as a helix.
 - **Face's pass extension is to the tool's centre**: half the tool and the
-  tolerance ends each pass with the tool just clear. camcraft added it after
+  tolerance ends each pass with the tool just clear. dcpcam added it after
   the tool was clear, so each pass ran a radius further than it needed at
   each end. Passes now cross the faced area grown by the extension, which
   keeps an extension of at least the radius clear at any angle; a job file

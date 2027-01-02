@@ -82,18 +82,18 @@ the stock is thinner than its box. Both pass.
 
 ## Where it is
 
-`camcraft-sim`: `PartSurface::openings` and `Stock::left_in`
+`dcpcam-sim`: `PartSurface::openings` and `Stock::left_in`
 (`stock/openings.rs`), worked out on the grid's own cells, or on cells a
 whole number of them across where the part's window with room round it
-would be more than eight million. `camcraft-core`: `run/opened.rs` picks the
+would be more than eight million. `dcpcam-core`: `run/opened.rs` picks the
 tool and the setup; `SetupResult::openings` and `opened`;
 `OperationResult::tabs` (`TabsHeld`), read in `run/operation.rs`.
-`camcraft-session`: CC258 and CC259 in `checks.rs`.
+`dcpcam-session`: CC258 and CC259 in `checks.rs`.
 
 ## On the held jobs
 
 Of the sixteen held jobs, one is now warned of, and the warning is true.
-The rail jig example (`examples/rail-jig.camcraft`) gets CC258: twelve
+The rail jig example (`examples/rail-jig.dcpcam`) gets CC258: twelve
 small round holes through its model, about 3 mm across, that neither of its
 6 mm tools enters, 77.6 mm² in all, standing up to 50.86 mm. The job does
 not drill them, so the program leaves them full; a user drills them

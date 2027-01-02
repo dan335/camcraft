@@ -12,7 +12,7 @@ It takes five settings: the most a pass may turn before it is slowed, the
 reduced feed radius, the reduced feed distance, the reduced feed, and whether
 only inner corners are slowed. That leaves open how far past a corner the feed
 stays down, how an inner corner is told from an outer one, and what each
-setting starts at. What should camcraft's do?
+setting starts at. What should dcpcam's do?
 
 ## What was decided
 
@@ -41,7 +41,7 @@ feeds the program has.
   round its tight loops as along its passes, so no corner of its loads the tool
   more than its walls. On a serving tray, turned on, it slowed 259 m of
   adaptive's cut at 39,824 arcs, all of it lost time.
-- **camcraft's defaults:** a corner turns more than 45°;
+- **dcpcam's defaults:** a corner turns more than 45°;
   the reduced feed radius and distance are the tool's radius, the radius of a
   wall's corner the tool's centre turns round when the wall is sharp; the
   reduced feed is half the cutting feed; only inner corners.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The whole programs camcraft posts for its example jobs, held to the SHA-256
-# recorded for each (crates/camcraft-session/src/golden.rs, decision 0043).
+# The whole programs dcpcam posts for its example jobs, held to the SHA-256
+# recorded for each (crates/dcpcam-session/src/golden.rs, decision 0043).
 #
 #   bash scripts/golden.sh            hold them to the hashes recorded
 #   bash scripts/golden.sh --record   record the hashes anew, for a change meant
@@ -14,14 +14,14 @@ cd "$(dirname "$0")/.." || exit 1
 
 case "${1:-}" in
   "") ;;
-  --record) export CAMCRAFT_GOLDEN=record ;;
+  --record) export DCPCAM_GOLDEN=record ;;
   *) echo "unknown option: $1" >&2; exit 2 ;;
 esac
 
 # They are ignored by a plain `cargo test` for the time they take.
-cargo test -p camcraft-session --lib -- --include-ignored golden::
+cargo test -p dcpcam-session --lib -- --include-ignored golden::
 status=$?
-if [ "$status" -eq 0 ] && [ "${CAMCRAFT_GOLDEN:-}" = record ]; then
-  echo "recorded the hashes in crates/camcraft-session/golden/"
+if [ "$status" -eq 0 ] && [ "${DCPCAM_GOLDEN:-}" = record ]; then
+  echo "recorded the hashes in crates/dcpcam-session/golden/"
 fi
 exit "$status"

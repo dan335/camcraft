@@ -1,10 +1,18 @@
 # Changelog
 
 What changed in each release, newest first. Each release's page
-([Releases](https://github.com/dan335/camcraft/releases)) has the downloads and
+([Releases](https://github.com/dan335/dcpcam/releases)) has the downloads and
 the same notes at more length.
 
 ## Unreleased
+
+**camcraft is now called dcpcam.** Your `.camcraft` jobs open and save as
+before, and *Save As* makes a `.dcpcam` file. The first time the app starts it
+copies your tools, machines, themes and settings over, and leaves camcraft's own
+where they are. If you use a shared folder, update all your computers together.
+The command line is `dcpcam`, and its variables are `DCPCAM_TOOL_LIBRARY` and
+`DCPCAM_MACHINE_LIBRARY`. In a posted program only the comment that names the
+version changes.
 
 **Panels are easier to read.** The fields of every section, and of every tab,
 are in one column and one width. Sections are set apart by a line, notes are
@@ -132,7 +140,7 @@ Fixed in what is cut:
   deeper than a bull-nose's corner radius, as other 2D operations may.
 - A shaft or holder clearance, or a shortest ring, below zero is refused. So is a
   Flat with direction `both-ways` in the job file, which was cut as climb.
-- `camcraft job --post` and `--out` write nothing when a chosen setup fails its
+- `dcpcam job --post` and `--out` write nothing when a chosen setup fails its
   checks, also when no machine cuts that setup.
 - A job saved by an older version whose finishing passes or tabs had formulas
   opens as it cut.

@@ -33,7 +33,7 @@ of them:
   blended down to level rings.
 
 The cure for a one-direction model is to measure along vertical lines and
-along level lines too. camcraft already has both measurements, exact: the
+along level lines too. dcpcam already has both measurements, exact: the
 drop, and the level move until the part first rises above the tool
 ([decision 0049](0049-where-and-how-the-tool-touches.md)). A mesh built from
 exact crossings by a fixed rule keeps every crossing as a vertex, so every
@@ -45,7 +45,7 @@ vertex is a true tool position and its triangles cannot cross one another.
 gets wider upward, so a place is blocked exactly when the tip is below the
 drop there. The surface is the drop's surface made whole with an upright face
 wherever the drop leaps, and below where the tool leaves the part it goes
-straight down beside it, to the Bottom (`camcraft_geom::tool_surface`).
+straight down beside it, to the Bottom (`dcpcam_geom::tool_surface`).
 
 **Sampled along three directions on the lattice Scallop already has:**
 
@@ -255,7 +255,7 @@ them.
 
 ## Tests
 
-`camcraft_geom::tool_surface`: a slope, a step with an upright wall, a
+`dcpcam_geom::tool_surface`: a slope, a step with an upright wall, a
 pocket and a dome leaving the part; each case of the table alone and all in
 one mesh; feet only under a wall, never cut off in their upright face, and a
 crease between two feet kept; a vertex almost on a line joined across; the

@@ -21,7 +21,7 @@ should a length do with it?
   count, a speed or an angle is its number in millimetres, so a spindle speed
   of `200000 / (Math.PI * tool_diameter)` works as it did.
 - A field and a formula answer alike, by one rule
-  (`camcraft_job::expr::Amount::for_setting`). A field also reads a bare
+  (`dcpcam_job::expr::Amount::for_setting`). A field also reads a bare
   number beside a length as a formula does, in the unit the field shows:
   `1in + 1/2` in inches is an inch and a half.
 - How the expression language binds a unit does not change: saved jobs hold

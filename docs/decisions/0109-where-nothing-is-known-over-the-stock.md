@@ -89,7 +89,7 @@ all round, found by halving at the deepest point of each move that goes in
 
 No held program moved: none of the held jobs has a clearance height under
 the stock's top and the safe distance, stock over a hole's rim, or a slot
-as wide as the tool. A new held job, `fixtures/jobs/notch-and-holes.camcraft`,
+as wide as the tool. A new held job, `fixtures/jobs/notch-and-holes.dcpcam`,
 has all three. Posted by 0.24.0 its walls came down to Z14 after their tool
 change, under the stock's top at Z16, its notch's contour failed CC112, and
 its holes' first pecks went 7 mm through the stock from an R plane inside

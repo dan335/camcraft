@@ -2,8 +2,8 @@
 
 ## A job file
 
-A job (`.camcraft`, TOML) has three groups, and its machines with their programs.
-`examples/rail-jig.camcraft` is the reference job.
+A job (`.dcpcam`, TOML) has three groups, and its machines with their programs.
+`examples/rail-jig.dcpcam` is the reference job.
 
 - **Models**: shapes, each a design file, a box or another shape the job
   makes, and nothing more: where
@@ -142,7 +142,7 @@ A job (`.camcraft`, TOML) has three groups, and its machines with their programs
   machines, work zero (the
   model's, a point on the stock or model box, or a point picked on a model,
   plus an offset), and its operations. Everything past making it ready
-  (`camcraft_engine::setup::prepare`) is in the setup's own frame, so strategies,
+  (`dcpcam_engine::setup::prepare`) is in the setup's own frame, so strategies,
   linker, simulator and post never see a rotation. With the default
   orientation and work zero, a run is bit-identical to before setups
   existed. A setup can be cut on
@@ -267,8 +267,8 @@ Turned over, a setup holds the same layouts as the setup it starts from,
 each as many times, and each place starts from what was cut at the same
 place of the same layout there, the first from the first. Four up, cut on
 top, then turned over where they stood
-(`fixtures/jobs/four-places.camcraft` in full, with
-`fixtures/jobs/two-layouts.camcraft` for two layouts in two setups):
+(`fixtures/jobs/four-places.dcpcam` in full, with
+`fixtures/jobs/two-layouts.dcpcam` for two layouts in two setups):
 
 ```toml
 [[setup]]
@@ -325,7 +325,7 @@ what the app makes starts at round values
 where it is, which lays its models out on itself: where each copy of each model
 stands is worked out from their shapes and the sheet's settings, again whenever
 a model, the sheet or a setting changes, and is never written in the file.
-`examples/sheet.camcraft` is one. Its settings:
+`examples/sheet.dcpcam` is one. Its settings:
 
 - `size`, its length along X, width along Y and thickness, each more than zero.
   It has no default: a sheet is the size it is bought at.
@@ -479,7 +479,7 @@ circular, thread or drilling, or the grain finish), a tool, heights, passes and
 linking. Every one of them is read, run and posted alike, but only adaptive
 clearing, the 3D spiral, the grain finish, contour and facing have been reviewed so far; the others are being gone over one at a time, and
 until then they are *untested*: the app offers them under its Untested group
-and marks them so ([the app](app.md)), and `camcraft post --strategy` marks them
+and marks them so ([the app](app.md)), and `dcpcam post --strategy` marks them
 in its help. Scallop (`"scallop"`) cuts passes a stepover apart
 along the surface, offset in from the boundary, so the cusp is the same on a
 slope as on the flat
@@ -802,7 +802,7 @@ faces machined to size, so the job refuses it on a group machined with offsets
 of its own, as it refuses its stock to leave. An operation
 turned off is not checked, so its groups may be unfinished. CC111 fails a program
 that comes within an avoided face's clearance anywhere it feeds, its links,
-leads and ramps included, as posted. `camcraft post` cannot pick faces.
+leads and ramps included, as posted. `dcpcam post` cannot pick faces.
 
 ```toml
 [setup.operation.surfaces]
@@ -1322,7 +1322,7 @@ leave, and no Shaft and Holder.
 An engraving cuts nothing the model keeps only where the shape is sunk into the
 model at least as deep as the V goes. A shape sunk less deep, or a face with
 nothing sunk into it, is cut into: the run says where and how far (CC223), and
-the finished stock fails the check against the part (CC107). camcraft does
+the finished stock fails the check against the part (CC107). dcpcam does
 not take the V's cut as meant, as it takes a 2D chamfer's, so model the shape
 sunk at least the depth.
 
@@ -1570,7 +1570,7 @@ beside the wall and under the floor, a profile on the
 boundary, a slot and a trace on the curve only their floors', a 2D chamfer
 and a thread none. New adaptive, 2D adaptive, pocket clearing and 2D pockets start at 0.5 mm
 each way (0.2 mm in a metal stock); everything else at none, which is not written. The 3D
-strategies grow the tool by it (`camcraft_toolpath::cutter::allowance`); a 2D one moves its
+strategies grow the tool by it (`dcpcam_toolpath::cutter::allowance`); a 2D one moves its
 cut out by it and raises its floors by it. The stock is cut by the real
 tool, so what is left shows in the simulation, and what was cut past the part
 on purpose is not called a gouge.
@@ -1844,7 +1844,7 @@ the clearance height before the spindle stops. The settings are written only whe
 changed.
 
 A job's **tools** are its own copies, by name, so a job file is complete in
-itself and `camcraft job` cuts what it says with no library. A tool or machine
+itself and `dcpcam job` cuts what it says with no library. A tool or machine
 taken from a library may carry `id`, which library item it is a copy of: the
 app makes the job's copy follow that item
 ([decision 0077](decisions/0077-jobs-follow-their-libraries.md),
@@ -1874,7 +1874,7 @@ preset may say the `material` it is for, a stock material's `kind`, with a
 `grade` for steel (left out, mild): a new operation in the app takes its
 tool's preset for its stock's material, and in a metal the tool has none
 for, one worked out ([decision 0083](decisions/0083-metals.md#stage-4-as-built)).
-`worked_out = true` marks a preset camcraft worked out and no one has
+`worked_out = true` marks a preset dcpcam worked out and no one has
 changed since, its `comment` saying from what. `ramp_angle`, in degrees,
 over 0 and under 90, is copied into the operation's `linking.ramp_angle`.
 Its `stock_to_leave` is copied into the operation's
@@ -2474,7 +2474,7 @@ millimetre one. What keeps the tool clear of the stock or a clamp rounds up,
 never down; what limits a cut rounds to the nearer value. Ratios, counts,
 angles and whatever is worked out from the tool or the stock are the same in
 either unit, and are not listed. The values are kept in
-`crates/camcraft-job/src/starting.rs`, and a test holds this table to
+`crates/dcpcam-job/src/starting.rs`, and a test holds this table to
 them:
 
 <!-- starting values: begin -->
@@ -2539,10 +2539,10 @@ the default that format gives it
 ([decision 0047](decisions/0047-a-saved-job-keeps-its-meaning.md)). Leaving a
 setting out is how a job is written by hand, and how the app saves one, which
 writes a setting only when it is not its default; either way it means *this
-format's* default, never a later camcraft's.
+format's* default, never a later dcpcam's.
 
 So the defaults are part of the format. Format 9's are recorded in
-`crates/camcraft-job/job-defaults/version-9.txt`, and those of formats 8 to
+`crates/dcpcam-job/job-defaults/version-9.txt`, and those of formats 8 to
 1 are kept in `version-8.txt` to `version-1.txt`: what
 the least a file may say of each thing reads as, every setting of it, each
 strategy's own among them. A test holds the code to the record, so a default cannot change, nor a
@@ -2558,11 +2558,11 @@ A file of an older format is read as this build's one format at a time, each
 step reading a file of one format as the next: where a default changed, it
 writes the old one wherever the file leaves it out, so the file cuts as it
 did; where a key was renamed or moved, it moves it. Reading it does not change
-the file: the app and `camcraft job` say it was read from its format, and it
-is written in this build's when it is saved, or when `camcraft job --post`
+the file: the app and `dcpcam job` say it was read from its format, and it
+is written in this build's when it is saved, or when `dcpcam job --post`
 records in it what it wrote. A file of a format newer than this build is
-refused, naming both: open it with a newer camcraft.
-`crates/camcraft-job/src/migrate.rs` says how a step is written.
+refused, naming both: open it with a newer dcpcam.
+`crates/dcpcam-job/src/migrate.rs` says how a step is written.
 
 Format 2 took what was a particular machine's out of the setups into NC
 programs ([decision 0075](decisions/0075-nc-programs.md)). A format-1 file's
@@ -2666,7 +2666,7 @@ the spindle takes a tool in. Both were notes that nothing cut or posted read.
 Read as format 9, a format-8 machine's are dropped, as they are from a machine
 library that has them. A build that writes format 8 does not read format 9.
 
-A saved job says which camcraft wrote it, on the line after its format:
+A saved job says which dcpcam wrote it, on the line after its format:
 
 ```toml
 version = 9
@@ -2675,7 +2675,7 @@ written_by = "camcraft 0.29.0"
 
 It is for the person reading the file. Nothing reads it for meaning, and no
 file is refused over it. The app writes it each time it saves, and
-`camcraft job --post` when it records what it wrote; a file only read keeps
+`dcpcam job --post` when it records what it wrote; a file only read keeps
 the one it has, and a file written by hand leaves it out, as the
 examples do.
 
@@ -2700,11 +2700,11 @@ by, with the tab it is on. Where a setting is named in every operation of a
 file but only some read it, *Read by* lists those that do. One given to an
 operation that does not read it changes none of its cuts, and CC266 warns of it. A
 strategy still to be listed has its own settings described with it above. The table is written from the one description each
-setting has in camcraft (`camcraft_job::entries`), which the job is
+setting has in dcpcam (`dcpcam_job::entries`), which the job is
 checked by and the app's panel and help are held to; a test holds this table
 to it ([decision 0085](decisions/0085-an-operation-resolved.md)).
 
-<!-- The table below is written from the settings' entries (crates/camcraft-job/src/entries/): write it anew with CAMCRAFT_RECORD_SETTINGS=1 cargo test -p camcraft-job --lib entries -->
+<!-- The table below is written from the settings' entries (crates/dcpcam-job/src/entries/): write it anew with DCPCAM_RECORD_SETTINGS=1 cargo test -p dcpcam-job --lib entries -->
 
 | Setting | Read by | Value | Left out | Shown as |
 |---|---|---|---|---|
@@ -3044,7 +3044,7 @@ leaves out (flute length, stickout, shank diameter) is assumed and said
 
 A person's machines are kept in a machine library beside the tool
 library (`machines.toml` in the same app-data folder or the app's shared
-folder, or wherever `CAMCRAFT_MACHINE_LIBRARY` points), a table `[machines.<name>]`
+folder, or wherever `DCPCAM_MACHINE_LIBRARY` points), a table `[machines.<name>]`
 for each, holding what a job's `[machine.spec]` holds. The app puts the machine
 chosen into the job, as it puts tools: a job has each machine once, by its `id`,
 and another of the same name goes in as `router (2)`. The job's copy follows the
@@ -3117,7 +3117,7 @@ acceleration for each axis, in inches on some (25.4 mm to the inch). A
 controller that asks for a corner or path tolerance in place of a junction
 deviation means much the same; one that asks for neither can start at
 0.01 mm, GRBL's own. Better than any setting is a fit from a timed run: time
-a program on the machine and change the figures until camcraft's time
+a program on the machine and change the figures until dcpcam's time
 agrees, as the router above was fitted. The app starts a machine's motion
 from a kind of machine, named for how it is built and driven, with
 examples: a light router driven by belts (such as the X-Carve), a router
@@ -3160,7 +3160,7 @@ to where the path starts, are not timed, since where the machine is then is
 the controller's, not the job's. A controller's clock for the same program
 reads a second or two longer for each operation, and longer by however long
 its tool change takes. The planner is
-`camcraft_toolpath::path::motion`, and nothing it finds changes the program.
+`dcpcam_toolpath::path::motion`, and nothing it finds changes the program.
 
 The run then says, for each operation and for the setup, the time on the
 machine beside the time at the feeds asked, every feed from end to end at
@@ -3171,7 +3171,7 @@ parallel: 174 passes, 171 links stayed down, ..., 6.5 min at the feeds asked, 6.
 on machine 'router': 20.1 min in all, 19.5 min at the feeds asked, each operation from where its path starts: not the tool changes, nor each tool's first approach from wherever the change leaves the machine, so a controller's clock reads a little longer
 ```
 
-(`fixtures/jobs/ops-3d.camcraft` on the router above, its four operations.)
+(`fixtures/jobs/ops-3d.dcpcam` on the router above, its four operations.)
 
 and the checks note an operation whose cuts go on average at under 80% of
 the feed they ask for, saying what share of their length is cut at under
@@ -3246,7 +3246,7 @@ app edits all of these on a machine's *Spindle* tab
 
 ### The chip each tooth takes
 
-Asked (`camcraft job --chips`), as a run cuts each operation into the
+Asked (`dcpcam job --chips`), as a run cuts each operation into the
 simulated stock, it reads, before
 each move cuts, which elements of the tool are cutting and moving into
 it: its underside, at each cell of its footprint, and its side, round its
@@ -3319,7 +3319,7 @@ largest chip and where (and, for an operation so long that its moves pass the
 rough: chips at the feeds asked: cutting 3.3 min, of that time 100% below, 0% inside and 0% above the 0.124 to 0.174 mm window for a 6.00 mm bit in hardwood, taken as the stock does not say what it is made of, of that length 100%, 0% and 0%; largest 0.042 mm at X-8.578 Y2.946 Z7.000
 ```
 
-(`fixtures/jobs/slotted.camcraft`, its tool given two flutes, at the feed
+(`fixtures/jobs/slotted.dcpcam`, its tool given two flutes, at the feed
 asked: 1500 mm/min at 18 000 rev/min is 0.042 mm a tooth), and the checks
 note an operation that clears stock (adaptive clearing, 3D and 2D,
 pocket clearing, a 2D pocket, facing) and spends more than a quarter of its
@@ -3356,7 +3356,7 @@ surface a ball or flat finishes over a slope is not noted, but it is read
 round the tool, along the slope's contour, however the tool travels, and it
 is against the grain where the fibres rise out of the slope ahead of it,
 more strongly the steeper the slope. The app can colour the toolpaths by
-it, and the analysis, `camcraft picture --color-by grain` and the JSON
+it, and the analysis, `dcpcam picture --color-by grain` and the JSON
 report's `load.grain` say how far each finishing operation cuts with the
 grain and against it, conventional and climbing.
 
@@ -3413,7 +3413,7 @@ share of the spindle's there, the power half the time asks or less, and the most
 rough: power at the feeds asked: most 1.70 kW, 2.71 N·m at 6000 rev/min, 68% of the spindle's torque there, at X8.690 Y-0.000 Z7.000; typical 0.30 kW; bends its tool up to 0.322 mm at X8.690 Y-0.000 Z7.000
 ```
 
-(`fixtures/jobs/slotted.camcraft` in mild steel, its 6 mm tool given four
+(`fixtures/jobs/slotted.dcpcam` in mild steel, its 6 mm tool given four
 carbide flutes, 6 000 rev/min and 900 mm/min, on a spindle of 2.5 kW from
 5 030 rev/min: the most is where its slot clearing cuts full width 5 mm
 deep, and the tool, 25 mm out of its holder, bends 0.32 mm there, so CC252
@@ -3423,10 +3423,10 @@ notes it), and the checks note, never failing a job:
   where the machine says its `power`: the most asked, what the spindle has,
   for how long of the cutting time, and the most power and where. There
   the spindle is likely to slow or stall.
-- **CC252**: the tool bends more at its tip than camcraft's limit: 0.025 mm
+- **CC252**: the tool bends more at its tip than dcpcam's limit: 0.025 mm
   in an operation that leaves stock for a later one (radial or axial), and
   the job's `tolerance` in one that cuts to the part. No published limit was
-  found; the figure is camcraft's own and may change. It says how the tool
+  found; the figure is dcpcam's own and may change. It says how the tool
   was taken, and what bends it less: less stick-out, a shallower or narrower
   cut, a slower feed.
 - **CC253**: the surface speed at the tool's edge, `π D n / 1000` m/min, is
@@ -3520,7 +3520,7 @@ program. Each note names its worst move, which the app goes to.
 
 ## Checks
 
-`camcraft_session::checks` is one list, printed by the command line and shown in
+`dcpcam_session::checks` is one list, printed by the command line and shown in
 the app. The gate is "no failures": what the list calls a failure and what refuses
 to post are the same thing by construction.
 
@@ -3538,7 +3538,7 @@ ft/min. An operation's own warnings are said the same way.
 
 | Code  | Level | What it means |
 |-------|-------|---------------|
-| CC101 | fail | The toolpath has a gap between cuts with no planned move, so it cannot be run: a fault in camcraft |
+| CC101 | fail | The toolpath has a gap between cuts with no planned move, so it cannot be run: a fault in dcpcam |
 | CC102 | fail | A rapid move goes through the model, further than a negative stock to leave cuts past it |
 | CC103 | fail | A plunge or a lift moves sideways instead of straight down or up |
 | CC104 | fail | A move has the wrong kind of feed: a cutting move without a feed rate, or a rapid move with one |
@@ -3666,7 +3666,7 @@ higher. The check is made in the setup that finishes the stock: a setup
 that another setup starts from is not checked, and the last one is,
 against the stock all of them left. It says how much in all, and for the
 four largest places each one's area, where it is and how tall. The picture
-(`camcraft picture`) colours that stock as it colours stock left on the
+(`dcpcam picture`) colours that stock as it colours stock left on the
 part.
 
 **CC259** warns of a setup whose layouts' tabs hold less than half the
@@ -3967,15 +3967,15 @@ so it is not shown and not read, and its links and the check use the default,
 
 ```sh
 # Run and check every setup; nothing is written
-cargo run --release -p camcraft-cli -- job examples/rail-jig.camcraft
+cargo run --release -p dcpcam-cli -- job examples/rail-jig.dcpcam
 
 # Then write its programs, each into its own folder, and record them in
 # the job file (the example's program names no folder, so its files go
 # beside it, and the file is written anew, without its comments)
-cargo run --release -p camcraft-cli -- job examples/rail-jig.camcraft --post
+cargo run --release -p dcpcam-cli -- job examples/rail-jig.dcpcam --post
 
 # Or all of them into one folder
-cargo run --release -p camcraft-cli -- job examples/rail-jig.camcraft --out out
+cargo run --release -p dcpcam-cli -- job examples/rail-jig.dcpcam --out out
 ```
 
 `job` runs each setup once for each machine that cuts it, and once for no machine
@@ -4015,7 +4015,7 @@ where none does, and checks each run. Options:
   (from 0; its start when not given), named for where it starts
   ([decision 0124](decisions/0124-resuming-a-program.md),
   [the command line's report](command-line.md#a-program-that-resumes-a-setup-resumed)).
-  It writes over a file of that name only where camcraft wrote it, or with
+  It writes over a file of that name only where dcpcam wrote it, or with
   `--replace`, with `--post` or `--out` alike.
 - `--chips` reads the chip each tooth takes on every move and reports it, with
   CC238, CC239 and, where the stock gives its grain, CC240
@@ -4039,7 +4039,7 @@ a trap on the machine. In the app each program is posted by itself. Two files of
 one name are refused before anything is written: two machines cutting a setup
 into one folder must name its files apart (`file`).
 
-`job` says first which camcraft saved the file, where it says, and, for a file
+`job` says first which dcpcam saved the file, where it says, and, for a file
 of an older format, which it was read from; the file itself is left as it is
 unless `--post` records in it what it wrote ([Format](#format)).
 
@@ -4047,7 +4047,7 @@ A setup that uses an arranged sheet logs how it was laid before its operations,
 so what was cut is on record: how many copies it placed of how many and how
 much of its length they use, then each copy where it stands, the move of the
 model's origin and its turn about Z, or why it was left out. From
-`examples/sheet.camcraft`:
+`examples/sheet.dcpcam`:
 
 ```text
 sheet 'sheet': 5 of 5 part(s) placed, 336.1 of 520.0 mm used
@@ -4061,11 +4061,11 @@ sheet 'sheet': 'block' copy 2 of 2 at (173.260, 199.119, 0.000), turned 0°
 A part of one copy is named alone; a copy left out says why (*there is no room
 left for it*, or *it does not fit inside the border at any turn it may take*).
 A sheet that cannot be arranged stops the run, saying why.
-The app's Post goes through the same code (`camcraft_session::plan_posting`), so
+The app's Post goes through the same code (`dcpcam_session::plan_posting`), so
 the two write the same files under the same names, each program into its own
 folder, and record what was written as `--post` does.
 
-`post` writes a single finishing operation described with flags (`camcraft post --help`):
+`post` writes a single finishing operation described with flags (`dcpcam post --help`):
 any 3D finishing strategy that needs no picks, `--strategy parallel` unless another
 is named as a job names it (`scallop`, `3d-spiral`, `contour`, `ramp`, `flat`, `pencil`,
 `spiral`, `radial`, `morphed-spiral`; its help lists `3d-spiral` and `contour`, the two reviewed, first
@@ -4075,20 +4075,20 @@ needs a stock's grain), each with its own defaults, and a ball, flat or bullnose
 1 mm apart unless given.
 It builds a one-operation job and goes through the same `run_setup` as `job` and
 the app, so there is exactly one engine path; its one operation is one
-program, written where `--out` says. `crates/camcraft-cli/tests/one_path.rs`
+program, written where `--out` says. `crates/dcpcam-cli/tests/one_path.rs`
 parses every written program back into positions and compares them with the paths
 `run_setup` produces in-process, move for move.
 
 `compare` cuts any G-code program from the same stock as one of a setup's
-operations and compares it with camcraft's own, operation by operation. It
+operations and compares it with dcpcam's own, operation by operation. It
 writes nothing:
 
 ```sh
-camcraft compare job.camcraft --setup top face=face.nc drill=drill.nc
+dcpcam compare job.dcpcam --setup top face=face.nc drill=drill.nc
 ```
 
 It runs the setup (the job's first unless `--setup` names one), then cuts each
-program given as `OPERATION=PROGRAM` from the stock camcraft had before that
+program given as `OPERATION=PROGRAM` from the stock dcpcam had before that
 operation, with the operation's tool, and prints what each program
 does as read back (moves, arcs, distance fed and at rapid, minutes feeding,
 plunges, the lowest it goes), how much each removed and left on the part, the
@@ -4105,8 +4105,8 @@ writes nothing else
 ([docs/command-line.md](command-line.md#a-picture-of-a-setup)):
 
 ```sh
-camcraft picture examples/rail-jig.camcraft -o rail-jig.png
-camcraft picture fixtures/jobs/two-sides.camcraft --setup bottom --view top --below -o under.png
+dcpcam picture examples/rail-jig.dcpcam -o rail-jig.png
+dcpcam picture fixtures/jobs/two-sides.dcpcam --setup bottom --view top --below -o under.png
 ```
 
 Exit codes: `0` clean, `2` ran with warnings worth reading (an operation's
@@ -4151,7 +4151,7 @@ scaled as the job says, and seen from above, as the tool comes down.
 
 Only corners a tool coming down from above can reach are counted.
 
-`camcraft job examples/rail-jig.camcraft` logs this for its model:
+`dcpcam job examples/rail-jig.dcpcam` logs this for its model:
 
 ```
 sled_base: Tightest wall corner: radius 2.54 mm, 44 of them
@@ -4225,7 +4225,7 @@ posted = "9f2c…"
   - `operations`, the operations it writes, by name, in the setup's order
     whatever the order here; every operation where left out, those added later
     too;
-  - `posted`, written by `camcraft job --post` and the app's Post: the
+  - `posted`, written by `dcpcam job --post` and the app's Post: the
     fingerprint of what decided its files when they were written;
   - `[[machine.program.posted_operation]]`, written with `posted`: for each
     operation its files held then, in the setup's order, its `name` and its
@@ -4259,24 +4259,24 @@ it holds, whole, their parts where they stand and their stocks, and each
 model it is made from or a fixture of it is, by its file's content as it was
 loaded, not its path or date, a box by its size; and each setup it starts
 from, with its operations, their tools, its layouts and models, and the
-machine its run is for. Not the camcraft that
+machine its run is for. Not the dcpcam that
 posted it. A program is current when it has the fingerprint `posted` says and
 each file it recorded writing is still as written; out of date when it has
 another; and not posted when it says none. It needs no run: it is known once the job is read, its
 models loaded and its files looked at, and while a model is not loaded, or
-failed to load, it is not known (`camcraft_session::posting::fingerprint`).
+failed to load, it is not known (`dcpcam_session::posting::fingerprint`).
 
 ### Whose a file is
 
 A job records each file it writes: its name in the program's folder and
 the SHA-256 of the bytes written (`posted_file`,
 [decision 0112](decisions/0112-a-job-knows-the-files-it-wrote.md),
-`camcraft_session::posting::on_disk`). From that record:
+`dcpcam_session::posting::on_disk`). From that record:
 
 - **A program is up to date only where its files are the ones it
   wrote.** Where the job is as it was posted and a recorded file is missing
   or holds something else, the app shows *Not on disk* or *Changed on disk*
-  and names the file, and `camcraft job` warns of it and reports it
+  and names the file, and `dcpcam job` warns of it and reports it
   (`standing`, `not_as_posted`). What is in the folder is then not this
   job's program: another job wrote over it, this job did from changes that
   were not saved, or someone edited or removed it.
@@ -4284,7 +4284,7 @@ the SHA-256 of the bytes written (`posted_file`,
   recorded writing it and it still holds what was recorded. A file that
   already holds exactly what would be written is not in the way either. Any
   other file where a program goes is in the way. The app asks, naming the
-  file and what it is; `camcraft job --post` refuses, and `--replace`
+  file and what it is; `dcpcam job --post` refuses, and `--replace`
   writes over it. *Post automatically* never replaces such a file and never
   asks: that program stops, says why in the log and on its panel, and is
   not tried again by itself until it is posted by hand or its folder or file
@@ -4297,7 +4297,7 @@ the SHA-256 of the bytes written (`posted_file`,
 - **A job saved as another file has posted nothing.** The file it was
   copied from keeps its record.
 - **A job posted by 0.24.0 or earlier** has `posted` and no files recorded.
-  It is taken, once, to have written the programs camcraft wrote that are
+  It is taken, once, to have written the programs dcpcam wrote that are
   named as it names its own, so posting it again asks nothing and records
   its files. Until then it stands by the job alone, as it did.
 
@@ -4359,7 +4359,7 @@ A tool's number on a machine is the first of these that there is:
    name.
 
 With no table and nothing typed, tools are therefore numbered from 1 in the order
-they are used. `camcraft job` works out the last kind itself and writes nothing
+they are used. `dcpcam job` works out the last kind itself and writes nothing
 for it.
 
 Every program on the machine posts the tool under that number: its tool change
@@ -4399,14 +4399,14 @@ These are refusals of the job, not checks of a run: none has a check code.
 
 A machine's `post` names a builtin profile (`masso`, `masso-inch`, `grbl`,
 `centroid-avid`, `centroid-avid-inch`, `cutcontrol` or `cutcontrol-inch`, from
-`crates/camcraft-post/profiles/`)
+`crates/dcpcam-post/profiles/`)
 or a TOML profile file: in a job, found from the job's folder; in the machine
 library, from the library file's folder, where it is best kept, or by where it
 is on the computer. A machine taken from the library into a job names its
 profile file by where it is on the computer. A program is posted with its
 machine's. A profile is a dialect:
 header and footer (where `{name}` is the program's name and `{build}` the
-camcraft that posted it), word
+dcpcam that posted it), word
 formats, units (`units = "inch"` writes `G20` and converts every length and
 feed, as `masso-inch` does), line numbers, and whether drilling is posted as
 canned cycles (`drill_cycles`, off in
@@ -4417,7 +4417,7 @@ three inch profiles write a feed to a hundredth of an inch a minute
 (`feed_decimals = 2`). A cutting feed whose `F` word would read nought at a
 profile's places (under half of its last place, 0.5 mm/min where it writes
 whole millimetres) is refused, saying so: no control moves at `F0`. Golden files
-in `crates/camcraft-post/tests/golden/` hold the output.
+in `crates/dcpcam-post/tests/golden/` hold the output.
 
 Each built-in profile says its `revision`, a whole number raised whenever
 what it writes for the same path changes; a test holds each to its golden
@@ -4436,7 +4436,7 @@ the build's tracked files differed from that commit, and the version alone,
 `(camcraft 0.11.1)`, for a build made without its repository, as from a source
 archive. A build that is not a release build says so in place of the commit,
 `(camcraft 0.11.1+dev)`. It is the build a saved job's `written_by` names, and what
-`camcraft --version` says. The Centroid profiles' comments hold no `+`, so
+`dcpcam --version` says. The Centroid profiles' comments hold no `+`, so
 theirs reads `(CAMCRAFT 0.11.1 A1B2C3D)`.
 
 Under the header, every program lists its tools
@@ -4651,8 +4651,8 @@ removes as every posting did then: each file in the folder that is not one
 of this posting's; is named as the program names its files,
 `<file>.<ext>` or `<file>-NN-<anything>.<ext>` with its own `file` and its
 post's extension, and as no other program of the job in that folder
-names its own; and begins as a program camcraft wrote, its first lines
-naming it and camcraft in the post's comment style. A file named so that
+names its own; and begins as a program dcpcam wrote, its first lines
+naming it and dcpcam in the post's comment style. A file named so that
 does not begin so is left and said so. That posting records its files, and
 the record decides from then on. Written with `--out`, nothing is removed:
 a file that rule would have removed is named in a warning instead.
@@ -4694,7 +4694,7 @@ its own path, its own tool, spindle and coolant; between two operations the
 tool may not move until it is at the top of its travel, and goes across only
 there.
 
-`camcraft post` writes its one operation as one program either way.
+`dcpcam post` writes its one operation as one program either way.
 
 A path's arcs are arcs in the program, not strings of short moves: `G2` or `G3`
 in the plane they turn in (`G17` level, `G18` or `G19` for an arc in an upright
@@ -4713,10 +4713,10 @@ would, the centre is written where they are equal, a few thousandths of a
 millimetre along the chord: past that a control may refuse the arc and stop.
 
 A program is checked by what it does, not by what it says.
-`camcraft_post::readback` reads one back as a controller would (units, distance
+`dcpcam_post::readback` reads one back as a controller would (units, distance
 mode, arcs by centre or radius in any plane, helices, drilling cycles, `G28`,
 `G53`, length offsets, tool changes), by RS274/NGC, where `G80` leaves no motion
-in force, so camcraft's programs run on controllers of either convention (a program
+in force, so dcpcam's programs run on controllers of either convention (a program
 given to `compare` is read by the Fanuc one, where the motion before a cycle
 returns after it), refusing anything it does not understand,
 and replays it against the path it was posted from: every move reached in
@@ -4732,5 +4732,5 @@ programs broken on purpose, one fault each, to show each fault is caught. To
 read back a job of your own, every setup for every built-in post:
 
 ```sh
-CAMCRAFT_READBACK_JOB=path/to/job.camcraft cargo test -p camcraft-session --lib readback_job -- --ignored
+DCPCAM_READBACK_JOB=path/to/job.dcpcam cargo test -p dcpcam-session --lib readback_job -- --ignored
 ```

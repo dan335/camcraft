@@ -21,7 +21,7 @@ what may then be missed?
    where the surface needs it.** The lattice of
    [decision 0050](0050-the-tool-surface-from-exact-crossings.md) is kept,
    a third of a stepover apart, and its cells are gathered into squares,
-   each twice the last across (`camcraft_core::strategy::sparse`). A square
+   each twice the last across (`dcpcam_core::strategy::sparse`). A square
    is kept whole where the nine nodes of its corners, the middles of its
    sides and its centre say the surface in it is one smooth piece, and is
    cut into four where they do not, down to the lattice's own cells, which
@@ -238,7 +238,7 @@ what may then be missed?
    with as many points beside it as there are passes, which is as far as the
    passes can carry anything.
 18. **Tables are sorted, not hashed.** The edges of a band's mesh are found by
-   the vertex they start from (`camcraft_geom::halves`), and the pieces of
+   the vertex they start from (`dcpcam_geom::halves`), and the pieces of
    the spiral near a point a revolution back in a sorted table of the cells
    they reach. The table is counted before it is filled: filled as it grew,
    measuring the bowl's spiral took 239 MB more for a moment, and now takes

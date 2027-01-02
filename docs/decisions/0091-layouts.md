@@ -337,8 +337,8 @@ not have (`UnknownSheet`), and copies or turns on a part no sheet lays
 (`OffSheet`).
 
 The record of a posted program is taken of the new shape under a new name
-(`camcraft NC program setup, 2`), and so are the session's stage keys
-(`camcraft stage 2`): each place's way up and position, the setup's
+(`dcpcam NC program setup, 2`), and so are the session's stage keys
+(`dcpcam stage 2`): each place's way up and position, the setup's
 narrowing, and each layout's parts with their transforms, sheets, copies,
 turns and whether they stand only as material, and its stocks. The stage
 key [decision 0086](0086-a-run-is-kept-by-what-each-stage-is-made-from.md)
@@ -527,7 +527,7 @@ column's top in single precision and kept the floor in double: a column
 with nothing in it has its top at the floor, which read back up to a few
 ten-millionths of a millimetre above it, so every empty column, between
 blocks and wherever a cut went down to the floor, held a sliver of
-material that `camcraft picture` drew as a floor between the blocks. The
+material that `dcpcam picture` drew as a floor between the blocks. The
 floor is now kept as a top holds it, rounded once when the block is made,
 so an empty column holds nothing by construction. The four-place test
 asserts that none of the 760,983 columns between the blocks holds any
@@ -536,10 +536,10 @@ column's material (what the picture draws, whether material stands at a
 height, the volume, the comparison of two runs) differed only by those
 slivers, at the floor itself: no held program moved.
 
-**The held jobs** (`crates/camcraft-session/src/golden.rs`, and the store's
+**The held jobs** (`crates/dcpcam-session/src/golden.rs`, and the store's
 edit tests), both of the public models:
 
-- `fixtures/jobs/two-layouts.camcraft`: five models in two layouts, a
+- `fixtures/jobs/two-layouts.dcpcam`: five models in two layouts, a
   setup each. *first* holds the hinge jig, the pocketed boss and the
   engraving plate in one block; *second* holds the plate again, turned a
   quarter round, with the dish and the cone in another. Each is faced,
@@ -547,14 +547,14 @@ edit tests), both of the public models:
   second finished with a 3D spiral (added after stage 5, below). Every
   check passes or notes: CC206 (material left above the part where no
   tool named reaches) and CC247 (adaptive's guards).
-- `fixtures/jobs/four-places.camcraft`: the hinge jig in its block at four
+- `fixtures/jobs/four-places.dcpcam`: the hinge jig in its block at four
   places, the second a quarter turn round, faced, roughed and its walls
   cut from above, then all four turned over, each starting from what was
   cut at its own place, and the skin, the recess under the jig and the
   last of the outside cut from below, its floor finished flat (added
   after stage 5, below). Every check passes or notes: CC247.
 
-Pictures of every setup were drawn with `camcraft picture` and looked at:
+Pictures of every setup were drawn with `dcpcam picture` and looked at:
 the blocks stand where the files say, the second place turned; facing
 covers each block and goes between them by rapids; the roughing and walls
 keep to each block, linking between them; turned over, each place starts
@@ -637,7 +637,7 @@ as before: the eleven older held jobs, the sheet's copies among them,
 post the same programs on Windows and on Linux. The four-place job's
 programs moved, and were recorded anew with its finish (below).
 
-**Pictures**, drawn with `camcraft picture`, from above, after the rough:
+**Pictures**, drawn with `dcpcam picture`, from above, after the rough:
 on all four blocks, above and below, the rough's links keep to each
 block and the only lines across the gaps are rapids, four blocks one
 after another. Inside each recess below there are short rapids along the

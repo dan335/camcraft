@@ -50,7 +50,7 @@ What should a setup, and each of its programs, measure from?
   each block's top that 2D operations cut a group of blocks from
   (`Prepared::blocks_read`); the table the fixtures stand on; the 2D
   outline of the stock where none is picked; the stock's box in the
-  command line's report (`stock`), in `camcraft picture` and in the app.
+  command line's report (`stock`), in `dcpcam picture` and in the app.
 - **What stays the block as bought.** What the simulator lays: the grid,
   the part's surface on it, and the floor a millimetre under the block,
   where a column falls to when nothing is left (`Prepared::block_bounds`,
@@ -117,16 +117,16 @@ bottom, or in a program after one that cut its zero's face. In every held
 program that moved, only the second line about the work zero changed; no
 move did. On Windows:
 
-- `fixtures/jobs/two-sides.camcraft`: `top-02-rough.nc`, `top-03-walls.nc`
+- `fixtures/jobs/two-sides.dcpcam`: `top-02-rough.nc`, `top-03-walls.nc`
   (the face took the top away first); the four `bottom-*` programs (the
   block turned over is 40.1 mm thick, not 42.1, and its own face takes the
   top away before the others).
-- `fixtures/jobs/four-places.camcraft`: `top-02-rough.nc`,
+- `fixtures/jobs/four-places.dcpcam`: `top-02-rough.nc`,
   `top-03-walls.nc` and the four `bottom-*` programs, as above (1 mm faced).
-- `fixtures/jobs/two-layouts.camcraft`: `first-02-rough.nc`,
+- `fixtures/jobs/two-layouts.dcpcam`: `first-02-rough.nc`,
   `first-03-walls.nc`, `second-02-rough.nc`, `second-03-walls.nc`,
   `second-04-finish.nc` (the top lowered by the face before them).
-- `examples/sheet.camcraft`: `top-02-plate-holes.nc` to `top-05-cut-out.nc`
+- `examples/sheet.dcpcam`: `top-02-plate-holes.nc` to `top-05-cut-out.nc`
   (the first pocket cut part of the top: touch off at the front left
   corner).
 

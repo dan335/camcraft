@@ -15,8 +15,8 @@ For the owner to decide:
 
 - Whether a new pocket or 2D adaptive should start on what is picked, not on
   the models' outline: with the outline, a floor picked is not what is cleared.
-- Whether the full run should also run the 185 tests of `camcraft-gui` and
-  `camcraft-ui` that need the feature `ui-snapshots`, which no gate runs:
+- Whether the full run should also run the 185 tests of `dcpcam-gui` and
+  `dcpcam-ui` that need the feature `ui-snapshots`, which no gate runs:
   about 4 s, and a build.
 
 ## State, 2026-12-16, before release 0.25.0
@@ -24,7 +24,7 @@ For the owner to decide:
 What went in since 0.24.0; CHANGELOG.md has each in full. Some programs
 moved, each said in its commit: the later programs of a setup that starts
 from another (decision 0108), GRBL posting one file a tool (decision 0111),
-and the three fixes held by `fixtures/jobs/notch-and-holes.camcraft`.
+and the three fixes held by `fixtures/jobs/notch-and-holes.dcpcam`.
 
 - **The stock as it stands**
   ([decision 0108](docs/decisions/0108-the-stock-as-it-stands.md)): a setup
@@ -151,11 +151,11 @@ of it listed below before:
   spotting and eight spot drills, a dwell posted as a pause. Not started:
   a held steel job (8).
   - Waiting on Dan: the tool-bend limit (0.025 mm leaving stock, the job's
-    tolerance cutting to the part; camcraft's own figure, none is
+    tolerance cutting to the part; dcpcam's own figure, none is
     published); the choices each stage's "as built" lists.
   - Waiting on someone with the mill: the `cutcontrol` post has not been run
     on its machine; decision 0083, stage 6, lists what to ask. Nothing
-    camcraft writes has cut metal.
+    dcpcam writes has cut metal.
   - A steel part needs drilling, 2D profile, 2D pocket, bore, thread and
     chamfer, none reviewed yet, all offered as untested.
   - For Dan to decide: the command
@@ -170,7 +170,7 @@ of it listed below before:
   setting that hid them is gone.
 - **The post is the machine's** ([decision 0081](docs/decisions/0081-the-post-is-the-machines.md)):
   job format 3.
-- **Results as JSON and `camcraft picture`**
+- **Results as JSON and `dcpcam picture`**
   ([decision 0082](docs/decisions/0082-results-as-data-and-pictures-without-a-window.md)).
 - **Fixtures on the setup** ([decision 0080](docs/decisions/0080-fixtures.md)), every stage.
 - **A machine is made in the machine library**: the NC program panel's *Add
@@ -191,13 +191,13 @@ Left as they are for now (Dan, 2026-12-18); decision 0118 has the measurements.
 
 - **A dome's crown with no level.** Roughing finds a crown only where the
   mesh has a level triangle there (decision 0044's open point). On
-  `fixtures/jobs/passes.camcraft` pocket clearing now leaves 1.5 mm over the
+  `fixtures/jobs/passes.dcpcam` pocket clearing now leaves 1.5 mm over the
   dome. Find crowns from the true highest places instead.
-- **A cone to a point in many triangles.** `camcraft_import::ruled` cannot
+- **A cone to a point in many triangles.** `dcpcam_import::ruled` cannot
   lay a cone again past its tip, so `cone_point.step` has 4,218 triangles
   where ogeom gave 255.
-- **A comparison that differs from itself.** `camcraft compare` of
-  `examples/sheet.camcraft`'s cut-out with its own posted program finds 0.6 %
+- **A comparison that differs from itself.** `dcpcam compare` of
+  `examples/sheet.dcpcam`'s cut-out with its own posted program finds 0.6 %
   of the columns lower in the other, up to the whole 20 mm, and 1,700 mm³
   more stock removed, most of it between the parts. The two should be alike:
   find what the comparison cuts differently (found 2026-12-25).
@@ -210,7 +210,7 @@ Left as they are for now (Dan, 2026-12-18); decision 0118 has the measurements.
 ## Found 2026-12-21 with the 3D Spiral's coarser sampling, for later
 
 - **The laid spiral turns back where the floor the ball reaches is very
-  narrow.** On `fixtures/jobs/two-layouts.camcraft` the finish's 4 mm ball
+  narrow.** On `fixtures/jobs/two-layouts.dcpcam` the finish's 4 mm ball
   runs over the plate's 4 mm slot, where it reaches the slot's floor only
   on a line down the slot's middle and in a small area at its corner (about
   X11 to X13, Y2 to Y4 in the program). The spiral as drawn crosses the
@@ -374,13 +374,13 @@ is reasoned from the code and wants a test or a measurement first.
 1. **A view of the part along the surface, in place of the heightmap lattice.**
    - Today: Scallop, Pencil and the steep-ground split for Parallel, Spiral,
      Radial and Morphed Spiral all work on a lattice seen from above, one
-     height a node (`strategy/field.rs`, `camcraft_geom::trigrid`, `cut`).
+     height a node (`strategy/field.rs`, `dcpcam_geom::trigrid`, `cut`).
      Nodes are even seen from above, not along the surface.
    - Costs: steep and upright ground is badly resolved; bumps near where the
      tool leaves the part; five patches in Scallop; Pencil has the same flaw
      with none of the patches and leaves upright stretches out.
    - Change: a triangle mesh of tool positions, edges about a pitch long along
-     the surface, in `camcraft_geom`. Plan: decision 0042 and
+     the surface, in `dcpcam_geom`. Plan: decision 0042 and
      `surface-mesh-for-scallop.md`. Stages A to D.
    - Sure: high (read, and measured on a user's bowl).
    - State, 2026-11-23: done for Scallop (decision 0050, local main). Stage C
@@ -511,7 +511,7 @@ is reasoned from the code and wants a test or a measurement first.
      the speed the machine really reaches. Stage 1 is in (decision 0053,
      local main): a machine's motion in the job, a planner, run times within
      2% of the simulator fitted to his machine. Stage 2a is in (decision
-     0054): a run asked to (`camcraft job --chips`) reads the chip each tooth
+     0054): a run asked to (`dcpcam job --chips`) reads the chip each tooth
      takes on every move and says the share of time below, inside and above
      the bit's window, with CC238 (rubbing, clearing operations only) and
      CC239 (a full-width cut deeper than half the bit). On a user's bowl the
@@ -559,11 +559,11 @@ is reasoned from the code and wants a test or a measurement first.
      with only reviewed operations offered, and releases followed to 0.15.0.
      Reviewed and offered now: adaptive clearing, the 3D spiral, the grain
      finish, facing and, from 2026-12-05, contour
-     (`camcraft_job::REVIEWED`). 3D adaptive is under
+     (`dcpcam_job::REVIEWED`). 3D adaptive is under
      review as decisions 0066, 0069, 0070, 0072 and 0073 (PROGRESS.md, What is
      next, item 1). Drilling no longer shows *Largest drop while cutting*: it
      has none, and a job that sets one cuts with the default. The test carve
-     happened: the owner has cut wood with camcraft's programs on his router
+     happened: the owner has cut wood with dcpcam's programs on his router
      since 2026-12-01, and the first cut came out as intended.
    - State, 2026-12-07: releases have followed to 0.18.0.
    - To do for Scallop, when Dan asks: he thinks it was at a good point a
@@ -585,7 +585,7 @@ is reasoned from the code and wants a test or a measurement first.
      its one figure is too loose to act on.
    - 2026-11-24, Dan's order of work from here: only operations he has gone
      over are offered (adaptive clearing and the 3D spiral; the list is
-     `camcraft_job::REVIEWED`), the rest behind a setting until each
+     `dcpcam_job::REVIEWED`), the rest behind a setting until each
      has been reviewed; release that as 0.12.0; then 3D adaptive: test it on
      his bowl with pictures, research it, write a plan, and build a new
      operation beside it if that is better than mending it; then a clean-up
@@ -634,7 +634,7 @@ is reasoned from the code and wants a test or a measurement first.
 
 3. **Keep the exact shapes from the CAD file.**
    - Today: import keeps a triangle mesh and one face number a triangle
-     (`camcraft-import/src/step.rs`). Whether a face is a cylinder, a cone or a
+     (`dcpcam-import/src/step.rs`). Whether a face is a cylinder, a cone or a
      sphere, and what curve an edge is, is dropped. `Topology` knows only
      Plane or Curved, and Line, Circle (a fit through mesh points) or Curve.
      The setup's part is one merged mesh with no faces.
@@ -679,7 +679,7 @@ is reasoned from the code and wants a test or a measurement first.
      transform maps pass to pass.
    - Sure: high (read).
    - State, 2026-11-22 (decision 0046, local main): a fourth golden job,
-     `fixtures/jobs/passes.camcraft`, holds whole programs for the settings
+     `fixtures/jobs/passes.dcpcam`, holds whole programs for the settings
      that read a pass; a path keeps a span and facts for each pass beside its
      moves, told nothing yet, checked in every debug run. Found on the way and
      being fixed first: with drill cycles on, the post wrote a cycle for every
@@ -761,7 +761,7 @@ is reasoned from the code and wants a test or a measurement first.
      `tool-grown`: a cone grown by a clearance is held as the three convex
      pieces the fixtures already grew it to, one construction shared, so a
      V-bit or chamfer mill keeps clear of faces avoided; held by
-     `fixtures/jobs/v-bit-avoid.camcraft`. Next, stage 2: the profile as data
+     `fixtures/jobs/v-bit-avoid.dcpcam`. Next, stage 2: the profile as data
      behind `Cutter`, equal to today's by `to_bits`.
 
 7. **Material that can be more than one height a spot, asked through one door.**
@@ -780,7 +780,7 @@ is reasoned from the code and wants a test or a measurement first.
      [decision 0079](docs/decisions/0079-material-beneath-the-top.md):
      a column holds what lies beneath its top, and a setup can start from
      the material another left (`starts_from`, 0.17.0; held by
-     `fixtures/jobs/two-sides.camcraft`). Not yet: undercut tools, and stock
+     `fixtures/jobs/two-sides.dcpcam`). Not yet: undercut tools, and stock
      left measured square to the surface for every reader.
 
 8. **Decide where a pass may run when it is laid, and plan moves between passes in one place.**
@@ -852,7 +852,7 @@ is reasoned from the code and wants a test or a measurement first.
     State, 2026-12-08 (decision 0085, branch `settings-resolve`): the
     settings worked out when the job runs are worked out in one function,
     `Operation::resolve`, and what it gives for each strategy with the
-    reference tools is recorded (`crates/camcraft-job/job-resolved/`) and
+    reference tools is recorded (`crates/dcpcam-job/job-resolved/`) and
     held by a test, as the defaults are. The rest is item 11.
     State, 2026-12-10: the job file is format 4 (decision 0091, layouts),
     read from format 3 through a third step, its defaults recorded beside
@@ -896,14 +896,14 @@ is reasoned from the code and wants a test or a measurement first.
     everything. Change: keys a stage (passes, links, feeds), owned by the
     session, shared with the command line. Sure: medium to high.
     State, 2026-12-08 (decision 0086), stage 1: whether a run stands is
-    decided by stage keys the session writes (`camcraft_session::runs::stage`),
+    decided by stage keys the session writes (`dcpcam_session::runs::stage`),
     stamped on each run and compared in the app with the keys of the job as
     it is now, made once for each state of it; the app's hand-written
     comparisons are gone. Stage 3: an adaptive clearing's passes are kept
     by what its setup starts from, as a fresh run makes them; a run is
     linked again when its material's grid changes (a narrower tool added).
     Stage 2: the plans and the pass cache are in a session store
-    (`camcraft_session::runs::store`) the app holds for each setup and the command
+    (`dcpcam_session::runs::store`) the app holds for each setup and the command
     line for each time it is run. Stage 4: the read-off is a function of its
     own, called alone on the last run where only the material, the machine's
     motion or spindle, or the post changed. Stage 5, 2026-12-24 (decision

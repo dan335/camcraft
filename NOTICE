@@ -1,4 +1,4 @@
-camcraft
+dcpcam
 Copyright (c) 2026 dan335
 Licensed under the MIT License or the Apache License, Version 2.0, at your option
 (LICENSE-MIT, LICENSE-APACHE).
@@ -17,15 +17,15 @@ port of the SMLib and SM_API components of USD BRep
   the Apache License, Version 2.0, except where otherwise noted.
 
 The app's fonts are IBM Plex Sans and Fira Code, under the SIL Open Font License 1.1, and a
-subset of Lucide's icons, under the ISC licence. crates/camcraft-ui/assets/fonts/ holds each
+subset of Lucide's icons, under the ISC licence. crates/dcpcam-ui/assets/fonts/ holds each
 licence and where each file came from.
 
-The themes in crates/camcraft-ui/assets/themes/ are Omarchy's colors.toml files
+The themes in crates/dcpcam-ui/assets/themes/ are Omarchy's colors.toml files
 (https://github.com/basecamp/omarchy), copyright David Heinemeier Hansson, under the MIT
-licence in crates/camcraft-ui/assets/themes/LICENSE-Omarchy.txt.
+licence in crates/dcpcam-ui/assets/themes/LICENSE-Omarchy.txt.
 
 Other dependencies are listed in Cargo.lock and carry their own licences.
 
-camcraft is an independent project. It is not affiliated with, sponsored by or endorsed by any
-CAD or CAM vendor. Product names that appear in file formats camcraft reads are trademarks of
+dcpcam is an independent project. It is not affiliated with, sponsored by or endorsed by any
+CAD or CAM vendor. Product names that appear in file formats dcpcam reads are trademarks of
 their owners.

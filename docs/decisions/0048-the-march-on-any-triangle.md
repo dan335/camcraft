@@ -5,7 +5,7 @@
 ## Question
 
 Scallop's field is a distance along the surface, worked out by fast marching
-(`camcraft_geom::geodesic`, [decision 0009](0009-scallop-distance-field.md)):
+(`dcpcam_geom::geodesic`, [decision 0009](0009-scallop-distance-field.md)):
 a node is given its distance from a front carried across a triangle from the
 two corners already known (Kimmel and Sethian, 1998). That update holds only
 where the triangle's angle at the corner given its distance is not obtuse.
@@ -104,7 +104,7 @@ march drifted toward distance along the edges.
 
 ## Tests
 
-`camcraft_geom::geodesic`: a plane front carried exactly, to 1e-9, across
+`dcpcam_geom::geodesic`: a plane front carried exactly, to 1e-9, across
 the sheared cells (eight directions), the ladder (five) and the jittered nodes
 (six); a point source first order on the sheared cells; each failing without
 the split. An obtuse corner at the surface's edge given the way along the

@@ -37,7 +37,7 @@ What they leave is the walls themselves. A pass cut down a wall touches it
 only where it crosses it: a wall the passes run across is cut at every pass, a
 stepover apart round it, but one the passes run along is crossed by a few, each
 at its own height, and left in steps as tall as the wall over that few. Left
-so, the person must follow with a contour; camcraft's scallop already did not
+so, the person must follow with a contour; dcpcam's scallop already did not
 leave it.
 
 ## What was decided
@@ -64,8 +64,8 @@ tool: a fifth or so of the finish's work on the tray.
 - Leaving the walls to a separate contour operation. A finish that leaves
   walls unfinished by default is not one to post.
 - Rings for flat finishing, which finishes only the flats, and for pencil or
-  steep-and-shallow, which camcraft does not have.
+  steep-and-shallow, which dcpcam does not have.
 
-[`steep_ground`]: ../../crates/camcraft-core/src/strategy/slope.rs
-[`steep_band`]: ../../crates/camcraft-core/src/strategy/slope.rs
-[`steep_walls`]: ../../crates/camcraft-core/src/run/operation/finishing.rs
+[`steep_ground`]: ../../crates/dcpcam-core/src/strategy/slope.rs
+[`steep_band`]: ../../crates/dcpcam-core/src/strategy/slope.rs
+[`steep_walls`]: ../../crates/dcpcam-core/src/run/operation/finishing.rs

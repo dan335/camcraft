@@ -98,7 +98,7 @@ cut with the 6 mm flat and with the 8 mm:
   `ramp_clearance_height`; the linker no longer limits a ramp's legs along an
   open pass (`LinkParams::ramp_legs` is gone). The ramp angle stays the other
   limit, which on these slots allows 1.05 mm a leg.
-- **Order and ends.** camcraft starts each slot at its end lowest in X, then
+- **Order and ends.** dcpcam starts each slot at its end lowest in X, then
   Y, and cuts first the slot starting nearest the work zero, then always the
   one starting nearest where the last ended: here the angled slot first, from
   its lower-left end, then the straight one from its left.

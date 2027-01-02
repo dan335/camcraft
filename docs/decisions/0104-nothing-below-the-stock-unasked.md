@@ -96,7 +96,7 @@ flat or bull-nosed tool, or a contour, finishes the wall's foot.
 
 No held line finish's cuts went below its Bottom, so trimming to the
 strategy's own Bottom moves none. One held lead did dip below a Bottom: in
-`fixtures/jobs/passes.camcraft`, the parallel finish `parallel-band`, given
+`fixtures/jobs/passes.dcpcam`, the parallel finish `parallel-band`, given
 a Bottom at Z12, came onto one pass along a lead down to Z11.910, 0.09 mm
 below it. It now comes straight down onto that pass at Z12. One of its
 passes ended on a point 0.05 mm or less under Z12; raised onto Z12, it

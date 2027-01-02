@@ -7,7 +7,7 @@ use crate::part21::{self, FileFace, StepFacts};
 /// How far a face may stray from its surface, in multiples of the tolerance it was
 /// tessellated to. Four, because OpenCascade's own meshes reach 3.4 times on a
 /// surface of revolution; on the faces measured here it stays within 1.3. For
-/// camcraft, which tessellates to a quarter of the job's tolerance, this is the
+/// dcpcam, which tessellates to a quarter of the job's tolerance, this is the
 /// job's tolerance.
 pub const SLACK: f64 = 4.0;
 

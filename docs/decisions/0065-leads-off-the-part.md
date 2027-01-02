@@ -9,7 +9,7 @@ foot of its outside wall. The posted program's last moves are the last cut,
 travelling along the wall, a quarter arc in the upright plane of travel, and
 straight up: X does not change, and the ball rises the wall's whole height
 with its side at no room to the finished surface at the part's widest point.
-A simulation written apart from camcraft measures 0.18 mm of room beside the
+A simulation written apart from dcpcam measures 0.18 mm of room beside the
 rapid that follows, on 0.2 mm cells: nothing. It is no gouge and no check
 fails, but it rubs a finished surface and is likely to mark it. Why does a
 finish leave a wall so, and how should it?
@@ -98,7 +98,7 @@ leads went off the part and how many went upright for want of room.
 
 ## Measured
 
-Every held job (`examples/*.camcraft`, `fixtures/jobs/*.camcraft`) and a
+Every held job (`examples/*.dcpcam`, `fixtures/jobs/*.dcpcam`) and a
 user's bowl were posted by the build before this change and by this one.
 The programs that move are the finishes over the part and the contours;
 every 2D operation's, every roughing's, the sheet's and the slotted job's

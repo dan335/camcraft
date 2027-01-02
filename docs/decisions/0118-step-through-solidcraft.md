@@ -2,14 +2,14 @@
 
 **Status:** decided by the owner, 2026-12-17; built on branch
 `solidcore-import`. It replaces ogeom as the STEP backend of
-[decision 0001](0001-step-backend.md), whose rule that no camcraft binary
+[decision 0001](0001-step-backend.md), whose rule that no dcpcam binary
 links LGPL code stands. Held programs of STEP parts moved; see Programs.
 · **Milestone:** unreleased
 
 ## Question
 
-camcraft read STEP with ogeom 0.11.5, the last of its releases under MIT or
-Apache-2.0 (0001, Since). From 0.12 ogeom is LGPL, so camcraft could take no
+dcpcam read STEP with ogeom 0.11.5, the last of its releases under MIT or
+Apache-2.0 (0001, Since). From 0.12 ogeom is LGPL, so dcpcam could take no
 fix of it, and on real parts it was failing: an edge drawn as a 13.7 mm chord
 across an S-bend, faces with holes in their meshes, and two of a user's parts
 refused at every tolerance. What should read and mesh STEP files instead?
@@ -24,8 +24,8 @@ solid, the faces either side of an edge drawn to the very same points along
 it. Its `backend-occt` feature, which builds an LGPL library, stays off, and
 `cargo tree` shows no `occt` package in the build.
 
-Nothing the kernel says of its own mesh is taken on trust. camcraft measures
-every face itself (`camcraft_import::measure`), as it measured ogeom's, and
+Nothing the kernel says of its own mesh is taken on trust. dcpcam measures
+every face itself (`dcpcam_import::measure`), as it measured ogeom's, and
 checks the whole mesh against the file's text (`step-check`) as before.
 
 ## Why
@@ -34,9 +34,9 @@ A trial (branch `kernel-trial`) read every STEP fixture and step-conformance's
 corpus, 41 files, at 0.0127 and 0.0025 mm with both kernels, and the user's
 two parts ogeom refuses. solidcore read every file; volumes agreed with
 ogeom's to 3e-4 of the part. Its defects were measured and filed upstream,
-and are the reason camcraft keeps measuring for itself (Known limits).
+and are the reason dcpcam keeps measuring for itself (Known limits).
 
-On the branch, through camcraft's import with every check (both kernels, the
+On the branch, through dcpcam's import with every check (both kernels, the
 same files and tolerances, on this PC):
 
 - **What reads.** Everything ogeom read still reads, with the same faces, the
@@ -47,7 +47,7 @@ same files and tolerances, on this PC):
 - **Volume.** Within 0.03 percent of ogeom's on every file both read.
 - **Triangles.** On analytic parts the planner lays a grid over each face
   where ogeom laid a fan: cylinders and cones are laid again from their
-  boundaries, as they were on ogeom (`camcraft_import::ruled`), and planes
+  boundaries, as they were on ogeom (`dcpcam_import::ruled`), and planes
   carry more points than they need. Most parts come out with 1.3 to 1.8 times
   ogeom's triangles; `sled_base`, the bowl, the domes, the torus and the
   spline cylinder with fewer; a cone to a point, which `ruled` cannot unroll
@@ -58,14 +58,14 @@ same files and tolerances, on this PC):
   1.0 s with ogeom and 3.0 to 3.4 s now at 0.0127, 4.8 s and 8.3 to 8.5 s at
   0.0025 (two runs each, on this PC beside other work). The kernel takes
   1.2 s of that to read the file, building each edge's curve on its faces for
-  2,724 edges, more than ogeom's whole import; the rest is camcraft's own
+  2,724 edges, more than ogeom's whole import; the rest is dcpcam's own
   measuring, which runs face by face on every core. The bowl at 0.0127,
   which took the trial 298 s to measure, takes 1.5 s: the trial searched the
   whole surface for every point, where a point is now projected from its
   neighbour's foot first and searched for only when that lands further off
   than the tolerance.
 
-## What camcraft checks
+## What dcpcam checks
 
 Kept, as on ogeom:
 
@@ -115,7 +115,7 @@ Added:
   A face with no edges, as a whole sphere, or only seams, has none to meet.
 - **The kernel's limit is said plainly.** Where the planner stopped short of
   the tolerance on a face at a bound of its own (`over_tolerance` with `caps`)
-  and camcraft measures the face past the tolerance, the import is refused as
+  and dcpcam measures the face past the tolerance, the import is refused as
   `StepError::KernelLimit`: which face, how close the kernel got, and that a
   coarser tolerance reads it. A session names the machining tolerance that
   does, as it does for a file finer than its accuracy.
@@ -173,7 +173,7 @@ where its shell uses it the other way, as the record states.
 ## Programs
 
 Every held program of a STEP part was posted from main and from the branch
-and compared with `camcraft compare` (the branch's run, main's program, the
+and compared with `dcpcam compare` (the branch's run, main's program, the
 stock before the operation as the branch leaves it): the stock each leaves,
 gouges, rapid contacts, moves, plunges and time. No program gouges or meets
 the stock at a rapid on either side, every setup passes its checks, and the
@@ -237,7 +237,7 @@ build that has it already pays nothing more.
 
 - **A face filled across a notch** (tangency-labs/solidcraft#34644):
   `freeform_panel`'s plane face is filled straight across, 29 mm off its
-  edges. The kernel names it lenient and camcraft refuses it.
+  edges. The kernel names it lenient and dcpcam refuses it.
 - **Fine tolerances on large rounds** (tangency-labs/solidcraft#34645): the
   planner bounds the points it gives a face. The first pin stopped
   `bowl_01`'s revolved face at 0.0153 mm when 0.0025 was asked. Since the pin

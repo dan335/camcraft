@@ -49,9 +49,9 @@ of a machine chosen from it?
 
 **The person's machines are a library of their own, beside the tool
 library and built like it.** One file, `machines.toml` in the same app-data
-folder (`CAMCRAFT_MACHINE_LIBRARY` to put it elsewhere), each machine the same
+folder (`DCPCAM_MACHINE_LIBRARY` to put it elsewhere), each machine the same
 `[machines.<name>]` table a job keeps, so a library machine drops into a job
-unchanged (`camcraft_session::library::machines`). It is saved by the tool
+unchanged (`dcpcam_session::library::machines`). It is saved by the tool
 library's rule: when an edit is finished and every machine checks clean, by
 the one check a job applies to its machines (`Machine::fault`), so the library
 never holds a machine a job would refuse. A file that could not be read is

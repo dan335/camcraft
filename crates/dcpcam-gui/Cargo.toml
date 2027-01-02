@@ -1,0 +1,52 @@
+[package]
+name        = "dcpcam-gui"
+description = "dcpcam desktop app: open a part and a job, run it, see what will be cut."
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+authors.workspace      = true
+
+[[bin]]
+name = "dcpcam-gui"
+path = "src/main.rs"
+
+[dependencies]
+dcpcam-job.workspace     = true
+dcpcam-toolpath.workspace = true
+dcpcam-strategy.workspace = true
+dcpcam-engine.workspace  = true
+dcpcam-geom.workspace    = true
+dcpcam-sim.workspace     = true
+dcpcam-session.workspace = true
+dcpcam-ui.workspace      = true
+dcpcam-view.workspace    = true
+mimalloc.workspace         = true
+# The home folder, for the start screen.
+directories.workspace      = true
+eframe.workspace           = true
+egui_extras.workspace      = true
+glam.workspace             = true
+# The operating system's file dialogs, and what waits on their answers.
+pollster.workspace         = true
+rayon.workspace            = true
+rfd.workspace              = true
+serde.workspace            = true
+# Two states of a job compared, setting by setting (`document::history`).
+toml.workspace = true
+egui_kittest = { workspace = true, optional = true }
+image = { version = "0.25", default-features = false, features = ["png"], optional = true }
+dcpcam-workspace-hack.workspace = true
+
+[dev-dependencies]
+dcpcam-ui = { workspace = true, features = ["testing"] }
+dcpcam-view = { workspace = true, features = ["testing"] }
+
+[features]
+# Renders real UI headlessly to PNGs under target/ui-snapshots. Off by default:
+# the snapshot harness is a long compile, and the tests need a GPU adapter.
+ui-snapshots = ["dep:egui_kittest", "dep:image"]
+
+[lints]
+workspace = true

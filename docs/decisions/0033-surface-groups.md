@@ -117,13 +117,13 @@ with only the floor machined; Contour and Flat with none and with the dome
 avoided; Ramp with the dome avoided. Every run passes every check, CC111
 among them, and none cuts the part.
 
-- **Coming back onto a cut piece.** camcraft lifts over what it avoids and
+- **Coming back onto a cut piece.** dcpcam lifts over what it avoids and
   comes back down onto each piece on a 2° ramp along it, over what the roughing
   left. Scallop with only the floor machined fed 1,133 mm at the cutting feed
   and 9,517 mm more down its ramps. Scallop and Spiral feed further with no
   groups too, for the same ramps: Scallop's new program lifts 44 times,
   Spiral's 71. Linking cut pieces otherwise is a change of its own.
-- **At the tie.** camcraft stops where the ball touches both. With the floor
+- **At the tie.** dcpcam stops where the ball touches both. With the floor
   machined with stock of its own, the lowest each goes, on the fillets beside
   it, is Z10.38.
 - **Rings at a wall's foot.** With only the floor machined, the ring round the
@@ -160,7 +160,7 @@ among them, and none cuts the part.
 - **No V-bit or chamfer mill** where anything is avoided. Lifted by
   [decision 0087](0087-one-tool-described-once.md): a cone grown by a
   clearance is held as three convex pieces, each dropped exactly.
-- **`camcraft post` cannot pick faces**: groups are set in job files and the
+- **`dcpcam post` cannot pick faces**: groups are set in job files and the
   app.
 - **Not built:** turning a pass back at a clearance and staying down, as a
   spiral's laps could, where they now lift over what is avoided. Since

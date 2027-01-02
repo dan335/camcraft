@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  How fast camcraft generates: the bench set (decision 0126), run by hand.
+  How fast dcpcam generates: the bench set (decision 0126), run by hand.
 
 .DESCRIPTION
   Builds the release command line, runs each job of fixtures\bench and the
@@ -25,16 +25,16 @@ $ErrorActionPreference = 'Continue'
 Set-Location (Join-Path $PSScriptRoot '..')
 
 $jobs = @(
-    'fixtures\bench\bowl-rough.camcraft',
-    'fixtures\bench\bowl-spiral.camcraft',
-    'fixtures\bench\bowl-both.camcraft',
-    'fixtures\jobs\dish.camcraft',
-    'fixtures\jobs\ops-3d.camcraft'
+    'fixtures\bench\bowl-rough.dcpcam',
+    'fixtures\bench\bowl-spiral.dcpcam',
+    'fixtures\bench\bowl-both.dcpcam',
+    'fixtures\jobs\dish.dcpcam',
+    'fixtures\jobs\ops-3d.dcpcam'
 )
 
-cargo build --release -p camcraft-cli
+cargo build --release -p dcpcam-cli
 if ($LASTEXITCODE -ne 0) { exit 1 }
-$exe = (Resolve-Path 'target\release\camcraft.exe').Path
+$exe = (Resolve-Path 'target\release\dcpcam.exe').Path
 $out = 'target\bench'
 New-Item -ItemType Directory -Force $out | Out-Null
 

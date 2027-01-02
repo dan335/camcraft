@@ -2,7 +2,7 @@
 
 [docs/jobs.md](jobs.md#the-command-line) says what each command does and
 prints for people. This page is for a program, a script or an agent that
-drives camcraft: what `--json` writes, key by key, and how `camcraft picture`
+drives dcpcam: what `--json` writes, key by key, and how `dcpcam picture`
 draws a setup with no window and no graphics card
 ([decision 0082](decisions/0082-results-as-data-and-pictures-without-a-window.md)).
 
@@ -10,18 +10,18 @@ The command line reads no tool library, no machine library and none of the
 app's settings: a job file holds every tool and machine it uses, and the
 same file gives the same programs on any computer. The app finds the
 libraries in its [shared folder](app.md#shared-folder) where one is chosen,
-otherwise in this computer's app-data folder, and `CAMCRAFT_TOOL_LIBRARY` and
-`CAMCRAFT_MACHINE_LIBRARY`, where set, say where each file is instead; only
+otherwise in this computer's app-data folder, and `DCPCAM_TOOL_LIBRARY` and
+`DCPCAM_MACHINE_LIBRARY`, where set, say where each file is instead; only
 the app reads them.
 
 ## Results as JSON
 
 ```sh
-camcraft job examples/rail-jig.camcraft --json > rail-jig.json
-camcraft job examples/rail-jig.camcraft --json --chips   # with what each tool met
-camcraft job job.camcraft --json --out nc                # and what was written
-camcraft post part.step --units mm -o part.nc --json
-camcraft compare job.camcraft face=face.nc --json
+dcpcam job examples/rail-jig.dcpcam --json > rail-jig.json
+dcpcam job examples/rail-jig.dcpcam --json --chips   # with what each tool met
+dcpcam job job.dcpcam --json --out nc                # and what was written
+dcpcam post part.step --units mm -o part.nc --json
+dcpcam compare job.dcpcam face=face.nc --json
 ```
 
 With `--json`, standard output holds one JSON document and nothing else.
@@ -72,7 +72,7 @@ was given it. No other path of the computer it ran on is in it.
 | Key | What it is |
 |-----|------------|
 | `format` | The document's own format: `1`. Raised when a key changes meaning or is taken away; a key added is said in the changelog. |
-| `camcraft` | The build of camcraft that wrote it, as its programs' headers name it: its version and the commit it was built from (`0.18.0+a1b2c3d`), with `.dirty` after where tracked files differed from that commit, or the version alone where it was built with no git repository; `0.18.0+dev` for a build that is not a release build. |
+| `dcpcam` | The build of dcpcam that wrote it, as its programs' headers name it: its version and the commit it was built from (`0.18.0+a1b2c3d`), with `.dirty` after where tracked files differed from that commit, or the version alone where it was built with no git repository; `0.18.0+dev` for a build that is not a release build. |
 | `command` | `job`, `post` or `compare`. |
 | `file` | The job file, or for `post` the model, as it was given. |
 | `passed` | Whether nothing stopped the command and every setup asked for passed its checks. A program written with `--force` that failed one did not. |
@@ -229,7 +229,7 @@ What the app's analysis and the checks CC238 to CC246 read
 
 ### A program that resumes a setup: `resumed`
 
-`camcraft job job.camcraft --post --setup top --from-operation 2
+`dcpcam job job.dcpcam --post --setup top --from-operation 2
 --from-move 418` writes one program that starts the setup partway, in place
 of the job's programs ([decision 0124](decisions/0124-resuming-a-program.md)).
 `--from-operation` takes the operation's name, or its number in the setup
@@ -244,7 +244,7 @@ first that does. A setup that did not pass
 its checks is refused unless `--force` is given, as posting refuses it. The
 file is named for where it starts, `top-from-02-418.nc`; nothing is
 recorded in the job file and no other program is written. A file of that
-name there that camcraft did not write stops it, with `--post` or `--out`
+name there that dcpcam did not write stops it, with `--post` or `--out`
 alike, unless `--replace` is given.
 
 | Key | What it is |
@@ -262,19 +262,19 @@ alike, unless `--replace` is given.
 
 ### A comparison: `compared[]`
 
-`setup`, `operation`, `tolerance_mm`; `camcraft` and `other`, each a
+`setup`, `operation`, `tolerance_mm`; `dcpcam` and `other`, each a
 program's figures as read back (`moves`, `arcs`, `fed_mm`, `rapid_mm`,
 `feeding_s`, `plunges`, `lifts`, `lowest_z_mm`) and what it leaves
 (`removed_mm3`, `left_on_part_mm3`, `gouged`, `deepest_gouge_mm`,
 `rapid_contacts`); and how the stock left differs: `pitch_mm`, `columns_cut`,
-of them `alike`, `camcraft_lower` and `other_lower` with the most of each
-(`camcraft_lower_most_mm`, `other_lower_most_mm`), `difference_mm` at the
+of them `alike`, `dcpcam_lower` and `other_lower` with the most of each
+(`dcpcam_lower_most_mm`, `other_lower_most_mm`), `difference_mm` at the
 50th, 95th and 99th percentiles and the most, and the `map` the table prints.
 
 ### An example
 
-`camcraft job examples/rail-jig.camcraft --json --chips` wrote this, on
-Windows, on twelve threads. `camcraft` names the build that made it:
+`dcpcam job examples/rail-jig.dcpcam --json --chips` wrote this, on
+Windows, on twelve threads. `dcpcam` names the build that made it:
 `0.17.0+6ae0624`, version 0.17.0 built from that commit, with no changes
 beside it (a build made before 0.18.0, the first release with `--json`); a
 build of yours names your own. Its tools do not say how many
@@ -296,9 +296,9 @@ in them.
 ```json
 {
   "format": 1,
-  "camcraft": "0.17.0+6ae0624",
+  "dcpcam": "0.17.0+6ae0624",
   "command": "job",
-  "file": "examples/rail-jig.camcraft",
+  "file": "examples/rail-jig.dcpcam",
   "passed": true,
   "error": null,
   "models": [
@@ -1097,9 +1097,9 @@ in them.
 ## A picture of a setup
 
 ```sh
-camcraft picture examples/rail-jig.camcraft -o rail-jig.png
-camcraft picture fixtures/jobs/two-sides.camcraft --setup bottom --view top --below -o under.png
-camcraft picture job.camcraft --setup top --operation rough --view top --show stock,paths,outline -o rough.png
+dcpcam picture examples/rail-jig.dcpcam -o rail-jig.png
+dcpcam picture fixtures/jobs/two-sides.dcpcam --setup bottom --view top --below -o under.png
+dcpcam picture job.dcpcam --setup top --operation rough --view top --show stock,paths,outline -o rough.png
 ```
 
 `picture` runs a setup as `job` does, the setups it starts from first, and
@@ -1180,7 +1180,7 @@ What it draws:
 - **A legend** under it: the job file's name, the setup, the machine, what is
   drawn and from where, each colour shown with its name, and a scale bar of a
   round number of millimetres, true across the picture in every view. Its
-  words are in a small bitmap font of camcraft's own: lower case, digits and
+  words are in a small bitmap font of dcpcam's own: lower case, digits and
   a few marks; a capital is drawn as its small letter, anything else as `?`.
 
 A job with many operations, or one long one, is mostly paths in the default
@@ -1189,8 +1189,8 @@ picture. `--show stock` alone shows the shape the run left, and
 the stock as it left it:
 
 ```sh
-camcraft picture examples/rail-jig.camcraft --show stock -o rail-jig-shape.png
-camcraft picture examples/rail-jig.camcraft --operation rough --view top -o rail-jig-rough.png
+dcpcam picture examples/rail-jig.dcpcam --show stock -o rail-jig-shape.png
+dcpcam picture examples/rail-jig.dcpcam --operation rough --view top -o rail-jig-rough.png
 ```
 
 **By the grain**, `--color-by grain` draws the paths of the operation
@@ -1218,7 +1218,7 @@ much of what it cut conventional against the grain is left so. The three
 colours are told apart by every common kind of colour blindness.
 
 ```sh
-camcraft picture fixtures/jobs/grain.camcraft --operation grain --view top --color-by grain -o grain.png
+dcpcam picture fixtures/jobs/grain.dcpcam --operation grain --view top --color-by grain -o grain.png
 ```
 
 **By the order**, `--color-by order` draws the paths of the operation
@@ -1231,7 +1231,7 @@ more than 80. It shows, for one, the corners *Use grain direction* cuts
 first before a contour's rings go round:
 
 ```sh
-camcraft picture fixtures/jobs/grain-walls.camcraft --operation walls --color-by order -o walls.png
+dcpcam picture fixtures/jobs/grain-walls.dcpcam --operation walls --color-by order -o walls.png
 ```
 
 The same run gives the same bytes on one thread as on eight: the picture is
@@ -1240,5 +1240,5 @@ pictures can differ where the run's own figures do, as its programs can (the
 golden tests say which jobs post alike), and where an arc's chords, worked
 out with the system's sine and cosine, round differently in the last bit.
 
-For people working on camcraft, this is how to look at a toolpath
+For people working on dcpcam, this is how to look at a toolpath
 ([CONTRIBUTING.md](../CONTRIBUTING.md#looking-at-a-toolpath)).

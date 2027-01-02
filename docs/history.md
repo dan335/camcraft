@@ -30,7 +30,7 @@ Worth knowing, because each was found by looking rather than by a test passing.
 - **What was looked at was not what ran.** The web inspector (since removed; the
   app replaced it) had its own single-operation engine path, with a flat clearance
   plane, no pass reordering and a differently sized block, while `job` ran the
-  job. Now there is one path, `camcraft_session::run_setup`, and the rapid check
+  job. Now there is one path, `dcpcam_session::run_setup`, and the rapid check
   (CC102) drops the cutter onto the part along every rapid rather than comparing
   against a plane, which stays true when clearance follows the material.
 - **The STEP containment check wrongly failed correct geometry.** Growing the box
@@ -51,7 +51,7 @@ Worth knowing, because each was found by looking rather than by a test passing.
   opencamlib samples begin) was read as binary and failed, and a binary file whose
   header began `solid ` would have been read as ASCII. The format was then told
   by the file's length against its count of triangles, and is now told by the
-  count itself (`camcraft-import`'s `stl/faces.rs`).
+  count itself (`dcpcam-import`'s `stl/faces.rs`).
 - **opencascade 0.3.0 did not build with MSVC.** It assumes OpenCascade's
   `Handle_X` is an alias of `opencascade::handle<X>`, which Visual Studio makes a
   derived class instead. `vendor/` held the crates.io sources with upstream PR #234

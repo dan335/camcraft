@@ -49,7 +49,7 @@ of it?
 ## Decision
 
 **What the tool meets comes from the simulator, the chip from geometry**
-(`camcraft_core::load`).
+(`dcpcam_core::load`).
 
 - While an operation's path is cut into the material, the simulator shows
   the material as it stands before each move cuts, and says after it how
@@ -142,7 +142,7 @@ says, by a quarter at two diameters and half at three, straight between and
 no more past three, and never under the least.
 
 **A run reads it when asked** (`Control::read_chips`; the command line's
-`camcraft job --chips`). Reading what the tool meets costs about what the
+`dcpcam job --chips`). Reading what the tool meets costs about what the
 simulator's own sweep does on a 3D finishing pass, whose every sample reads
 the profile over the whole footprint, and a run of the jobs kept in the
 repository took a fifth to a half longer with it (see *Result*), past the
@@ -285,7 +285,7 @@ programs as recorded on Windows and Linux. What each tool met is the same on
 one thread and on eight.
 
 **What it costs**, measured on this PC on ten threads, the fastest of three
-runs of `camcraft job` each way, before cells were asked whether the tool
+runs of `dcpcam job` each way, before cells were asked whether the tool
 cuts them (decision 0056 gives the app's figures since):
 
 | Job | Not read | Read | More |

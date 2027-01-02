@@ -60,7 +60,7 @@ stay closed, and these rings are those.
 
 ## Consequences
 
-On the router jig (`examples/rail-jig.camcraft`), against Z-level roughing:
+On the router jig (`examples/rail-jig.dcpcam`), against Z-level roughing:
 
 | | Z-level rough | Pocket clearing, no flat areas | Pocket clearing |
 |---|---|---|---|

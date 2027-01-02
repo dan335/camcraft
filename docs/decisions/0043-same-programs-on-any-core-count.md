@@ -4,7 +4,7 @@
 
 ## Question
 
-camcraft promises that identical inputs give byte-identical G-code on any core
+dcpcam promises that identical inputs give byte-identical G-code on any core
 count. A gate, "determinism", ran a list of tests for it. Did they show it, and
 does the promise hold across Windows and Linux?
 
@@ -32,7 +32,7 @@ thread goes to the global pool, not to the pool a test installed. A rest
 operation is worked out inline, which is why the bounded roughing really varied.
 
 Run from the command line with `RAYON_NUM_THREADS` at 1, 4 and 16, the two
-example jobs and `fixtures/jobs/ops-3d.camcraft` posted the same programs, byte
+example jobs and `fixtures/jobs/ops-3d.dcpcam` posted the same programs, byte
 for byte, at every count: on Windows, and again on Linux (WSL's Ubuntu, glibc
 2.39). So the output did not depend on the count; it was the tests that did not
 show it.
@@ -54,7 +54,7 @@ boundary, and a choice made on a hair goes the other way.
 
 ## What was decided
 
-- **A run is given its threads** (`camcraft_core::threads::Threads`), and
+- **A run is given its threads** (`dcpcam_core::threads::Threads`), and
   everything it does in parallel is done on them and only on them: each
   operation worked out at once is started on the run's pool
   (`Threads::scope`), and the run's own work, cutting each operation into the
@@ -65,7 +65,7 @@ boundary, and a choice made on a hair goes the other way.
   core. It is read there and only there, once, so a machine whose builds and
   tests are held to so many threads holds its runs to them too; on Windows the
   count of cores does not see a process's affinity mask, so nothing else
-  would. `Threads::new(n)` and `camcraft --threads N` ignore it; the app keeps
+  would. `Threads::new(n)` and `dcpcam --threads N` ignore it; the app keeps
   one core for its window as it did. Called from one of its own threads a run works its
   operations out in turn, since waiting there for one worked out at once
   would hold a thread the work needs.
@@ -79,10 +79,10 @@ boundary, and a choice made on a hair goes the other way.
   (`run::same_on_one_and_eight`). Those with no parallel work still pass
   through both, and say so here rather than claim more.
 - **Whole programs are held byte for byte.** The golden tests
-  (`crates/camcraft-session/src/golden.rs`) load, run, check and post the rail
-  jig, the sheet and `ops-3d` as `camcraft job --out` does, on one thread and
+  (`crates/dcpcam-session/src/golden.rs`) load, run, check and post the rail
+  jig, the sheet and `ops-3d` as `dcpcam job --out` does, on one thread and
   on eight, and hold every program to its SHA-256 in
-  `crates/camcraft-session/golden/<platform>/<job>.sha256`, the format
+  `crates/dcpcam-session/golden/<platform>/<job>.sha256`, the format
   `sha256sum -c` reads. `bash scripts/golden.sh --record` records them anew.
   (Amended 2026-12-27: each job is run on one thread and on eight where its
   hashes are recorded, and they are recorded only where the two agree; held to

@@ -1,0 +1,20 @@
+//! Model import for dcpcam: STL and STEP to triangle meshes.
+//!
+//! Position in the dependency DAG: **leaf consumer**. Depends on `dcpcam-geom`, and
+//! on `step-check`, which holds the checks of a STEP import against its file;
+//! only `dcpcam-session` depends on this crate, and through it the two binaries.
+//!
+//! That isolation is deliberate and load-bearing. Whatever the STEP backend turns
+//! out to cost to build, the inner development loop on `geom` / `sim` / `engine` /
+//! `post` never pays it. This is structural, not a feature flag: STEP is a
+//! first-class input, because it is how parts arrive from the CAD programs they
+//! are drawn in.
+
+mod exact;
+mod face;
+mod measure;
+mod ruled;
+mod solid;
+pub mod step;
+pub mod stl;
+mod weld;

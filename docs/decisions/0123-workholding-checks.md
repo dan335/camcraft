@@ -120,10 +120,10 @@ bands.
 
 ## Where it is
 
-`camcraft-sim`: `Stock::joined` and `Pieces` (`stock/pieces.rs`).
-`camcraft-core`: `run::hold` (`Holding`, read as the run cuts;
+`dcpcam-sim`: `Stock::joined` and `Pieces` (`stock/pieces.rs`).
+`dcpcam-core`: `run::hold` (`Holding`, read as the run cuts;
 `Workholding`, `Loose`, `Foot`), `SetupResult::workholding`,
-`Setup::held_from_below`. `camcraft-session`: `workholding` (CC121,
+`Setup::held_from_below`. `dcpcam-session`: `workholding` (CC121,
 CC261), added to the checks in `run::read_off`; `stage`'s `read` key. The
 app: the switch on the setup's Fixtures tab.
 

@@ -29,7 +29,7 @@ library, while the libraries show inches) is given round inch values, written in
 as any value set. The precedent is a job of metal, which starts at a metal's
 tolerance and shows that as its default (`Job::starting_tolerance`).
 
-**One table.** `camcraft_core::job::starting` holds every value, each with
+**One table.** `dcpcam_core::job::starting` holds every value, each with
 its millimetre and its inch value, and `table()` lists them. docs/jobs.md
 shows the same table
 ([What new things start at in inches](../jobs.md#what-new-things-start-at-in-inches)),

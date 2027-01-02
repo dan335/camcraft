@@ -24,7 +24,7 @@ run is made, and compared as one thing?
 
 ## What is decided
 
-**Stage keys, made in the session.** `camcraft_session::stage` reads a job,
+**Stage keys, made in the session.** `dcpcam_session::stage` reads a job,
 its tools, its machine and its models for one setup and one machine, and
 writes, as the fingerprint writes a job, one SHA-256 for each stage of a run,
 each with its own `what`:
@@ -91,7 +91,7 @@ checks alike (`document::tests_regen`):
   the top's roughing then turned off, the app relinked the bottom's clearing
   from passes worked out over the old start: 84 115 moves, where a fresh run
   makes 101 269. Core now says which operations' passes the start can change
-  (`camcraft_core::run::start_shapes`), and their `passes[i]` holds `starts`.
+  (`dcpcam_core::run::start_shapes`), and their `passes[i]` holds `starts`.
 - *Material simulated on a grid that has since changed.* A setup's material
   is simulated on a grid made fine enough for its narrowest tool, turned on
   or off, as well as for the tolerance and the stock's size; the comparisons
@@ -99,7 +99,7 @@ checks alike (`document::tests_regen`):
   two-sided brick's top, last and turned off, every operation before it was
   kept, its links laid over the coarser grid: 9 913 moves where a fresh run
   makes 9 911. The keys now hold a `grid` key, `ground` and the narrowest
-  tool (`camcraft_core::run::narrowest_tool`, which the run itself now uses
+  tool (`dcpcam_core::run::narrowest_tool`, which the run itself now uses
   to choose the pitch): `after[i]` and `read` start from it, the passes of an
   operation that reads the material on it (a clearing of what was left, or a
   clearing the start shapes where there is a start) hold it, and a changed
@@ -108,7 +108,7 @@ checks alike (`document::tests_regen`):
   others too.
 
 **One store, for the app and the command line (stage 2).** What a run keeps
-of the runs before it is held in the session (`camcraft_session::store`): for
+of the runs before it is held in the session (`dcpcam_session::store`): for
 each setup, by its name, and each machine it was run for, the last run's keys
 and each operation of it as made, with the material after it, as far as it
 stands; and the passes of the runs made, by their `passes` key, for as many
@@ -166,7 +166,7 @@ or a tool held otherwise, the run is made as before, every operation kept.
   without its fix.
 - No golden program moves, and no posted program's fingerprint.
 - (Amended 2026-12-27: the full run holds this on the sheet and on small jobs
-  made for it (`store::tests_parts`), on parts of camcraft-geom's `parts`.
+  made for it (`store::tests_parts`), on parts of dcpcam-geom's `parts`.
   With 25 faults planted in the keys one at a time, two of the small jobs
   caught fifteen; the ten they missed no held job caught either, and the
   tests of the keys alone (`runs::stage`) catch all 25. The other eleven held
@@ -200,7 +200,7 @@ second setup starts from the first and is linked again, the two runs took
 6.89 s, and the first read alone 0.59 s. What the store holds beside the
 runs, which it shares their paths, passes, what each tool met and the
 material with: each operation's result as made, all but those, 4 to 67 KB a
-held job (the most on `fixtures/jobs/passes.camcraft`, three setups; 8 KB on
+held job (the most on `fixtures/jobs/passes.dcpcam`, three setups; 8 KB on
 the rail jig, whose runs hold 337 066 moves), where the app's pass cache held
 under 1 KB.
 

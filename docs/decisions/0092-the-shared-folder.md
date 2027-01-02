@@ -1,20 +1,20 @@
 # 0092 — The shared folder
 
 > **Amended 2026-12-30.** Two things were hard to see: which files were
-> camcraft's in a folder that held others, and that the arrow beside the setting
+> dcpcam's in a folder that held others, and that the arrow beside the setting
 > went back to this computer's old tools.
 >
 > - **Stop sharing…** takes the arrow's place. It copies what the folder has to
 >   this computer first (`shared::take_home`), so the tools stay the ones last
 >   seen. This computer's own file, where it differs, is kept beside as
 >   `tools.old.toml`. If a copy fails, the folder is still used.
-> - **Settings lists camcraft's files** in the folder, with **Show in folder**.
+> - **Settings lists dcpcam's files** in the folder, with **Show in folder**.
 > - **Move to a folder of its own…**, offered where the folder has other files,
->   moves camcraft's into `camcraft` inside it (`shared::move_to_own`). Each is
+>   moves dcpcam's into `dcpcam` inside it (`shared::move_to_own`). Each is
 >   renamed, not copied: two copies would drift apart. A chosen folder with
->   neither library in it, whose `camcraft` has one, is read as that folder
+>   neither library in it, whose `dcpcam` has one, is read as that folder
 >   (`Reach::of`), so the other computers follow without being told. An older
->   camcraft does not, and fills the first folder again from its own copies,
+>   dcpcam does not, and fills the first folder again from its own copies,
 >   which the question says to avoid by updating first.
 
 **Status:** decided, 2026-12-10, the design the owner approved that day;
@@ -32,14 +32,14 @@ rules?
 ## What was so
 
 - **The tool library** was `tools.toml` in the app-data folder, or in the
-  folder chosen under *Tool library*, or where `CAMCRAFT_TOOL_LIBRARY` said.
+  folder chosen under *Tool library*, or where `DCPCAM_TOOL_LIBRARY` said.
   A folder chosen that held a library was used as it was; one without got
   this computer's. The manager kept the text it last read or wrote and
   refused to write over a file that differed from it, saying so, with
   **Read again** to take the other computer's. It read the file again, where
   nothing was unsaved, as its window or a tool picker opened.
 - **The machine library** was `machines.toml` beside `tools.toml` in the
-  app-data folder, or where `CAMCRAFT_MACHINE_LIBRARY` said. It wrote over
+  app-data folder, or where `DCPCAM_MACHINE_LIBRARY` said. It wrote over
   whatever was there, and never read the file again while the app ran.
   Profile files its machines name by a relative path are found from its
   folder.
@@ -64,7 +64,7 @@ holds:
 Where the folder is, and the window's size and layout, stay each computer's
 own, in eframe's storage.
 
-**One set of rules for every file** (`camcraft_session::shared`):
+**One set of rules for every file** (`dcpcam_session::shared`):
 
 - *A folder that holds the file uses it.*
 - *A folder without it gets this computer's copy* (`shared::fill`): the file
@@ -84,7 +84,7 @@ another computer's change, it is read again where nothing is unsaved as its
 window opens (and, with a shared folder, as the app comes to the front),
 and **Read again** is on its status line when a save was refused.
 
-`CAMCRAFT_TOOL_LIBRARY` and `CAMCRAFT_MACHINE_LIBRARY` still win: the library
+`DCPCAM_TOOL_LIBRARY` and `DCPCAM_MACHINE_LIBRARY` still win: the library
 one names stays where it says, the rest go to the folder. With no folder
 chosen, everything is where it always was.
 

@@ -1,0 +1,72 @@
+//! A job: its models loaded, its setups run, checked and posted.
+//!
+//! Everything between files on disk and G-code that is not engine work. Both the
+//! command line and the desktop app go through here, so they cannot drift apart
+//! about what a file means, what runs, or what is allowed to be posted:
+//!
+//! - which reader a file gets, and what its numbers mean ([`load_model`]),
+//! - where a job's model files are ([`files::fs::resolve`]), and how a job is read and
+//!   written ([`read_job`], [`write_job`]),
+//! - the one engine path ([`run_setup`]),
+//! - the one set of checks ([`checks`]) and the one verification policy
+//!   ([`gate`]): no program from a setup with a failure among them,
+//! - and how a program's files are named, rendered and written
+//!   ([`plan_posting`], [`program_name`], [`setup_program_name`],
+//!   [`tool_program_name`]), and whether
+//!   they are still what the job makes ([`posting::fingerprint`]).
+//!
+//! Position in the dependency DAG: depends on every library crate, and only the two
+//! binaries depend on it. It says nothing about how anything is shown. It returns
+//! what happened as data (`notes` and `warnings`), and each front end presents it
+//! in its own way.
+
+#[cfg(test)]
+mod build_name;
+pub mod checks;
+mod error;
+pub mod files;
+#[cfg(test)]
+mod golden;
+pub mod library;
+pub mod posting;
+#[cfg(test)]
+mod proof;
+#[cfg(test)]
+mod regression;
+pub mod runs;
+#[cfg(test)]
+mod test_support;
+
+pub use checks::tool_table::check_programs;
+pub use dcpcam_import::step::StepBody;
+/// Which moves of which operation a line of a posted program does ([`listing`]).
+pub use dcpcam_post::op::Source;
+pub use error::SessionError;
+pub use files::job_file::{
+    BUILD, BUILD_NAME, JobFile, job_text, open_job, parse_job, parse_job_file, read_job, write_job,
+};
+pub use files::model::{
+    Loaded, MEASURE_PITCH, MeasureKind, MeasureRow, Measured, Model, Models, file_bodies,
+    load_job_model, load_model, load_models, measure_lines, measure_rows, models_of, sheet_notes,
+    units_of,
+};
+pub use library::builtin::{
+    MachinePreset, MotionKind, builtin_holders, holding_presets, motion_kinds, spindle_presets,
+};
+pub use posting::post::{
+    InTheWay, Listed, Listing, Made, Naming, NotOurs, Numbered, Posted, Posting, ProfileRead,
+    ProgramFile, Removed, Written, Wrote, builtin_posts, changes_tools, expected_in_the_way,
+    is_builtin_post, listing, load_profile, machine_profile, operation_program_name, plan_posting,
+    plan_posting_with, program, program_extension, program_folder, program_name, program_names,
+    program_spec, program_traced, setup_post, setup_program, setup_program_name,
+    setup_program_traced, tool_program_name, uses_tool_numbers, work_zero, work_zero_at,
+    write_posting,
+};
+pub use posting::resume::{ResumeAt, ResumedProgram, resume, resumed_name, write_resumed};
+pub use runs::finish::{FinishSpec, single_operation};
+pub use runs::run::{
+    LaidOut, Passed, Ran, SetupRun, ToLookAt, Underway, Warned, check_runnable, gate, read_again,
+    reads_alone, run_setup, run_setup_from, run_setup_on, run_setup_planned, run_setup_watched,
+    run_setups, start_machine,
+};
+pub use runs::store::{SetupStore, Store};

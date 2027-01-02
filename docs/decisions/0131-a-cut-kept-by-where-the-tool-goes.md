@@ -31,7 +31,7 @@ it kept, without ever handing back a cut that no longer stands?
    into the marked path after the stage, every run, and what depends on them
    is worked out after that.
 3. **Its key is written from content.** `Cuts`
-   (`camcraft_core::run::operation::cut`) holds everything the work is made
+   (`dcpcam_core::run::operation::cut`) holds everything the work is made
    from but the stock: the path as it stands after the holder was kept
    clear, holes were moved to the stock and the grain was followed (where
    each move goes, its shape and role, whether it has a feed, and what its
@@ -79,7 +79,7 @@ it kept, without ever handing back a cut that no longer stands?
 
 ## What holds it
 
-- `store::tests_kept::feeds` (camcraft-session): for every strategy, each
+- `store::tests_kept::feeds` (dcpcam-session): for every strategy, each
   feed changed alone and all at once, each run compared with one made from
   nothing: the program, the report, the warnings, what the tool met, the
   stock and its name, the checks and scorecards; and the count of cuts made,
@@ -87,7 +87,7 @@ it kept, without ever handing back a cut that no longer stands?
   the second of what the first left, and a finish smoothed, cut by the grain
   and with its holder pulled away, with a setup after it, is held the same
   way, also where the stock before the finish changes and its passes do not.
-- `run::tests_views` (camcraft-core): every strategy with every later setting
+- `run::tests_views` (dcpcam-core): every strategy with every later setting
   changed, all asking for their cuts of one keep, and everything before the
   cut made afresh, so a setting missing from the key hands back another
   setting's cut. Left out of the key by hand, both kinds of input were found:
@@ -101,7 +101,7 @@ it kept, without ever handing back a cut that no longer stands?
 
 ## What it does
 
-On `fixtures/bench/bowl-both.camcraft` (an adaptive clearing, `rough`, and a
+On `fixtures/bench/bowl-both.dcpcam` (an adaptive clearing, `rough`, and a
 3D Spiral, `spiral`), a release build, twelve threads, three runs of each
 taken in turn on a PC with other work on it, 2026-12-26, both before what a
 tool meets was read many cells at a time, by

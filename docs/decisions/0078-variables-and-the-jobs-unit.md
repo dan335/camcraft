@@ -79,7 +79,7 @@ only how a formula's bare numbers are read: every number the file holds is in
 millimetres (mm/min, degrees) whatever it says.
 
 **The rule, as built.** Every value a formula works with is a number and the
-power of length it is ([`Amount`](../../crates/camcraft-core/src/job/expr.rs)):
+power of length it is ([`Amount`](../../crates/dcpcam-core/src/job/expr.rs)):
 0 for a bare number, 1 for a length, 2 for an area, -1 for one over a length.
 
 - A number written with a unit (`2mm`, `0.75in`) is a length, in millimetres.
@@ -106,7 +106,7 @@ power of length it is ([`Amount`](../../crates/camcraft-core/src/job/expr.rs)):
   round it in the job's unit. The trigonometric functions are bare. `a ? b :
   c` is whichever it comes to.
 - **Put into a setting**: what each setting measures is known
-  ([`job/quantity.rs`](../../crates/camcraft-core/src/job/quantity.rs)): a
+  ([`job/quantity.rs`](../../crates/dcpcam-core/src/job/quantity.rs)): a
   length, a feed, an angle, a count, a speed, a time or a ratio. A bare number
   put into a length is in the job's unit, into a feed the job's unit a
   minute; a length is what it is; into anything else a number is what it is.
@@ -171,7 +171,7 @@ no step is written. A build before this one refuses a file that uses them, as
 a key it does not know, as it would any key added to the format.
 
 **The command line** works every formula out when it reads a job
-(`camcraft_session::parse_job_file`), as it did an operation's, so a
+(`dcpcam_session::parse_job_file`), as it did an operation's, so a
 variable changed by hand in the file takes effect, and a setup whose formula
 cannot be worked out is not run.
 

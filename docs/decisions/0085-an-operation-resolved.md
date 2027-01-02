@@ -23,7 +23,7 @@ what it gives.
 ## What is decided
 
 - **One function resolves an operation:** `Operation::resolve(tool, job,
-  machine) -> Resolved`, in `crates/camcraft-core/src/job/resolve.rs`. It is
+  machine) -> Resolved`, in `crates/dcpcam-core/src/job/resolve.rs`. It is
   called once for each operation the run plans or cuts, after its
   expressions are worked out, and `Work`, what the run's steps are given,
   holds what it gives (`Work::resolved`).
@@ -50,7 +50,7 @@ what it gives.
   fingerprint of a posted program hashes the setup as saved, and does not
   move.
 - **A record holds it,** as 0047's holds the defaults:
-  `crates/camcraft-core/job-resolved/version-3/<strategy>.txt`, one a
+  `crates/dcpcam-core/job-resolved/version-3/<strategy>.txt`, one a
   strategy, held by `job::resolve::tests`. Each gives which settings the
   strategy uses (`StrategySpec::uses`), then what four operations resolve to
   with each reference tool the strategy accepts: one naming only its
@@ -132,7 +132,7 @@ what it gives.
 ## How it was built, and how it is proved
 
 In steps, each its own commits, the golden programs held at every one
-(`cargo test -p camcraft-session --lib -- --include-ignored golden::`):
+(`cargo test -p dcpcam-session --lib -- --include-ignored golden::`):
 
 0. `resolve` written from the accessors and rules there were, the record
    written, `Work` given what it resolves to, and nothing reading it. The
@@ -209,7 +209,7 @@ cone.
 Built 2026-12-08 (branch `settings-entries`), for every strategy: the
 settings every operation has and the five reviewed strategies' own first,
 then the rest strategy by strategy. Each of an operation's settings is one
-constant in `camcraft_core::job::entries`: `shared.rs` for
+constant in `dcpcam_core::job::entries`: `shared.rs` for
 those every operation has (its name, picks, boundary, heights, passes and
 linking), `own.rs` for each strategy's own. An entry holds the setting's
 place (`passes.stepover`); which strategies have it, one entry for each
@@ -227,8 +227,8 @@ Read from it: the table of what a formula may set (`quantity`); the job's
 checks that a number is in range, in the same order, with the same words
 (`validate`, through `Entry::check`); the words a panel says for a value
 left empty; the tab a check opens at; and the reference table in
-docs/jobs.md, written by a test (`CAMCRAFT_RECORD_SETTINGS=1 cargo test -p
-camcraft-core --lib job::entries`) and held by it.
+docs/jobs.md, written by a test (`DCPCAM_RECORD_SETTINGS=1 cargo test -p
+dcpcam-core --lib job::entries`) and held by it.
 
 Held to it by tests: the entries are the format record's keys for every
 strategy, and say its defaults (`job-defaults/version-3.txt`); each

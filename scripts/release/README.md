@@ -30,7 +30,7 @@ Windows machine with WSL's Ubuntu (glibc 2.39). macOS builds from source.
 
    ```powershell
    $env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~ --remap-path-prefix=$((Get-Location).Path)=."
-   cargo build --release --locked -p camcraft-cli -p camcraft-gui
+   cargo build --release --locked -p dcpcam-cli -p dcpcam-gui
    ```
 
    Both are needed. The home folder's covers the crates cargo downloaded; the
@@ -48,21 +48,21 @@ Windows machine with WSL's Ubuntu (glibc 2.39). macOS builds from source.
    for Windows is reused:
 
    ```sh
-   git clone /mnt/<drive>/<the checkout> ~/camcraft-release-src && cd ~/camcraft-release-src
-   RUSTFLAGS="--remap-path-prefix=$HOME=~"        cargo build --release --locked -p camcraft-cli -p camcraft-gui
+   git clone /mnt/<drive>/<the checkout> ~/dcpcam-release-src && cd ~/dcpcam-release-src
+   RUSTFLAGS="--remap-path-prefix=$HOME=~"        cargo build --release --locked -p dcpcam-cli -p dcpcam-gui
    scripts/release/package.sh X.Y.Z "$OUT" target "$OUT/THIRD-PARTY-x86_64-unknown-linux-gnu.txt"
    ```
 
-   Its `camcraft-gui` needs no newer glibc than the release notes' downloads
+   Its `dcpcam-gui` needs no newer glibc than the release notes' downloads
    table says:
-   `objdump -T camcraft-gui | grep -o "GLIBC_[0-9.]*" | sort -V | tail -1`.
+   `objdump -T dcpcam-gui | grep -o "GLIBC_[0-9.]*" | sort -V | tail -1`.
 
    Each package names the release commit: a build is named by the version
    and the commit it was built from. For each platform, confirm that a
    program the package posted when `package.sh` tried it
    (`$OUT/smoke-<platform>/programs-rail-jig/*.nc`) reads on its second line
-   `(camcraft X.Y.Z+<the first seven digits of the release commit>)`, with no
-   `.dirty` after it, as the `camcraft --version` it printed does.
+   `(dcpcam X.Y.Z+<the first seven digits of the release commit>)`, with no
+   `.dirty` after it, as the `dcpcam --version` it printed does.
 
    Unpack each archive somewhere new and search every file in it for the
    builder's account name, home folder, the checkout's path and the names of
@@ -78,13 +78,13 @@ Windows machine with WSL's Ubuntu (glibc 2.39). macOS builds from source.
    LC_ALL=C grep -rlaiF -f <(printf '%s' "$NAME" | iconv -t UTF-16LE) DIR  # wide
    ```
 
-6. **Checksums,** in `$OUT`: `sha256sum camcraft-X.Y.Z-*.zip camcraft-X.Y.Z-*.tar.gz > SHA256SUMS`.
+6. **Checksums,** in `$OUT`: `sha256sum dcpcam-X.Y.Z-*.zip dcpcam-X.Y.Z-*.tar.gz > SHA256SUMS`.
 7. **Publish.** Push main, tag `vX.Y.Z` on the release commit (annotated,
-   "camcraft X.Y.Z"), push the tag, then
-   `gh release create vX.Y.Z --title "camcraft X.Y.Z" --notes-file NOTES --verify-tag`
+   "dcpcam X.Y.Z"), push the tag, then
+   `gh release create vX.Y.Z --title "dcpcam X.Y.Z" --notes-file NOTES --verify-tag`
    with the two archives and `SHA256SUMS`. The notes keep the use-at-your-own-risk
-   warning, worded as the README's is, which says what camcraft's programs
+   warning, worded as the README's is, which says what dcpcam's programs
    are known to have been cut on and no more; the downloads table; what each
    archive holds; and what changed. They
-   say what camcraft does in its own terms and name no other product, as the
+   say what dcpcam does in its own terms and name no other product, as the
    changelog does ([CONTRIBUTING.md](../../CONTRIBUTING.md)).

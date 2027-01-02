@@ -95,7 +95,7 @@ Measured on `ops_2d`, each a new operation:
   removed, fed 1,544 mm, its half millimetre left on the walls.
 - **2D Adaptive** of the notch open to two sides. An open edge is not taken
   as open to air: a program that rapids down beside the part there goes into
-  whatever stock stands beside it, so camcraft clears that stock too. With
+  whatever stock stands beside it, so dcpcam clears that stock too. With
   the stock flush with the part, 3,478.9 mm³ removed, fed 362 mm. How an open
   pocket should meet stock beyond the part is still open.
 - **2D Chamfer** of the pocket's chamfered rim by its lower loop, with no

@@ -44,7 +44,7 @@ cell, and smoothing added to hide one.
 
 ## Decision
 
-1. **One keep.** `camcraft_core::keep::Keep` holds what was costly to make,
+1. **One keep.** `dcpcam_core::keep::Keep` holds what was costly to make,
    each thing under a key written from everything it was made from
    (`keep::Writer`, SHA-256, moved from the session with the same bytes).
    Asked for a key it holds, it hands back what it holds; asked for one it
@@ -75,7 +75,7 @@ cell, and smoothing added to hide one.
      alike up to their passes would each work their paths out.
    - It counts, by kind, what it made, handed back and let go: what the
      tests of this record count.
-2. **One world.** `camcraft_core::world::World` is a setup as laid out, and
+2. **One world.** `dcpcam_core::world::World` is a setup as laid out, and
    everything an operation reads of the part is asked of it:
    - `part(faces)`: the part as an operation's tool meets it, its faces in
      the groups the operation machines, avoids or leaves stock on. Kept by
@@ -170,7 +170,7 @@ cell, and smoothing added to hide one.
    setting moves is a table in the test.
    - And since a stage can read what its key leaves out by a way round its
      view (the operation as it is, its picks, the job, the machine), a third
-     test (camcraft-session's `store::tests_kept`) runs every strategy with a
+     test (dcpcam-session's `store::tests_kept`) runs every strategy with a
      keep, then with each of those settings changed and changed back, each
      run with the same keep, and holds every run to the bits of one made
      afresh. It holds as well what was handed back: a setting that first
@@ -178,7 +178,7 @@ cell, and smoothing added to hide one.
      first reaches *passes* has its target and paths handed back, and only
      one its strategy's own paths read makes them again, with one exception,
      named in the test: the holder from off, for the reason above. The two tests run the very same cases, from one file
-     (`run/views_cases.rs` in camcraft-core, which the session's test
+     (`run/views_cases.rs` in dcpcam-core, which the session's test
      includes).
    - Besides its settings, a stage reads of the job only its tolerance and
      its unit, which what the work warns of names lengths in; both are in

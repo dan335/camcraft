@@ -1,0 +1,586 @@
+//! What the manager's edits do to the library, drawn or not: saving it, bringing
+//! a tool library CSV in, and making, copying, moving and removing tools and
+//! folders, the System library's kept as they are.
+
+use std::path::{Path, PathBuf};
+
+use dcpcam_job::ToolSpec;
+use dcpcam_session::library::shared::Kept;
+use dcpcam_session::library::system::{add_system, is_system};
+use dcpcam_session::library::{
+    Folder, FolderPath, Library, folder_label, free_name, new_id, tool_csv,
+};
+
+use super::{LOCKED, Message, ToolManager};
+use crate::undo::Edited;
+use dcpcam_ui::widgets::Level;
+
+/// The library at `path` and its file as read: an empty library where there
+/// is no file yet.
+pub(super) fn read(path: PathBuf) -> Result<(Library, Kept), String> {
+    let file = Kept::read(path).map_err(|e| e.to_string())?;
+    let library = match file.text() {
+        Some(text) => Library::from_text(text, file.path()).map_err(|e| e.to_string())?,
+        None => Library::default(),
+    };
+    Ok((library, file))
+}
+
+/// "1 tool", "3 tools".
+fn count(n: usize, what: &str) -> String {
+    if n == 1 {
+        format!("1 {what}")
+    } else {
+        format!("{n} {what}s")
+    }
+}
+
+/// The tool library as edited: its folders and tools, kept as a job's edits
+/// are, to undo and redo ([decision 0019]).
+///
+/// [decision 0019]: ../../../../../docs/decisions/0019-undo.md
+impl Edited<Folder> {
+    /// Rename a tool within its folder.
+    pub(super) fn rename(&mut self, folder: &[String], from: &str, to: &str) -> Result<(), String> {
+        let to = to.trim();
+        if to.is_empty() {
+            return Err("a tool needs a name".into());
+        }
+        if to == from {
+            return Ok(());
+        }
+        let tools = &mut self
+            .edit()
+            .at_mut(folder)
+            .ok_or_else(|| format!("there is no folder {}", folder_label(folder)))?
+            .tools;
+        if tools.contains_key(to) {
+            return Err(format!("there is already a tool called '{to}' here"));
+        }
+        let tool = tools
+            .remove(from)
+            .ok_or_else(|| format!("no tool called '{from}'"))?;
+        tools.insert(to.to_string(), tool);
+        Ok(())
+    }
+}
+
+/// How many frames the table is sent to a tool for.
+const SCROLL: u8 = 4;
+
+impl ToolManager {
+    /// Save the library if an edit has landed since it was last saved, or tried,
+    /// and the edits can be kept. The manager does this itself as edits finish;
+    /// the app calls it too, on the way out.
+    pub fn save_library(&mut self) {
+        if !self.library.take_touched() {
+            return;
+        }
+        if !self.library.dirty() {
+            self.library_unsaved = None;
+            return;
+        }
+        let why = if self.library_error.is_some() {
+            // Writing now would replace the file that failed to load with only
+            // what has been added since.
+            Some("the library file could not be read, so it is not written over".into())
+        } else if let Some(file) = &mut self.file {
+            let lib = Library {
+                root: self.library.edited.clone(),
+            };
+            // Written only over what was read here: a folder several
+            // computers share may hold another's changes by now.
+            match lib.text() {
+                Ok(text) => file.write(&text).err().map(|e| e.to_string()),
+                Err(e) => Some(e.to_string()),
+            }
+        } else {
+            Some("there is nowhere to keep the library".into())
+        };
+        if why.is_none() {
+            self.library.saved();
+        }
+        self.library_unsaved = why;
+    }
+
+    /// Whether anything is unsaved.
+    pub fn dirty(&self) -> bool {
+        self.library.dirty()
+    }
+
+    /// Why what is unsaved is not saved, where anything is.
+    pub fn unsaved(&self) -> Option<&str> {
+        self.dirty()
+            .then(|| self.library_unsaved.as_deref().unwrap_or("not saved"))
+    }
+
+    /// Where the library's file is, where there is somewhere to keep it.
+    pub fn path(&self) -> Option<&Path> {
+        self.file.as_ref().map(Kept::path)
+    }
+
+    /// Show `library`, read from `file`, in place of the one showing:
+    /// nothing of the old one is selected, shown or to be undone.
+    fn take(&mut self, library: Library, file: Kept) {
+        let (root, repeated) = as_read(library);
+        self.library = Edited::new(root);
+        self.file = Some(file);
+        self.library_error = None;
+        self.library_unsaved = None;
+        self.folder.clear();
+        self.own_folder.clear();
+        self.select(None);
+        self.renaming = None;
+        self.confirm_delete = None;
+        self.closing = false;
+        self.say_repeated(&repeated);
+    }
+
+    /// Say which tools were read as having no id, `repeated`,
+    /// where any were: two tools of a file edited by hand had one.
+    pub(super) fn say_repeated(&mut self, repeated: &[String]) {
+        if !repeated.is_empty() {
+            self.message = Some(Message {
+                level: Level::Warn,
+                text: format!(
+                    "{} given an id another tool has: read as having none · hover for which",
+                    count(repeated.len(), "tool")
+                ),
+                detail: repeated.to_vec(),
+            });
+        }
+    }
+
+    /// The library jobs' tools follow, as its last finished edit left it:
+    /// `None` where it could not be read, when none follows it.
+    pub fn followed(&self) -> Option<&Folder> {
+        self.library_error
+            .is_none()
+            .then_some(self.library.settled())
+    }
+
+    /// An edit finished, as the app sees it, the window open or not: one
+    /// step to undo, and what jobs follow.
+    pub fn settle(&mut self) {
+        self.library.checkpoint();
+    }
+
+    /// Give tool `name` of the folder at `folder` an id where it has none,
+    /// for a job to follow it: as no edit to undo, so no undo takes it away
+    /// and leaves the job's copy of nothing. Saved as an edit is, by the next
+    /// [`ToolManager::save_library`], so several given at once are written
+    /// once. Its id; none where there is no such tool, or the library could
+    /// not be read, when nothing given could be kept.
+    pub fn give_id(&mut self, folder: &[String], name: &str) -> Option<String> {
+        if self.library_error.is_some() {
+            return None;
+        }
+        let tool = self.library.edited.at(folder)?.tools.get(name)?;
+        if let Some(id) = &tool.id {
+            return Some(id.clone());
+        }
+        let id = new_id();
+        self.library.amend(|lib| {
+            if let Some(t) = lib.tool_mut(folder, name)
+                && t.id.is_none()
+            {
+                t.id = Some(id.clone());
+            }
+        });
+        Some(id)
+    }
+
+    /// Open the window on the tool whose id is `id`, selected in its folder.
+    /// Whether there is one.
+    pub fn show_id(&mut self, id: &str) -> bool {
+        let Some((folder, name, _)) = self.library.edited.find_id(id) else {
+            return false;
+        };
+        let name = name.to_string();
+        self.folder.clone_from(&folder);
+        if !is_system(&folder) {
+            self.own_folder.clone_from(&folder);
+        }
+        self.reveal();
+        self.select(Some((folder, name)));
+        self.open = true;
+        true
+    }
+
+    /// Have the table show the tool about to be selected, whatever it was
+    /// narrowed to and wherever it was scrolled.
+    fn reveal(&mut self) {
+        self.filters.clear();
+        self.scroll = SCROLL;
+    }
+
+    /// Read the library from its file again, whatever has been edited since:
+    /// what another computer wrote, or what could not be read before.
+    pub fn reload(&mut self) {
+        let Some(path) = self.path().map(Path::to_path_buf) else {
+            return;
+        };
+        match read(path) {
+            Ok((library, file)) => {
+                self.take(library, file);
+                self.message = Some(Message::ok("read again from its file".into()));
+            }
+            Err(e) => self.library_error = Some(e),
+        }
+    }
+
+    /// Read the library again if its file has changed since it was read or
+    /// written here and nothing edited here would be lost: what another
+    /// computer wrote to a folder they share. Asked as the window or a tool
+    /// picker opens, not every frame: a network folder is slow to answer.
+    pub fn refresh(&mut self) {
+        if self.dirty() || self.library_error.is_some() {
+            return;
+        }
+        if self.file.as_ref().is_some_and(Kept::changed) {
+            self.reload();
+        }
+    }
+
+    /// Save what is edited where the library is kept now, and say why not
+    /// where it cannot be: before it is kept somewhere else.
+    pub fn save_before_leaving(&mut self) -> Result<(), String> {
+        // Looked at again, so what is edited is saved where it was kept first.
+        let _ = self.library.edit();
+        self.save_library();
+        if self.dirty() && self.library_error.is_none() {
+            return Err(format!(
+                "the tool library has changes that could not be saved where it is now: {}",
+                self.library_unsaved.as_deref().unwrap_or("not saved")
+            ));
+        }
+        Ok(())
+    }
+
+    /// Keep the library at `path` from now on: what is there is the library,
+    /// an empty one where there is no file yet ([`dcpcam_session::library::shared`]
+    /// fills a folder before). Call [`Self::save_before_leaving`] first.
+    /// Nothing changes where the file there cannot be read, and why is said.
+    pub fn keep_at(&mut self, path: Option<PathBuf>) -> Result<(), String> {
+        if path.as_deref() == self.path() {
+            return Ok(());
+        }
+        let Some(path) = path else {
+            self.file = None;
+            self.library_error = Some(dcpcam_session::library::LibraryError::NoHome.to_string());
+            return Ok(());
+        };
+        let (library, file) =
+            read(path.clone()).map_err(|e| format!("the tool library stays where it is: {e}"))?;
+        self.take(library, file);
+        self.message = Some(Message::ok(format!("kept in {}", path.display())));
+        Ok(())
+    }
+
+    /// Bring the tools in the tool library CSV at `path` into the folder
+    /// showing. A tool already there gets the file's presets beside its own.
+    pub fn import_csv(&mut self, path: &Path) {
+        if is_system(&self.folder) {
+            self.message = Some(Message::err(LOCKED.into()));
+            return;
+        }
+        let text = match std::fs::read_to_string(path) {
+            Ok(t) => t,
+            Err(e) => {
+                self.message = Some(Message::err(format!("{}: {e}", path.display())));
+                return;
+            }
+        };
+        let imported = match tool_csv::import(&text) {
+            Ok(i) => i,
+            Err(e) => {
+                self.message = Some(Message::err(format!("{}: {e}", path.display())));
+                return;
+            }
+        };
+        let Some(folder) = self.library.edit().at_mut(&self.folder) else {
+            return;
+        };
+        let merged = tool_csv::merge(folder, imported.tools);
+        // Counts on the status bar, which has room for little; each tool and
+        // each skip by name on its hover.
+        let mut said = Vec::new();
+        let mut detail = Vec::new();
+        if !merged.added.is_empty() {
+            said.push(format!("{} added", count(merged.added.len(), "tool")));
+            detail.push(format!("added {}", merged.added.join(", ")));
+        }
+        let grown = merged.extended.iter().filter(|(_, n)| *n > 0).count();
+        if grown > 0 {
+            said.push(format!("presets added to {}", count(grown, "tool")));
+        }
+        let already = merged.extended.len() - grown;
+        if already > 0 {
+            said.push(format!("{} already there", count(already, "tool")));
+        }
+        for (name, n) in &merged.extended {
+            detail.push(match n {
+                0 => format!("'{name}' already has these presets"),
+                1 => format!("added 1 preset to '{name}'"),
+                n => format!("added {n} presets to '{name}'"),
+            });
+        }
+        if !imported.skipped.is_empty() {
+            said.push(format!("{} skipped", imported.skipped.len()));
+            detail.extend(imported.skipped.iter().map(|s| format!("skipped {s}")));
+        }
+        if said.is_empty() {
+            said.push("no tools in it".into());
+        }
+        let file = path.file_name().map_or_else(
+            || path.display().to_string(),
+            |f| f.to_string_lossy().into_owned(),
+        );
+        let more = if detail.is_empty() {
+            ""
+        } else {
+            " · hover for details"
+        };
+        // Rows it could not take are worth a look, but the rest came in.
+        let level = if imported.skipped.is_empty() {
+            Level::Ok
+        } else {
+            Level::Warn
+        };
+        self.message = Some(Message {
+            level,
+            text: format!("{file}: {}{more}", said.join(", ")),
+            detail,
+        });
+        let first = merged
+            .added
+            .first()
+            .or_else(|| merged.extended.first().map(|(n, _)| n))
+            .cloned();
+        if let Some(name) = first {
+            self.reveal();
+            self.select(Some((self.folder.clone(), name)));
+        }
+    }
+
+    pub(super) fn new_folder(&mut self, parent: &[String]) {
+        let taken: Vec<String> = self
+            .library
+            .edited
+            .at(parent)
+            .map(|f| f.folders.keys().cloned().collect())
+            .unwrap_or_default();
+        let name = (1..)
+            .map(|n| {
+                if n == 1 {
+                    "New folder".to_string()
+                } else {
+                    format!("New folder {n}")
+                }
+            })
+            .find(|n| !taken.contains(n))
+            .unwrap_or_default();
+        match self.library.edit().create(parent, &name) {
+            Ok(path) => {
+                self.folder = path.clone();
+                self.own_folder = path.clone();
+                self.select(None);
+                self.renaming = Some(path);
+            }
+            Err(e) => self.message = Some(Message::err(e.to_string())),
+        }
+    }
+
+    pub(super) fn delete_folder(&mut self, path: &[String]) {
+        match self.library.edit().remove(path) {
+            Ok(_) => {
+                if self.folder.starts_with(path) {
+                    self.folder = path
+                        .split_last()
+                        .map(|(_, p)| p.to_vec())
+                        .unwrap_or_default();
+                }
+                if self
+                    .selected
+                    .as_ref()
+                    .is_some_and(|(f, _)| f.starts_with(path))
+                {
+                    self.select(None);
+                }
+            }
+            Err(e) => self.message = Some(Message::err(e.to_string())),
+        }
+    }
+
+    /// Move a tool to folder `to`; a System library bit is copied there instead.
+    pub(super) fn move_tool(&mut self, from: &[String], name: &str, to: &[String]) {
+        if from == to {
+            return;
+        }
+        if is_system(to) {
+            self.message = Some(Message::err(LOCKED.into()));
+            return;
+        }
+        if is_system(from) {
+            self.copy_tool(from, name, to);
+            return;
+        }
+        match self.library.edit().move_tool(from, name, to) {
+            Ok(as_name) => {
+                let was = self
+                    .selected
+                    .as_ref()
+                    .is_some_and(|(f, n)| f.as_slice() == from && n == name);
+                if was {
+                    self.select(Some((to.to_vec(), as_name.clone())));
+                }
+                self.message = Some(Message::ok(format!(
+                    "moved '{name}' to {} as '{as_name}'",
+                    folder_label(to)
+                )));
+            }
+            Err(e) => self.message = Some(Message::err(e.to_string())),
+        }
+    }
+
+    pub(super) fn new_tool(&mut self) {
+        if is_system(&self.folder) {
+            self.message = Some(Message::err(LOCKED.into()));
+            return;
+        }
+        let Some(here) = self.library.edit().at_mut(&self.folder) else {
+            return;
+        };
+        let name = free_name("tool", &here.tools);
+        let mut tool = ToolSpec {
+            id: Some(new_id()),
+            ..crate::tools::editor::new_tool(self.measure)
+        };
+        // Made while a job in a metal is open, it turns as the metal wants
+        // on its machine, not at a router's speed.
+        if let Some(rpm) = self.work_for.work_out(&tool).and_then(|w| w.preset.rpm) {
+            tool.rpm = rpm;
+        }
+        here.tools.insert(name.clone(), tool);
+        self.reveal();
+        self.select(Some((self.folder.clone(), name)));
+    }
+
+    /// A copy of a tool beside it; a System library bit's copy goes to the
+    /// person's own folder instead.
+    pub(super) fn duplicate(&mut self, folder: &[String], name: &str) {
+        if is_system(folder) {
+            let to = self.own_folder();
+            self.copy_tool(folder, name, &to);
+            return;
+        }
+        let Some(here) = self.library.edit().at_mut(folder) else {
+            return;
+        };
+        let Some(tool) = here.tools.get(name).cloned() else {
+            return;
+        };
+        let copy = free_name(&format!("{name}-copy"), &here.tools);
+        // Another tool: an id of its own.
+        let tool = ToolSpec {
+            id: Some(new_id()),
+            ..tool
+        };
+        here.tools.insert(copy.clone(), tool);
+        self.scroll = SCROLL;
+        self.select(Some((folder.to_vec(), copy)));
+    }
+
+    /// The folder a System library bit is copied to: the last of the person's own
+    /// shown, while it is still there, or else the top of the library.
+    pub(super) fn own_folder(&self) -> FolderPath {
+        if !is_system(&self.own_folder) && self.library.edited.at(&self.own_folder).is_some() {
+            self.own_folder.clone()
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Copy tool `name` of `from` into folder `to` under a free name, and show
+    /// it there.
+    fn copy_tool(&mut self, from: &[String], name: &str, to: &[String]) {
+        let Some(tool) = self
+            .library
+            .edited
+            .at(from)
+            .and_then(|f| f.tools.get(name))
+            .cloned()
+        else {
+            return;
+        };
+        let Some(there) = self.library.edit().at_mut(to) else {
+            return;
+        };
+        let as_name = free_name(name, &there.tools);
+        // The person's own now, another tool than the bit: an id of its own.
+        let tool = ToolSpec {
+            id: Some(new_id()),
+            ..tool
+        };
+        there.tools.insert(as_name.clone(), tool);
+        let said = if as_name == name {
+            format!("copied '{name}' to {}", folder_label(to))
+        } else {
+            format!("copied '{name}' to {} as '{as_name}'", folder_label(to))
+        };
+        self.message = Some(Message::ok(said));
+        self.folder = to.to_vec();
+        self.own_folder = to.to_vec();
+        self.select(Some((to.to_vec(), as_name)));
+    }
+
+    pub(super) fn delete(&mut self, folder: &[String], name: &str) {
+        if is_system(folder) {
+            self.message = Some(Message::err(LOCKED.into()));
+            return;
+        }
+        if let Some(here) = self.library.edit().at_mut(folder) {
+            here.tools.remove(name);
+        }
+        self.select(None);
+    }
+}
+
+/// The person's tools of `library` with the System library beside them, as
+/// the manager keeps them, and those read as having no id, with their
+/// folders, as two had one ([`Folder::clear_repeated_ids`]).
+pub(super) fn as_read(library: Library) -> (Folder, Vec<String>) {
+    let mut root = library.root;
+    let repeated = root.clear_repeated_ids();
+    add_system(&mut root);
+    (root, repeated)
+}
+
+/// Two machines' folders of tools, for pictures and tests.
+#[cfg(test)]
+pub(super) fn fill_for_snapshot(root: &mut Folder) {
+    use dcpcam_job::ToolKind;
+    let tool = |kind, diameter: f64, comment: &str| ToolSpec {
+        kind,
+        diameter,
+        comment: comment.into(),
+        flutes: Some(2),
+        stickout: Some(diameter * 4.0),
+        ..ToolSpec::default()
+    };
+    for machine in ["machine_01", "machine_02"] {
+        let m = root.create(&[], machine).unwrap_or_default();
+        let flat = root.create(&m, "flat").unwrap_or_default();
+        let ball = root.create(&m, "ball").unwrap_or_default();
+        if let Some(f) = root.at_mut(&flat) {
+            f.tools
+                .insert("flat-6".into(), tool(ToolKind::Flat, 6.0, "6mm flat"));
+            f.tools
+                .insert("flat-3".into(), tool(ToolKind::Flat, 3.0, "3mm flat"));
+        }
+        if let Some(f) = root.at_mut(&ball) {
+            f.tools
+                .insert("ball-6".into(), tool(ToolKind::Ball, 6.0, "6mm ball"));
+        }
+    }
+}

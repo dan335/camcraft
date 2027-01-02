@@ -12,7 +12,7 @@ need to figure out how adaptive clearing should work and what the resulting
 toolpath should do. what is the point of adaptive clearing? we created a
 'model' that gives us info on cuts right? use it." Changes were being judged
 by pass counts and pictures. What is an adaptive path for, and how is a path
-measured against that, from the cut model camcraft already has (the reading
+measured against that, from the cut model dcpcam already has (the reading
 of what the tool meets, decisions 0054, 0056 to 0058, 0064)?
 
 ## The purpose
@@ -28,7 +28,7 @@ passes built from the material's edge) is accepted or rejected by them.
 
 ## The scorecard
 
-`Scorecard` (`crates/camcraft-core/src/load/score.rs`) is worked out from an
+`Scorecard` (`crates/dcpcam-core/src/load/score.rs`) is worked out from an
 adaptive operation's path, what its tool met as the run read it
 (`load::Engagement`), its chips (`load::Chips`), what adaptive clearing said
 of itself (`AdaptiveReport`), the stock it left on the part
@@ -272,7 +272,7 @@ above, where the stock says what it is made of.
 The proof measurement (decision 0066) on this branch, on main's behaviour at
 0f2dd79 (no path moved), every proof part, the held jobs that use adaptive
 clearing and a user's bowl (its job and model outside the repository, run
-as `CAMCRAFT_PROOF_EXTRA`; ratios and shares only). No job's machine says how it
+as `DCPCAM_PROOF_EXTRA`; ratios and shares only). No job's machine says how it
 moves, so efficiency is at the feeds asked only. `raster mm` is
 the cell the first requirement was read at: the run's own where it is as
 fine as the load asks, else the raster read again; the full sheet's 16
@@ -362,10 +362,10 @@ finer raster.
 - **A fault, named, not mended here: what a pass has swept is taken out of
   the material grown by half the tolerance, straight edges too.** When a
   pass's trail is taken out of the material the steering reads
-  (Clearing::flush, crates/camcraft-core/src/strategy/adaptive/clearing.rs,
+  (Clearing::flush, crates/dcpcam-core/src/strategy/adaptive/clearing.rs,
   line 1631: Region::around_polylines(&lines, self.p.radius, self.p.swept_arc)),
   the swept region is grown by its arc tolerance on top of the radius
-  (Region::around_polylines, crates/camcraft-geom/src/contour/clip.rs,
+  (Region::around_polylines, crates/dcpcam-geom/src/contour/clip.rs,
   line 138: inflate(.., radius + tol, tol), so that its round ends, drawn
   as chords, contain the true circle). swept_arc is half the job's
   tolerance (SWEPT_ARC_TOLERANCES, strategy/adaptive.rs, line 1782). The
@@ -464,7 +464,7 @@ program reads it.
 
 ### A user's bowl against the independent simulator
 
-An independent height-map simulator, written apart from camcraft, put this
+An independent height-map simulator, written apart from dcpcam, put this
 bowl's roughing (on main at f1fdce4) at 49% efficient at the feeds asked,
 40% of its time at the target, 27% under a quarter of it, 6.5% in air, and
 its slots at about 30% of the time (29.5%) and 39.9% of the material. The

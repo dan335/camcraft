@@ -17,7 +17,7 @@ round. Why so slow, and should it be?
 
 Every slot ramp of the posted program was read back, each move's slope, feed
 and height over the material, on the bowl and on the held slotted job
-(`fixtures/jobs/slotted.camcraft`).
+(`fixtures/jobs/slotted.dcpcam`).
 
 - **What decides the slope.** A slot goes down no more a lap, or a way along,
   than the slot's stepdown: the job's ramp stepdown where it gives one, a
@@ -114,8 +114,8 @@ the cutting feed only for the lap at the level, which goes down not at all.
 ## Measured
 
 Programs read back and timed at their feeds; each run's chip reading
-(`camcraft job --chips`); the bowl's roughing also cut in a height map of
-0.2 mm cells by a simulator written apart from camcraft.
+(`dcpcam job --chips`); the bowl's roughing also cut in a height map of
+0.2 mm cells by a simulator written apart from dcpcam.
 
 | | slotted, before | slotted, after | bowl, after against before |
 |---|---:|---:|---:|

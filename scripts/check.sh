@@ -15,7 +15,7 @@
 #
 # By default it checks what the uncommitted changes can affect: the crates they
 # touch, and every crate that depends on one of those, found from `cargo metadata`.
-# A change only in camcraft-gui checks camcraft-gui; a change in camcraft-engine
+# A change only in dcpcam-gui checks dcpcam-gui; a change in dcpcam-engine
 # checks it and everything built on it, but not the strategies or geom underneath it.
 #
 # Anything outside crates/ that is not documentation (manifests, the lockfile,
@@ -162,7 +162,7 @@ if [ "$DRY" = 1 ]; then
   exit 0
 fi
 
-# camcraft names no commercial CAD or CAM product: no tracked file may hold any
+# dcpcam names no commercial CAD or CAM product: no tracked file may hold any
 # of these names as a word, in any case, comments, strings, file contents and
 # fixtures alike (binary files are searched as text, so a STEP header is too).
 # Checked everywhere, whatever changed. The brackets keep the pattern from
@@ -200,7 +200,7 @@ words() {
   notes="$(sed -n '1,/^## [0-9]/p' CHANGELOG.md | grep -n -i -E "$pattern" | sed 's/^/CHANGELOG.md:/')"
   hits="$(
     printf '%s\n' "$code" | grep -v -E '^[^:]+:[0-9]+:[[:space:]]*//'
-    printf '%s\n' "$code" | grep -E '^crates/camcraft-cli/src/args\.rs:[0-9]+:[[:space:]]*///'
+    printf '%s\n' "$code" | grep -E '^crates/dcpcam-cli/src/args\.rs:[0-9]+:[[:space:]]*///'
     printf '%s\n%s\n' "$docs" "$notes"
   )"
   hits="$(printf '%s\n' "$hits" | grep -v '^$')"
@@ -239,7 +239,7 @@ run "layers" run_python scripts/layers.py
 # Formatting is checked everywhere: it takes a second.
 run "fmt" cargo fmt --all --check
 
-# crates/camcraft-workspace-hack must be what `cargo hakari generate` makes of
+# crates/dcpcam-workspace-hack must be what `cargo hakari generate` makes of
 # the crates' dependencies now, and every crate must depend on it; else a
 # selection of crates builds a shared dependency, SolidCraft's kernel among
 # them, a second way (decision 0119). Checked everywhere: it takes seconds.

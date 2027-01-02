@@ -205,11 +205,11 @@ pins lays out the setup it starts from again to find its zero.
 
 ## Where it is
 
-`camcraft-core`: `job/locate.rs` (`Locate`, `Pins`, `PIN_SIZES`,
+`dcpcam-core`: `job/locate.rs` (`Locate`, `Pins`, `PIN_SIZES`,
 `TurnAbout`, `turn_about`, `cannot_bore`, `Job::check_locate`,
 `Job::keep_pin_holes`, `Job::pin_reach`), `Operation::locates`,
 `limits::setup`, `setup/pins.rs` (`Pinning`, `pinned_zero`),
-`Prepared::pins`, `run::pin_holes`. `camcraft-session`: `pins` (CC122,
+`Prepared::pins`, `run::pin_holes`. `dcpcam-session`: `pins` (CC122,
 CC263), `stage` (`PinsGiven`), `fingerprint` (`located`), CC256's floor
 in `checks`. The app: Locate by on the setup's Position tab, the
 operation's note and the tree's "pins" tag, `OutlineKind::Pin`.

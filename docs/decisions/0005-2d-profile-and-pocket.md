@@ -85,7 +85,7 @@ since [decision 0006](0006-2d-linking-and-arcs.md).)
 
 **Version 7, since removed.** It was version 7, so an older build would refuse it by
 name. Job versioning was removed on 2026-09-27: there is one format, and no
-backwards compatibility while camcraft is in very early development
+backwards compatibility while dcpcam is in very early development
 (`docs/jobs.md`, Format).
 
 ## Rules kept
@@ -100,7 +100,7 @@ backwards compatibility while camcraft is in very early development
 
 - An onion skin, to hold parts cut free from a sheet. Tabs are taken
   (2026-09-26): a `Toolpath -> Toolpath` transform any operation can use, in
-  `camcraft_core::path::tabs`, on the loops of its deepest cut.
+  `dcpcam_core::path::tabs`, on the loops of its deepest cut.
 - Finishing passes. A profile's horizontal lead-in and lead-out arcs are taken
   (2026-09-26): in the waste, checked against the areas, shrunk or moved to the
   middle of the longest side to fit.

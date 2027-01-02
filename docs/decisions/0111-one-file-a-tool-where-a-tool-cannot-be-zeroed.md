@@ -111,5 +111,5 @@ owner's to decide.
 - A machine's post changed in the machine library does not change the files
   of the NC programs on it; the panel then says why one file for each setup
   cannot be posted, as before.
-- Nothing has been run on a GRBL control by camcraft's authors; the reading
+- Nothing has been run on a GRBL control by dcpcam's authors; the reading
   of the documentation above is all there is.

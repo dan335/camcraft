@@ -1,13 +1,13 @@
-# camcraft
+# dcpcam
 
 Open-source CAM for 3-axis CNC routers and small mills, written in Rust. It
 turns a STEP or STL model into G-code, and simulates every program against
 the stock before it will write it.
 
-![The camcraft app playing a job back: a clamped block part-way through its finishing, the cutter in it, and under it the cut's graphs on the timeline and what it asks of the tool](docs/images/app.png)
+![The dcpcam app playing a job back: a clamped block part-way through its finishing, the cutter in it, and under it the cut's graphs on the timeline and what it asks of the tool](docs/images/app.png)
 
 > [!WARNING]
-> **Use at your own risk.** camcraft is in very early development. Its G-code
+> **Use at your own risk.** dcpcam is in very early development. Its G-code
 > can be wrong in ways that crash a machine, break tools, ruin a part or hurt
 > someone. Check every program yourself before it cuts. It comes with no
 > warranty: see [DISCLAIMER.md](DISCLAIMER.md).
@@ -15,7 +15,7 @@ the stock before it will write it.
 ## What it does
 
 You give it a model and describe the job: the stock, the tools, how the part
-is held and the operations to run. camcraft works out the toolpaths, simulates
+is held and the operations to run. dcpcam works out the toolpaths, simulates
 them cutting the stock and writes the G-code. A desktop app does this by hand
 and a command line scripts it. Both run the same engine, so they write the
 same program.
@@ -27,7 +27,7 @@ same program.
   facing, engraving, chamfers, bores, threads and drilling.
 - **Checked before it is written:** every program is simulated against the
   stock. One that gouges the part, comes too near a fixture or fails another
-  check is refused, and camcraft says why.
+  check is refused, and dcpcam says why.
 - **Simulate:** watch the stock cut away move by move, and read what each
   cut asks of the tool.
 - **Layouts, setups and fixtures:** a layout places models in their
@@ -45,13 +45,13 @@ same program.
 
 ## Status
 
-camcraft is in very early development.
+dcpcam is in very early development.
 
 - Its programs have cut wood on a real machine. Nothing it writes has cut
   metal yet.
 - Every operation runs and posts, and they are being reviewed closely one at
   a time. Until one has been, the app marks it *untested*.
-- The job file's format still changes. A newer camcraft reads a job saved by
+- The job file's format still changes. A newer dcpcam reads a job saved by
   an older one, and an older one refuses a job saved in a newer format.
 
 [PROGRESS.md](PROGRESS.md) says what is done and what is left, and
@@ -59,9 +59,9 @@ camcraft is in very early development.
 
 ## Get it
 
-**Download it.** [Releases](https://github.com/dan335/camcraft/releases) have
-builds for Windows and Linux. Unpack one and run `camcraft-gui`, the app, or
-`camcraft`, the command line: nothing needs installing. On Linux the app's
+**Download it.** [Releases](https://github.com/dan335/dcpcam/releases) have
+builds for Windows and Linux. Unpack one and run `dcpcam-gui`, the app, or
+`dcpcam`, the command line: nothing needs installing. On Linux the app's
 file dialogs need a file chooser portal (`xdg-desktop-portal` with a backend)
 or `zenity`.
 
@@ -70,9 +70,9 @@ or `zenity`.
 rustup fetches it on the first build.
 
 ```sh
-git clone https://github.com/dan335/camcraft
-cd camcraft
-cargo run --release -- examples/rail-jig.camcraft
+git clone https://github.com/dan335/dcpcam
+cd dcpcam
+cargo run --release -- examples/rail-jig.dcpcam
 ```
 
 That opens the example job in the app. It generates the toolpaths by itself
@@ -80,14 +80,14 @@ as soon as the models load. Read the checks, play the program back, then post
 it from its row under its machine in the tree's NC programs group.
 
 The command line does the same without a window. From a download it is
-`camcraft`; from source, `cargo run --release -p camcraft-cli --` in its
+`dcpcam`; from source, `cargo run --release -p dcpcam-cli --` in its
 place:
 
 ```sh
-camcraft job examples/rail-jig.camcraft              # run and check, write nothing
-camcraft job examples/rail-jig.camcraft --out out    # also write the G-code into out
-camcraft job examples/rail-jig.camcraft --json       # what it found, as JSON
-camcraft picture examples/rail-jig.camcraft -o rail-jig.png   # a picture of it
+dcpcam job examples/rail-jig.dcpcam              # run and check, write nothing
+dcpcam job examples/rail-jig.dcpcam --out out    # also write the G-code into out
+dcpcam job examples/rail-jig.dcpcam --json       # what it found, as JSON
+dcpcam picture examples/rail-jig.dcpcam -o rail-jig.png   # a picture of it
 ```
 
 ## Documentation
@@ -113,23 +113,23 @@ keeps to. There is no CI yet, so `bash scripts/check.sh` (on Windows,
 The crates depend on each other in one direction only:
 
 ```
-step-check        a STEP import checked against its own file       (leaf, no camcraft)
-camcraft-geom     BVH, height maps, contours, shadows, topology     (leaf)
-camcraft-import   STL and STEP to meshes, checked against the file -> geom, step-check
-camcraft-sim      stock removal: stock updater + gouge oracle      -> geom
-camcraft-job      what a job file names, and how it is said        -> geom
-camcraft-toolpath the cutter, the path, linking, feeds, load       -> job, sim, geom
-camcraft-strategy the pattern each operation cuts                  -> toolpath, job, sim, geom
-camcraft-engine   setups, arranging models, the run                -> strategy, toolpath, job, sim, geom
-camcraft-post     Op IR, TOML-driven dialect renderers             -> toolpath, job
-camcraft-session  load, run, check, gate, post: both front ends    -> all libraries
-camcraft-cli      post, job, compare, picture: the command line     -> session, engine, toolpath, job, sim, geom
-camcraft-ui       the app's look, fields, forms and help             -> job
-camcraft-view     the 3D view and the stock as it is drawn (wgpu)  -> ui, toolpath, job, sim, geom
-camcraft-gui      desktop app (egui)                               -> session, view, ui, and what is under them
+step-check        a STEP import checked against its own file       (leaf, no dcpcam)
+dcpcam-geom     BVH, height maps, contours, shadows, topology     (leaf)
+dcpcam-import   STL and STEP to meshes, checked against the file -> geom, step-check
+dcpcam-sim      stock removal: stock updater + gouge oracle      -> geom
+dcpcam-job      what a job file names, and how it is said        -> geom
+dcpcam-toolpath the cutter, the path, linking, feeds, load       -> job, sim, geom
+dcpcam-strategy the pattern each operation cuts                  -> toolpath, job, sim, geom
+dcpcam-engine   setups, arranging models, the run                -> strategy, toolpath, job, sim, geom
+dcpcam-post     Op IR, TOML-driven dialect renderers             -> toolpath, job
+dcpcam-session  load, run, check, gate, post: both front ends    -> all libraries
+dcpcam-cli      post, job, compare, picture: the command line     -> session, engine, toolpath, job, sim, geom
+dcpcam-ui       the app's look, fields, forms and help             -> job
+dcpcam-view     the 3D view and the stock as it is drawn (wgpu)  -> ui, toolpath, job, sim, geom
+dcpcam-gui      desktop app (egui)                               -> session, view, ui, and what is under them
 ```
 
-Every crate also depends on `camcraft-workspace-hack`, which holds no code:
+Every crate also depends on `dcpcam-workspace-hack`, which holds no code:
 kept by `cargo hakari`, it makes each shared dependency build one way whichever
 crates are built ([decision 0119](docs/decisions/0119-build-time.md)).
 
@@ -180,8 +180,8 @@ build on it. The crates are not on crates.io yet, so depend on a release by
 its tag, each crate you use:
 
 ```toml
-camcraft-engine  = { git = "https://github.com/dan335/camcraft", tag = "v0.29.0" }
-camcraft-session = { git = "https://github.com/dan335/camcraft", tag = "v0.29.0" }
+dcpcam-engine  = { git = "https://github.com/dan335/dcpcam", tag = "v0.29.0" }
+dcpcam-session = { git = "https://github.com/dan335/dcpcam", tag = "v0.29.0" }
 ```
 
 Their interfaces still change from release to release, so move from tag to
@@ -189,7 +189,7 @@ tag when it suits you.
 
 ## Independence
 
-camcraft is an independent project. Its behaviour is designed from general
+dcpcam is an independent project. Its behaviour is designed from general
 machining practice, public documentation and what its users report, and its
 tests check its own results. It is not affiliated with, sponsored by or
 endorsed by any CAD or CAM vendor. [CONTRIBUTING.md](CONTRIBUTING.md) sets out
@@ -199,5 +199,5 @@ the rules that keep it so.
 
 Dual licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your
 option. Third-party code and assets keep their own licences, which
-[NOTICE](NOTICE) lists. Nothing in the repository or in a `camcraft` binary is
+[NOTICE](NOTICE) lists. Nothing in the repository or in a `dcpcam` binary is
 LGPL ([decision 0001](docs/decisions/0001-step-backend.md)).

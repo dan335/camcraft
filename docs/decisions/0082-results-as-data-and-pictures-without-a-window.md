@@ -6,25 +6,25 @@ without opening the app.
 
 ## What was wanted
 
-Two things on the command line, for anything that drives camcraft without a
+Two things on the command line, for anything that drives dcpcam without a
 person reading its log:
 
 1. What a command found as structured data: every check, every operation's
    figures, every NC program written or not, and an error that stops it.
 2. A picture of a setup made with no window and no graphics card, so a run on
    a server, in a test or by an agent can be looked at. Until now each person
-   working on camcraft wrote a throwaway script to see a toolpath.
+   working on dcpcam wrote a throwaway script to see a toolpath.
 
 ## What was decided
 
 ### One document, built from types
 
-`camcraft job`, `post` and `compare` take `--json`. With it, standard output
+`dcpcam job`, `post` and `compare` take `--json`. With it, standard output
 holds one JSON document and nothing else; what the commands log for people
 goes to standard error as before, and the exit status is unchanged. `compare`
 puts its comparison in the document in place of its table.
 
-The document is built in the session crate (`camcraft_session::report`) from
+The document is built in the session crate (`dcpcam_session::report`) from
 typed structs that serde writes, not by formatting text in the command line,
 so the app or a server that runs a job can give the same document. Its keys
 are held by a test (`report/tests.rs` against `report/keys.txt`): a key added,
@@ -61,9 +61,9 @@ worked out from the run as the app works its own out (the path planned on the
 machine, the chips, the sense), not kept on the run, so a run that is not
 asked for a document costs nothing more.
 
-### A picture drawn by camcraft's own code
+### A picture drawn by dcpcam's own code
 
-`camcraft picture JOB -o OUT.png` runs a setup as `job` does and draws it: the
+`dcpcam picture JOB -o OUT.png` runs a setup as `job` does and draws it: the
 material after an operation (`--operation`) or the whole setup, the part, the
 paths up to it and the stock's box (`--show`), seen square-on from above or a
 side, or from above the front right corner (`--view`), or from underneath
@@ -88,7 +88,7 @@ drawn over everything, and its far edges then crossed the part.
 
 The legend names the job file (its name alone), the setup, the machine, what
 is drawn and from where, each colour shown, and a scale bar of a round number
-of millimetres. Its words are drawn with a small bitmap font of camcraft's
+of millimetres. Its words are drawn with a small bitmap font of dcpcam's
 own, five pixels wide and up to nine high, lower case, digits and a few
 marks; a capital is drawn as its small letter. The PNG is written with the `png` crate, already in
 the tree for the app, under MIT or Apache-2.0.
@@ -107,7 +107,7 @@ The rest of the drawing is the same arithmetic on both: no other sine,
 cosine or power of a float is in it.
 
 CONTRIBUTING.md says this command is the way to look at a toolpath while
-working on camcraft.
+working on dcpcam.
 
 ## Not done
 

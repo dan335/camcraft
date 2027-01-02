@@ -17,7 +17,7 @@ into the job file's own folder. So two jobs saved in one folder both write
 `Setup-1.nc`, and so does a job saved under a new name beside the one it was
 copied from. Posting the second job wrote over the first job's program with
 no word. Where the first job wrote one file for each tool, posting the second
-removed those files, because a posting removed every program camcraft had
+removed those files, because a posting removed every program dcpcam had
 written that was named as its setup's are. The first job still showed as up
 to date, because its dot compared the job with a fingerprint recorded in the
 job and never looked at the file. The operator would then run another job's
@@ -33,7 +33,7 @@ job's.
 In both, what the job said it had posted was never tied to the files. 0075
 rejected comparing with the file on disk because a person may move, edit or
 delete a file, and that is not the job's business. It did not weigh that
-camcraft itself replaces and deletes these files, on behalf of another job
+dcpcam itself replaces and deletes these files, on behalf of another job
 or of a state of this job that was thrown away.
 
 ## What is decided
@@ -60,7 +60,7 @@ the build out.
 **An NC program is up to date only where its files are the ones it wrote.**
 Where the job is as it was posted but a recorded file is missing, or holds
 something else, the NC program is not current. The app says *Not on disk* or
-*Changed on disk*, with the file's name, in the error colour. `camcraft job`
+*Changed on disk*, with the file's name, in the error colour. `dcpcam job`
 warns of it as it reads the job, and its JSON report says where each NC
 program stands (`standing`, `not_as_posted`). An NC program that is out of
 date by the job says that, as before: it is posted again whatever its files
@@ -82,9 +82,9 @@ told:
 
 - it has changed since this job wrote it (another job wrote over it, this
   job did from changes that were not saved, or someone edited it);
-- it is a program camcraft wrote that this job has no record of (another
+- it is a program dcpcam wrote that this job has no record of (another
   job's, most likely);
-- it is a file camcraft did not write.
+- it is a file dcpcam did not write.
 
 In the app, Post asks, naming each file and what it is, and replaces only on
 the person's word. If a file comes to be in the way after the question was
@@ -125,7 +125,7 @@ Such a job has `posted` and no files recorded. Its owner must not be asked
 about his own programs when he posts it again. The rule:
 
 - An NC program's setup with `posted` and no `posted_file` is taken, once,
-  to have written the programs camcraft wrote that are named as it names its
+  to have written the programs dcpcam wrote that are named as it names its
   own: the rule every posting followed before. Its next posting writes over
   them and removes the ones it no longer writes without asking, and records
   its files. From then on the record decides.
@@ -135,7 +135,7 @@ about his own programs when he posts it again. The rule:
   is in the way.
 
 So the two faults stay possible once more for a job from 0.24.0 until it is
-posted with this build, and a file named as its program that camcraft did
+posted with this build, and a file named as its program that dcpcam did
 not write is no longer replaced without asking. `posted_file` given empty
 (`posted_file = []`) says a posting wrote no file, which is not the same as
 no record.
@@ -150,9 +150,9 @@ they do any key they do not know.
 
 ### Into another folder
 
-`camcraft job --out DIR` writes into a folder named on the command line and
+`dcpcam job --out DIR` writes into a folder named on the command line and
 records nothing, so nothing there can be shown to be this job's. It writes
-over what is there, as it did, and removes nothing. A program camcraft wrote
+over what is there, as it did, and removes nothing. A program dcpcam wrote
 that is named as a setup's are and is no longer written is left, with a
 warning naming it. A check that fired on every second run of `--out` would
 teach people to pass `--replace` always, `--post` included, where it
@@ -171,7 +171,7 @@ matters.
   changes the person has not asked to save.
 - **A record file in the folder**, saying which job wrote which program. It
   would settle whose a file is between jobs copied outside the app, but
-  leaves a file of camcraft's in a folder that goes to the machine.
+  leaves a file of dcpcam's in a folder that goes to the machine.
 - **Comparing the file with what the job would write now.** That needs a
   run, and differs by the build line between builds.
 - **Refusing `--out` as `--post` is refused.** See above.

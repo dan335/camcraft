@@ -86,7 +86,7 @@ turns 6.1 mm off the area against an extension of 3.05.
 A made-up board, 100 × 60 mm, its stock 5 mm round it and 2 mm over it, the
 faced area 110 × 70 mm; a 6 mm flat, stepover 4.5 mm, pass extension
 3.05 mm (half the tool and the tolerance, what a new facing has), one level,
-1500 mm/min. Posted by `camcraft job --out` from main and from this change,
+1500 mm/min. Posted by `dcpcam job --out` from main and from this change,
 read back from the programs (path length, moves, reach of the tool's centre
 past the area at the faced level), timed by the simulator fitted to the
 owner's router (700 mm/s², 0.006 mm junction), and what the tool met read
@@ -174,7 +174,7 @@ one held back on one side.
 
 **Measured, as first built, before held sides.** The same board as above
 (stock −5 to 105 in X, −5 to 65 in Y), padded 10 mm on the right and −5 mm at the front, nought elsewhere;
-posted with `camcraft job --out`, all checks passing; the tool's centre at
+posted with `dcpcam job --out`, all checks passing; the tool's centre at
 the faced level read back from the programs. Along X it runs from −8.05 to
 118.05 and from 0 to 65: the extension, 3.05, past the left side and past
 the right padding (115), and the outermost passes at y 0, 5 mm in from the
@@ -243,7 +243,7 @@ end, is. Another holds that each level starts off the stock where it can,
 and that held sides nearer than the tool are refused.
 
 **Measured.** The same board, a 6 mm flat, stepover 4.5, extension 3.05,
-posted with `camcraft job --out`; from the programs, the nearest the
+posted with `dcpcam job --out`; from the programs, the nearest the
 cutter's edge comes to each held edge of the faced area, and whether the
 cutter's centre comes within its radius of the stock beyond it:
 
@@ -322,7 +322,7 @@ area instead is what puts the straight along the reach.
 
 **Measured.** The board of the first rule (100 × 60 mm, stock 5 mm round,
 faced area 110 × 70), a 6 mm flat, stepover 4.5, 1500 mm/min; every case
-posted with `camcraft job --out` from main and from this change, at 0°,
+posted with `dcpcam job --out` from main and from this change, at 0°,
 20°, 30°, 45° and 90°, both ways and climbing, extensions 3.05, 1.5 and 0,
 and at 3.05 with the right padded 10 mm and the front held 5 mm, the front
 held alone, and all four sides held. Read back from the programs: how far
@@ -405,7 +405,7 @@ columns of the simulator's grid, and nowhere. It now says how much in all,
 in square millimetres of the part, and, for the four largest places, each
 one's area, the X and Y it lies between and how tall: the columns of
 leftover that touch, side or corner, are one place
-(`camcraft_sim::stock::Stock::leftover_places`). The board with all four
+(`dcpcam_sim::stock::Stock::leftover_places`). The board with all four
 sides held: "material left more than 1 mm above the part in 4 place(s),
 7.8 mm² in all, up to 2.00 mm (2.0 mm² from X97.442 Y0.026 to X99.986
 Y2.694, up to 2.00 mm; …)", one at each corner of the part. No program

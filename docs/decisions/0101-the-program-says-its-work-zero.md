@@ -64,7 +64,7 @@ to go by, and it is not at the machine.
   block alone would not be.
 - **It is the post's.** The setup gives the facts (`ProgramSpec::work_zero`);
   the post words them and writes them as its own comments
-  (`camcraft_post::work_zero`). No path changes. A program of several
+  (`dcpcam_post::work_zero`). No path changes. A program of several
   operations says it again before one cut at another offset or zero; no
   posting makes one today.
 - **Every built-in profile's revision is raised.** What each writes for the
@@ -79,6 +79,6 @@ every other line is the same.
 
 ## What is not done
 
-- The words are English only, as every comment camcraft writes is.
+- The words are English only, as every comment dcpcam writes is.
 - A model's name with a letter outside ASCII is written as it is, except in
   the Centroid profiles, which leave it out, as for every other comment.

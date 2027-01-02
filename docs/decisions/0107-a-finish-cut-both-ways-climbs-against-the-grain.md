@@ -89,7 +89,7 @@ an open question, and the grain finish lays its lines along the grain
 already.
 
 The JSON report gives what was done under `load.grain.ways`, the run's
-line and the Analyze tab's grain row say it, and `camcraft picture
+line and the Analyze tab's grain row say it, and `dcpcam picture
 --color-by grain` gives a line for it in its legend. CC240, walls cut
 conventional against the grain, stays silent where the rule turned them; on
 an operation turned that still has a stretch so, its detail says how much
@@ -134,7 +134,7 @@ program as linked, as the report reads it.
   grain in these trials, so turning had nothing to do; their time moved by
   up to 1.4% from the walls ordering of stage 4, which the same switch does.
 
-Pictures (`camcraft picture --color-by grain`, before and after, on the
+Pictures (`dcpcam picture --color-by grain`, before and after, on the
 bowl): the scallop's wide vermilion, conventional, on its two against
 quarters is narrow after, climbing, with nothing else changed; the lines'
 wide stretches on the same quarters are narrow after, and the hops onto

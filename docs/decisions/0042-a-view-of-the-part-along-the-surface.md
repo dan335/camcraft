@@ -63,7 +63,7 @@ What else uses the lattice, surveyed the same day:
    every node a real tool position, every edge no longer than about the
    pitch measured along the surface. A wall gets as many nodes as a floor.
 
-It lives in `camcraft_geom` as a general type, tested on its own. The march
+It lives in `dcpcam_geom` as a general type, tested on its own. The march
 already asks nothing seen from above of the surface it runs on (its nodes,
 which are defined, the triangles round each and a node's place), so it runs
 on the mesh unchanged. What assumes the view from above, and changes: finding
@@ -104,7 +104,7 @@ count taken as whole triangles, ranges of node ids).
   user's bowl with nothing avoided the spine moved and the rings round it up
   to 0.53 mm. Those are program changes, so they wait for stage C.
 - **B. The mesh type, built from today's lattice one for one. No program
-  changes.** An explicit mesh in `camcraft_geom` (nodes with their places
+  changes.** An explicit mesh in `dcpcam_geom` (nodes with their places
   and a class, triangles, neighbours) implementing the surface's questions;
   the questions seen from above move to a trait of their own, which the
   lattice implements. Built from the lattice and its cuts in the same node

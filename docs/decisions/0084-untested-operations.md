@@ -9,12 +9,12 @@ that way. No program moves. · **Milestone:** 0.19.0
 From 0.12.0 the operations were gone over closely one at a time, and only
 those the owner had reviewed were offered where an operation is added:
 adaptive clearing, the 3D spiral, the grain finish, contour and facing by
-0.18.0 (`camcraft_core::job::REVIEWED`). The other 22 were in the menus only
+0.18.0 (`dcpcam_core::job::REVIEWED`). The other 22 were in the menus only
 with a setting, *Show operations not yet reviewed*, turned on, each with
 *(not yet reviewed)* after its name in its usual place. A job that already had
 one opened, ran and posted as before; the command line ran them all.
 
-That hid most of what camcraft can do behind a setting few people would find,
+That hid most of what dcpcam can do behind a setting few people would find,
 and once it was on, the mark was all that told a reviewed operation from one
 that was not. The owner asked for them to be visible, marked untested, and
 perhaps all in one group.
@@ -22,7 +22,7 @@ perhaps all in one group.
 ## What is decided
 
 - **Every operation is offered, always.** The setting is gone. A settings file
-  kept by an older camcraft that still has it (`unreviewed`) reads as before,
+  kept by an older dcpcam that still has it (`unreviewed`) reads as before,
   the key ignored, as every key the settings do not know is.
 - **The reviewed ones stay where they were**, in their groups and sections:
   facing in 2D; adaptive clearing in 3D's roughing; the 3D spiral, the grain
@@ -40,8 +40,8 @@ perhaps all in one group.
   untested operation's row has a dim *untested* after its name, as a setup's
   machine is shown beside it; on its panel, under its strategy, one sentence
   says it has not been gone over closely yet, so its program wants checking
-  with extra care. `camcraft post --strategy`'s help marks each such strategy
-  *(untested)* (`camcraft_core::job::UNTESTED`).
+  with extra care. `dcpcam post --strategy`'s help marks each such strategy
+  *(untested)* (`dcpcam_core::job::UNTESTED`).
 - **Reviewed is still the code's word** for what the owner has gone over:
   `REVIEWED` and `StrategySpec::reviewed` keep their names. An operation is
   untested until it is named in `REVIEWED`.

@@ -71,7 +71,7 @@ heavier and differently shaped cut.
   it at the level, and the passes clear out from it. It takes the place of
   the helix, or the ramp where no helix fits, and of the old straight slot,
   which is gone.
-- **The middle line** (`Region::middle_line`, `camcraft-geom`) is the line
+- **The middle line** (`Region::middle_line`, `dcpcam-geom`) is the line
   as far from one side of the room the tool's centre has as from the other,
   traced a step at a time and each point found exactly, by bisection between
   where the difference of the two distances changes sign. A band round an
@@ -125,7 +125,7 @@ heavier and differently shaped cut.
 
 ## Result
 
-A held job, `fixtures/jobs/slotted.camcraft`, roughs a made-up boss with an
+A held job, `fixtures/jobs/slotted.dcpcam`, roughs a made-up boss with an
 oval pocket in its top, the tool kept to a band round it: four slots, the
 channel round it at both levels and the pocket at its level and at the level
 on its floor, in under half the passes it takes without. Its program is

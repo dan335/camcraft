@@ -1,0 +1,26 @@
+[package]
+name        = "dcpcam-engine"
+description = "The dcpcam CAM engine: a job's setups laid out, its models arranged on their stock, and its operations run in order on it."
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+authors.workspace      = true
+
+[dependencies]
+dcpcam-geom.workspace = true
+dcpcam-job.workspace  = true
+dcpcam-sim.workspace  = true
+dcpcam-strategy.workspace = true
+dcpcam-toolpath.workspace = true
+glam.workspace          = true
+rayon.workspace         = true
+thiserror.workspace     = true
+dcpcam-workspace-hack.workspace = true
+
+[dev-dependencies]
+toml.workspace = true
+
+[lints]
+workspace = true

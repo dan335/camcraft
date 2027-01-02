@@ -4,7 +4,7 @@
 
 ## Question
 
-camcraft's program for a 2D profile round the lego brick was 575 lines, and
+dcpcam's program for a 2D profile round the lego brick was 575 lines, and
 1,600 at a stepdown, for a ring of four straight sides and four round corners.
 What should such a program be, block by block, and how should it link?
 
@@ -29,13 +29,13 @@ operation-level `stepdown` the format had moved to `passes` was silently ignored
   position goes across then down, never both at once: from there a slanted
   rapid could pass through the part or a clamp.
 - **An arc is a move.** `MoveKind::Arc` holds an arc or a helix about any axis
-  (`camcraft_geom::arc::Arc`). Every consumer follows it: the simulator (as chords
+  (`dcpcam_geom::arc::Arc`). Every consumer follows it: the simulator (as chords
   a tenth of a cell from it), playback, tabs (cut at their edges, lifted as arcs),
   pass reversal, the app, and the post (`G2`/`G3` in `G17`, `G18` or `G19`, in
   pieces of at most half a turn). The engine makes an arc only about X, Y or Z,
   which a three-axis machine can cut; elsewhere it makes chords within the
   tolerance, so the program is always the path that was simulated.
-- **Rings are exact.** A ring is lines and arcs (`camcraft_geom::ring::Ring`).
+- **Rings are exact.** A ring is lines and arcs (`dcpcam_geom::ring::Ring`).
   The outline's points that lie on one of the model's round edges, level as the
   part sits, become that circle's arc, taking its centre and radius from the
   model; the ring the tool's centre follows is that outline moved square to
@@ -132,10 +132,10 @@ nothing gouged:
 | a user's two bowls: 3D spiral | 1, 0.5 mm over the stock's top, 2 mm over the roughed top | 1, at the retract height, 6.6 mm over the roughed top | | |
 | two made-up dishes on a sheet: roughing | 5, 2 mm over the stock | 5, at the retract height, 5 mm over it | 28, unchanged | |
 | two made-up dishes on a sheet: 3D spiral | 1, 2 mm over the stock | 1, at the retract height | | |
-| `examples/sheet.camcraft`, five programs | 11 links between its five parts, 2 mm over the sheet | each at the retract height, 5 mm over it | unchanged | 1,640.1 s, 1.7 s more in all |
+| `examples/sheet.dcpcam`, five programs | 11 links between its five parts, 2 mm over the sheet | each at the retract height, 5 mm over it | unchanged | 1,640.1 s, 1.7 s more in all |
 
 The predicted times are a model of the user's router, fitted to its real
-runs. Every other held job (`fixtures/jobs/*.camcraft`, `examples/rail-jig.camcraft`)
+runs. Every other held job (`fixtures/jobs/*.dcpcam`, `examples/rail-jig.dcpcam`)
 is of one part and posts the same programs, byte for byte; of the held
 programs, only the sheet's five move, recorded anew on Windows and Linux.
 

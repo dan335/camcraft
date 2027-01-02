@@ -1,4 +1,4 @@
-# The layers of camcraft's code, for scripts/layers.py, the gate both check
+# The layers of dcpcam's code, for scripts/layers.py, the gate both check
 # scripts run (decision 0133).
 #
 #   layer <name> <the layers it may use>...
@@ -24,19 +24,19 @@ layer cli         session engine strategy toolpath job sim geom post import step
 # What the tests share: no layer may use it, so only tests do (decision 0134).
 layer testing     toolpath job sim geom
 
-module camcraft_geom              geom
+module dcpcam_geom              geom
 module step_check                 step-check
-module camcraft_sim               sim
-module camcraft_import            import
-module camcraft_job               job
-module camcraft_toolpath          toolpath
-module camcraft_strategy          strategy
-module camcraft_engine            engine
-module camcraft_post              post
-module camcraft_session           session
-module camcraft_gui               gui
-module camcraft_ui                ui
-module camcraft_view              view
-module camcraft_cli               cli
-module camcraft_job::testing      testing
-module camcraft_toolpath::testing testing
+module dcpcam_sim               sim
+module dcpcam_import            import
+module dcpcam_job               job
+module dcpcam_toolpath          toolpath
+module dcpcam_strategy          strategy
+module dcpcam_engine            engine
+module dcpcam_post              post
+module dcpcam_session           session
+module dcpcam_gui               gui
+module dcpcam_ui                ui
+module dcpcam_view              view
+module dcpcam_cli               cli
+module dcpcam_job::testing      testing
+module dcpcam_toolpath::testing testing

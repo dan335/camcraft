@@ -5,7 +5,7 @@
 ## Question
 
 Thread mills a thread into a round hole with a thread mill, the last of the 2D
-operations camcraft did not have. It needs a tool camcraft did not have
+operations dcpcam did not have. It needs a tool dcpcam did not have
 either. What path does it take, what is the tool as the simulator and the
 checks see it, and how is a thread cut into a hole the model has plain told
 from a gouge?
@@ -99,12 +99,12 @@ purpose in either kind, a 2D chamfer's bevels or a thread's threads (`Meant`),
 and `run::cut_past` lowers the part to it where the operation cut, as for a
 chamfer (`PartSurface::lowered`): between the hole's wall and the tooth's reach,
 down to the thread's bottom, and nowhere else. The existing mechanism held
-it; nothing in `camcraft-sim` changed. A thread cut deeper than asked is not
+it; nothing in `dcpcam-sim` changed. A thread cut deeper than asked is not
 meant: the program for a 1 mm offset checked against a thread asked for
 0.5 mm gouges every wall. Nor is anything below a hole's floor.
 
 **A lead into the floor is said, not hidden.** The blind hole's floor is the
-model's, and the lead, rising at the helix's slope, starts below it. camcraft
+model's, and the lead, rising at the helix's slope, starts below it. dcpcam
 cuts it so and says so: the run drops the tool on the part at each hole's
 centre, and where a pass's lowest point is more than the tolerance below where
 it rests there, warns how far and where (CC224); the part check fails there

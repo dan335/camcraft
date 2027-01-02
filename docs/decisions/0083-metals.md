@@ -5,7 +5,7 @@ stages 1 to 7 built: a stock can be steel, aluminium or brass, and
 its chips are held to the metal's own figures; a machine says what its spindle
 does, and what it cannot do fails; a cut in a metal says the power and
 torque it asks and how far it bends its tool, and is noted past the
-spindle, past a bend limit of camcraft's own that waits on the owner, or
+spindle, past a bend limit of dcpcam's own that waits on the owner, or
 outside the metal's surface speed; an NC program writes one file for each
 tool, and the first mill's own control has a post, not yet run on the
 machine; what the app makes in a metal starts as the metal wants, a tool
@@ -21,25 +21,25 @@ held to show a Masso dwell, now in milliseconds. · **Milestone:** 0.18.0 for st
 
 ## Question
 
-Someone cuts steel with camcraft on a small gantry mill. camcraft was made
+Someone cuts steel with dcpcam on a small gantry mill. dcpcam was made
 for wood on a router and says so: a stock could only be wood, a board or a
 plastic; a new tool turns at 18 000 rev/min; nothing knows a spindle's speed
 range or its power; the chip reading holds every tool to a router-bit
 maker's chart for wood. Steel forgives none of it: the wrong speed burns a
 cutter in seconds, a plunge with a tool that cannot plunge breaks it, and a
 part is held to hundredths of a millimetre. What does a stock, a tool and a
-machine have to say for camcraft to cut metal, what figures does it work
+machine have to say for dcpcam to cut metal, what figures does it work
 from, and where do they come from?
 
-The owner settled on 2026-12-07 that camcraft serves benchtop and hobby
+The owner settled on 2026-12-07 that dcpcam serves benchtop and hobby
 mills and industrial mills alike, and that the first real machine is a
 small gantry mill with its maker's own control.
 
 ## What was known
 
-All of it gathered from public pages on 2026-12-07, in camcraft's words,
+All of it gathered from public pages on 2026-12-07, in dcpcam's words,
 inch figures turned (1 ft/min = 0.3048 m/min, 0.001 in = 0.0254 mm).
-"(calc)" is camcraft's own arithmetic. Makers are not named; public
+"(calc)" is dcpcam's own arithmetic. Makers are not named; public
 handbooks, standards, institutes and papers are.
 
 ### The sources
@@ -289,7 +289,7 @@ says wood or nothing runs as before.
 
 ### Which figure where the sources disagree
 
-- **What camcraft will set** (a speed and a chip for a preset worked out,
+- **What dcpcam will set** (a speed and a chip for a preset worked out,
   stage 4) starts at the cautious end, the low one, and says so.
 - **The chip window**, what a run's chips are held to, runs from the least
   any source gives at the tool's diameter, the cautious rows, to the most
@@ -383,7 +383,7 @@ with 3D spiral.
 
 ### The table
 
-`camcraft_core::load::metal`: `Metal::of(kind, grade)` for each kind and
+`dcpcam_core::load::metal`: `Metal::of(kind, grade)` for each kind and
 grade, its carbide and HSS `ForTool` (speed band, each source's chip rows as
 given, coolant), kc1, mc and the steepest ramp; `THINNEST`; `deeper` and
 `slot_depth` by kind. Unit tests hold each figure to this record
@@ -419,7 +419,7 @@ and in copper alloys, and halves the feed for flutes longer than 3 D, which a
 cut that deep needs: a metal's most holds to 1.5 D deep and is half at 3 D,
 straight between (wood's: one diameter, and three quarters at two). In
 aluminium its two-flute sheet side cuts 1 D deep, and that, the shallower,
-holds there. One source, read so by camcraft.
+holds there. One source, read so by dcpcam.
 
 **Slots** (CC239): the builder slots steel and copper alloys 1 D deep at its
 chip, aluminium 1 D with three flutes and 0.5 D with two; the shallower is
@@ -627,7 +627,7 @@ should be.
   part**. No tool maker's or handbook's limit was found; the 0.025 mm is
   the one figure found, a feeds-and-speeds publisher's own judgement, and
   the tolerance is the job's own word for what the part may be off by.
-  **Both are camcraft's choice and wait on the owner.** The note says how
+  **Both are dcpcam's choice and wait on the owner.** The note says how
   the tool was taken and what bends it less: less stick-out, a shallower or
   narrower cut, a slower feed.
 - **CC253**: the surface speed, `π D n / 1000` m/min, outside the band for
@@ -641,7 +641,7 @@ should be.
   reading of the material; CC251 and CC252 where the run read what the tool
   met (the app's runs, and `--chips`).
 
-**Wood has no power.** `load::cutting_figure`, the one figure camcraft had
+**Wood has no power.** `load::cutting_figure`, the one figure dcpcam had
 for wood (taken out on 2026-12-07, nothing having read it), spans three times from along the grain to across it, a half
 again between species, has no law for how the force rises as the chip
 thins, and needs a density most stocks do not give: a power from it would
@@ -785,7 +785,7 @@ its centre. It never says to drill first: entering at a drilled hole is not
 in this plan. A recheck without a run has no material to read and takes
 every move straight down to be into it, saying so. A tool that does not say
 is not checked; the check is not a metal's alone. *The inner half* is
-camcraft's own figure for where a tool with no centre edge has nothing
+dcpcam's own figure for where a tool with no centre edge has nothing
 cutting; the owner's to overrule.
 
 **Material left** (CC206) in a metal is counted from two simulation cells or
@@ -809,7 +809,7 @@ pulled as the walls' own rings are, then the rings at the walls at the
 finishing feed and, repeated, twice. Each wall's are cut together, the
 nearest wall's first, each pass off a wall given to the wall it starts
 nearest, so the tool goes from one wall to the next once a level, as it
-does without them: on the test part, rendered (`camcraft picture`), two
+does without them: on the test part, rendered (`dcpcam picture`), two
 finishing passes 0.4 mm apart and a spring pass took the contour from 18
 passes to 72 with 17 lifts in both, where cutting all the passes off the
 walls first and then all at them had lifted 32 times. A pass further out
@@ -843,7 +843,7 @@ kinds, under the names they had (*MDF / plywood* is MDF, *Acrylic* hard
 plastic, *HDPE* soft plastic, *Aluminum* aluminium); *Sign foam / HDU* is no
 kind of the job's and says none. No bit's id, number or figure changed.
 
-**Which preset a new operation takes** (`camcraft_session::presets::choose`),
+**Which preset a new operation takes** (`dcpcam_session::presets::choose`),
 in the app's Add, the tool picker, and what an operation's settings show as
 changed from:
 
@@ -871,7 +871,7 @@ machine:
   router's 6 000 rev/min turns a 6 mm HSS end mill at 113 m/min in mild
   steel against 37 at most, the preset says the tool will not last there;
 - **width**: a tenth of the tool (`SIDE_SHARE`), the narrowest side cut a
-  source gives its chip at, the cobalt sheet's; camcraft's own choice;
+  source gives its chip at, the cobalt sheet's; dcpcam's own choice;
 - **feed**: the least chip any source gives at the tool's diameter, never
   under the thinnest an edge cuts, as the chip a tooth is to take; at a
   tenth of the tool wide that is 0.6 of the chip load, so the chip load is
@@ -883,7 +883,7 @@ machine:
   sources give less than an edge cuts, the comment says the chip is the
   thinnest;
 - **depth**, how deep a full-width cut may go (what a preset's stepdown is
-  to camcraft's operations): the metal's slot depth, no deeper than the
+  to dcpcam's operations): the metal's slot depth, no deeper than the
   flutes, then cut back until a full-width cut that deep at that feed asks
   no more than half (`TORQUE_SHARE`) the torque the spindle has at that
   speed, where the machine says its power, and until it bends the tool no
@@ -930,7 +930,7 @@ stock's material's own (`StandIn::of`): unchanged for wood, boards, plastics
 and a stock that does not say; in a metal, its slot depth for the full-width
 cut and the pocket's stepdown, and its first deeper cut's depth for
 roughing (1.5 tools in steel and brass, one in aluminium). The pocket's
-taking the slot depth is camcraft's own reading; the owner's to overrule.
+taking the slot depth is dcpcam's own reading; the owner's to overrule.
 
 **Coating.** A tool may say its coating from a short list (uncoated, TiN,
 TiCN, TiAlN or AlTiN, AlCrN, ZrN, DLC). It is recorded and read by nothing
@@ -970,7 +970,7 @@ tests (`presets::tests`):
 
 Every figure is as cautious as the chart's or more, none bolder. In mild
 steel the speed is 2.7 to 7.2 times slower: the chart runs 160 m/min at
-1/4 in, the builder's figure, and camcraft starts at the least any source
+1/4 in, the builder's figure, and dcpcam starts at the least any source
 gives, 30 m/min, the tool maker's chart's; so its feed is 2.5 to 3.2 times
 under the chart's least. In aluminium the 1/8 in turns as the chart's and
 feeds within its range, the 1/4 in feeds within it, and the 3/8 and 1/2 in,
@@ -1014,7 +1014,7 @@ their materials the next time it follows. An NC program's fingerprint covers
 the tools its operations name, presets and all, so every program posted on
 such a bit would have read as out of date once, though not a byte of it
 changed. What a preset is for (its material, grade and ramp angle, and
-whether camcraft worked it out) and a tool's coating decide no move, so the
+whether dcpcam worked it out) and a tool's coating decide no move, so the
 fingerprint, and the app's own record of what a setup was generated from,
 leave them out, as they leave out which library tool a tool is
 (`ToolSpec::as_cut`). A preset's speeds, feeds and depths decide no move
@@ -1026,7 +1026,7 @@ would put every posted program out of date, which is what this avoids.
 ### A drill's preset in a metal
 
 A drill with no preset for the stock's metal gets one worked out
-(`camcraft_session::presets::work_out`), as an end mill does in stage 4:
+(`dcpcam_session::presets::work_out`), as an end mill does in stage 4:
 
 - **speed**: the least surface speed any source gives a drill of its
   material, HSS or carbide (carbide where it does not say), in the metal and
@@ -1188,7 +1188,7 @@ by the drill's point, `(d / 2) / tan(point / 2)` (0.3 d at 118°, as a machine
 builder gives it), and `break_through` more, so the full diameter comes out
 with something to spare. No handbook was found with a figure for the margin:
 a spot drill maker says 1 mm, a tap-drill note half a diameter; 1 mm is
-camcraft's.
+dcpcam's.
 
 The simulator's floor is the stock's bottom less a millimetre, so a drill
 past it cuts air; no check fails a tool going below the stock's bottom, and
@@ -1218,7 +1218,7 @@ Centroid's unit is unconfirmed: it rests on one user's `G4 P45` spindle
 wait, and its own manual was not found. Read back, each bottom must have
 its pause and nothing else may pause. A run's times count the pauses, a
 drilling's `dwell` at each hole it drills (`Planned::paused`), in the
-report and in the app alike (`camcraft_session::chips::paused`); the app's
+report and in the app alike (`dcpcam_session::chips::paused`); the app's
 playback spends them at the end of the drilling's last move, not at each
 hole's bottom.
 
@@ -1233,7 +1233,7 @@ pilot drilled 22 mm deep through a 20 mm plate at 96 mm/min, measured from its
 program, the air fed down holes already drilled went from 85.5 mm (53 s) to
 3.0 mm, the six 0.5 mm gaps; its feeds from 247.1 to 164.6 mm; its time at
 the feeds asked from 81.4 to 30.8 s. One control's peck
-cycle leaves 0.25 mm unless set; 0.5 mm, camcraft's gap since its first
+cycle leaves 0.25 mm unless set; 0.5 mm, dcpcam's gap since its first
 pecks, is kept, a little more room for chips fallen back into the hole. A
 hole of such pecks matches a `G83` as before, where cycles are on.
 
@@ -1288,8 +1288,8 @@ was left beside it, which on a machine taking one file a tool could be run
 by mistake. Once every new file is in place, each folder written into is
 looked through, and a file is removed only where it is not this posting's,
 is named as the NC program names that setup's files (and as no other
-entry's in the folder), and begins as a program camcraft wrote: its first
-lines name it and camcraft in the post's comment style. Only the head is
+entry's in the folder), and begins as a program dcpcam wrote: its first
+lines name it and dcpcam in the post's comment style. Only the head is
 read. A file named alike that does not begin so is left with a warning, and
 a removal that fails is a warning, not a failure. The log and the command
 line's report say what was removed.

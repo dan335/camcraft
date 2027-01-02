@@ -25,7 +25,7 @@ words against their own fill):
 
 | Theme | chosen | the other |
 |---|---|---|
-| camcraft | 5.61 | 15.28 |
+| dcpcam | 5.61 | 15.28 |
 | catppuccin-latte | 2.83 | 6.29 |
 | tokyo-night | 4.63 | 11.37 |
 | rose-pine | 2.22 | 5.93 |

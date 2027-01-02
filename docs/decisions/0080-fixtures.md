@@ -41,7 +41,7 @@ middle and cut at the ends. That is two setups, the second starting from what
 the first left ([decision 0079](0079-material-beneath-the-top.md),
 `starts_from`), each with its clamps where they are while it runs. Fixtures
 shared by every job on a machine, a vise bolted to the table, belong to a
-machine, which camcraft does not yet describe (TODO item 13), and are not in
+machine, which dcpcam does not yet describe (TODO item 13), and are not in
 this design.
 
 **Three shapes from the start: box, cylinder and model.** Most clamps,
@@ -132,7 +132,7 @@ What was settled in writing it:
   touches the circle at its middle, so no point of the prism is inside it,
   and it has the fewest sides, from eight, whose corners stand no more than
   the job's tolerance outside it
-  (`camcraft_geom::synthetic::prism_round_circle`). Seen from above, the
+  (`dcpcam_geom::synthetic::prism_round_circle`). Seen from above, the
   tool keeps clear of the prism, so of the circle, by at least its
   clearance.
 - **A model keeps its true shape**, taken into the setup's frame as a part
@@ -254,14 +254,14 @@ has a fixture no program moves.
    the load beside the island left round a clamp.
 5. **Everything else is cut out, and what was left is said.** Built; see
    below. The one trim for the remaining strategies; drilling skips; CC249;
-   a held job (`fixtures/jobs/clamped.camcraft`) with a box clamp, a screw
+   a held job (`fixtures/jobs/clamped.dcpcam`) with a box clamp, a screw
    and a model fixture, its programs held on Windows and Linux.
 6. **The app.** The panel, the pick, the drawing, the SHOW box, staleness,
    the history, help and `docs/app.md`. Built; see below.
 
 ### Stage 1, as built
 
-- `crates/camcraft-core/src/job/fixture.rs`: `FixtureDef` (its `name`, its
+- `crates/dcpcam-core/src/job/fixture.rs`: `FixtureDef` (its `name`, its
   `shape` flattened into the table as a stock's kind is, its `clearance`,
   written only where it is not 5 mm), `FixtureShape` (`box`, `cylinder`,
   `model`, by `shape`) and `FixturePlace` (by `from`); on `Setup` as
@@ -309,7 +309,7 @@ has a fixture no program moves.
 
 ### Stage 2, as built
 
-- `crates/camcraft-core/src/fixtures.rs`: `Fixtures::of(&prepared.fixtures)`,
+- `crates/dcpcam-core/src/fixtures.rs`: `Fixtures::of(&prepared.fixtures)`,
   each fixture's mesh indexed once, empty where there are none. Asked of a
   tool, `Fixtures::held(cutter, body, short, slack)` holds the cutter and the
   rest of the tool (`Assembly::body(0, 0)`) over every fixture, grown by its
@@ -358,7 +358,7 @@ has a fixture no program moves.
 ### Stage 3, as built
 
 - **One more `Clearance`**, `ClearOfFixtures`
-  (`crates/camcraft-core/src/fixtures.rs`), wrapped round the operation's
+  (`crates/dcpcam-core/src/fixtures.rs`), wrapped round the operation's
   others in `run/operation.rs`. It holds the tool over the fixtures grown by
   all of each clearance, its arcs to the job's tolerance. `safe_z` is the
   inner height or the lowest a level move across keeps out of every
@@ -552,17 +552,17 @@ has a fixture no program moves.
   within its clearance, and each hole or feature not cut with where it is.
   An operation no fixture changed says nothing. What was left stands in the
   simulation and in CC206.
-- **The held job**, `fixtures/jobs/clamped.camcraft`: the basic operations'
+- **The held job**, `fixtures/jobs/clamped.dcpcam`: the basic operations'
   block in stock 10 mm bigger each way, a strap clamp over the stock's front
   edge reaching 11 mm onto the part and over the hole at X35, a screw
   standing 2 mm proud through the waste at the back right corner, and a
-  vise's two jaws on the left and right sides, a model made by camcraft's
+  vise's two jaws on the left and right sides, a model made by dcpcam's
   own code (`fixtures/stl/vise-jaws.stl`, held by
   `fixtures_clamped::the_vise_fixture_is_these_jaws`). Faced, roughed with
   adaptive clearing, profiled, finished with a parallel and drilled; the
   hole under the clamp is not drilled. Its programs are held on Windows and
   Linux.
-- **`camcraft picture` draws fixtures** (`--show fixtures`, shown unless
+- **`dcpcam picture` draws fixtures** (`--show fixtures`, shown unless
   `--show` says otherwise where the setup has some): each solid, depth
   tested as the part is, in the app's violet, its clearance a line at its
   top, hidden as the stock's box is. The outline is
@@ -625,7 +625,7 @@ has a fixture no program moves.
 
 ### Stage 6, as built
 
-- The panel (`crates/camcraft-gui/src/properties/fixtures.rs`), on the
+- The panel (`crates/dcpcam-gui/src/properties/fixtures.rs`), on the
   setup's Parts tab under its models, stock and *Starts from*: a card each,
   titled by its shape, with its name, a box's size and angle, a cylinder's
   diameter or a model fixture's model, where a box or a cylinder stands

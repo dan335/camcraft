@@ -1,0 +1,242 @@
+//! A setup's fixtures: the clamps, screws, fences, vises and jigs that stand
+//! on the table while it is cut, neither part nor material
+//! ([`Setup::fixtures`]).
+//!
+//! A fixture is the setup's own, placed in the setup's frame as it stands on
+//! the machine: moving the clamps is another setup, which may start from what
+//! the first left ([`Setup::starts_from`]). It is a box or a cylinder
+//! standing from the table up to its top, entered by its size and where it
+//! stands, or one of the job's models, where the fixture's own transform puts
+//! it on the bed ([decision 0080], [decision 0091]).
+//!
+//! The job reads a fixture, checks it, and the setup places it
+//! (`dcpcam_engine::setup::Prepared::fixtures`). The moves between cuts keep clear
+//! of it (`dcpcam_toolpath::fixtures`), and CC117 fails a program any move of which
+//! comes within its clearance; the cuts themselves are planned round it,
+//! trimmed clear of it, or, a feature that cannot be cut whole clear of it,
+//! left uncut (decision 0080).
+//!
+//! [decision 0080]: ../../../docs/decisions/0080-fixtures.md
+//! [decision 0091]: ../../../docs/decisions/0091-layouts.md
+
+use std::collections::BTreeSet;
+
+use serde::{Deserialize, Serialize};
+
+use super::{Height, HeightRef, Job, JobError, Setup, Transform, is_default};
+
+/// How far every move keeps from a fixture whose file does not say, in
+/// millimetres, sideways and above: a clamp is never placed to the
+/// millimetre.
+pub const FIXTURE_CLEARANCE: f64 = 5.0;
+
+/// One fixture of a setup.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct FixtureDef {
+    /// Its name, unique among the setup's fixtures: what a check or a note
+    /// says of it.
+    pub name: String,
+    /// Its shape, and where it stands.
+    #[serde(flatten)]
+    pub shape: FixtureShape,
+    /// How near any move may come to it, in millimetres, sideways and above:
+    /// [`FIXTURE_CLEARANCE`] where the file does not say.
+    #[serde(
+        default = "default_clearance",
+        skip_serializing_if = "is_default_clearance"
+    )]
+    pub clearance: f64,
+}
+
+default_number!(default_clearance, is_default_clearance = FIXTURE_CLEARANCE);
+
+impl FixtureDef {
+    /// The model it is, for a fixture made of one.
+    pub fn model(&self) -> Option<&str> {
+        match &self.shape {
+            FixtureShape::Model { model, .. } => Some(model),
+            FixtureShape::Box { .. } | FixtureShape::Cylinder { .. } => None,
+        }
+    }
+}
+
+/// What shape a fixture is, and where it stands.
+///
+/// A box or a cylinder is a column: it stands from the table, the bottom of
+/// the setup's stock, up to its top, so a clamp's arm reaching over the stock
+/// is entered as the ground it covers. A model keeps its own shape, so a part
+/// held between a vise's jaws can be reached between them.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+#[serde(tag = "shape", rename_all = "kebab-case")]
+pub enum FixtureShape {
+    /// A block standing on the table.
+    Box {
+        /// How long it is along X and along Y, before it is turned, in
+        /// millimetres.
+        size: [f64; 2],
+        /// How far it is turned about Z, about its middle, in degrees,
+        /// counter-clockwise seen from above.
+        #[serde(default, skip_serializing_if = "is_default")]
+        angle: f64,
+        /// Where its middle is along X.
+        x: FixturePlace,
+        /// Where its middle is along Y.
+        y: FixturePlace,
+        /// How high it stands.
+        top: Height,
+    },
+    /// A round post standing on the table: a screw, a dog, a pin.
+    Cylinder {
+        /// How wide it is across, in millimetres.
+        diameter: f64,
+        /// Where its middle is along X.
+        x: FixturePlace,
+        /// Where its middle is along Y.
+        y: FixturePlace,
+        /// How high it stands.
+        top: Height,
+    },
+    /// One of the job's models, where its transform puts it on the bed: in
+    /// the setup's turned frame, as a layout at a place at no position has
+    /// its parts, before the work zero is taken off. Whether the model is a
+    /// part of the setup's layout, or of any, has nothing to do with it.
+    Model {
+        /// The model, by name.
+        model: String,
+        /// Where it stands on the bed, from where its file puts it.
+        #[serde(default, skip_serializing_if = "is_default")]
+        transform: Transform,
+    },
+}
+
+/// Where the middle of a box's or a cylinder's footprint is along the
+/// setup's X or Y: against the box round the setup's stock blocks, as a
+/// fixed box is placed against its models, or at a coordinate of the work
+/// zero, what the controller reads.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+#[serde(tag = "from", rename_all = "kebab-case")]
+pub enum FixturePlace {
+    /// Halfway along the stock.
+    Center {},
+    /// `offset` beyond the stock's low side (left or front).
+    Min {
+        /// How far beyond; less than zero is inside.
+        offset: f64,
+    },
+    /// `offset` beyond the stock's high side (right or back).
+    Max {
+        /// How far beyond; less than zero is inside.
+        offset: f64,
+    },
+    /// At a coordinate from the work zero, wherever the stock is.
+    At {
+        /// The work coordinate, in millimetres.
+        coordinate: f64,
+    },
+}
+
+impl FixturePlace {
+    /// Where the middle goes, against the stock's `lo..hi` along the same
+    /// axis, in the setup's frame.
+    pub fn middle(self, lo: f64, hi: f64) -> f64 {
+        match self {
+            FixturePlace::Center {} => (lo + hi) * 0.5,
+            FixturePlace::Min { offset } => lo - offset,
+            FixturePlace::Max { offset } => hi + offset,
+            FixturePlace::At { coordinate } => coordinate,
+        }
+    }
+
+    /// Its offset or coordinate; none when halfway.
+    pub fn value(self) -> Option<f64> {
+        match self {
+            FixturePlace::Center {} => None,
+            FixturePlace::Min { offset } | FixturePlace::Max { offset } => Some(offset),
+            FixturePlace::At { coordinate } => Some(coordinate),
+        }
+    }
+}
+
+impl Job {
+    /// Check setup `index`'s fixtures can be placed: each named, and once in
+    /// the setup; each box and cylinder a size, a place and a top that are
+    /// numbers, its size above zero, its top measured from something a
+    /// fixture has; each model one of the job's, at a transform that is
+    /// numbers in range; and every clearance at least zero.
+    pub fn check_fixtures(&self, index: usize) -> Result<(), JobError> {
+        let setup = self.setups.get(index).ok_or(JobError::NoSetups)?;
+        let mut seen = BTreeSet::new();
+        for f in &setup.fixtures {
+            if f.name.trim().is_empty() {
+                return Err(JobError::FixtureNoName {
+                    setup: setup.name.clone(),
+                });
+            }
+            if !seen.insert(f.name.as_str()) {
+                return Err(JobError::DuplicateFixture {
+                    setup: setup.name.clone(),
+                    name: f.name.clone(),
+                });
+            }
+            self.check_fixture(setup, f)?;
+        }
+        Ok(())
+    }
+
+    /// Check fixture `f` of `setup` ([`Job::check_fixtures`]).
+    fn check_fixture(&self, setup: &Setup, f: &FixtureDef) -> Result<(), JobError> {
+        let field = |k: &str| format!("setup '{}' fixture '{}'.{k}", setup.name, f.name);
+        use super::limits::fixture::{ANGLE, CLEARANCE, DIAMETER, PLACE, SIZE, TOP_OFFSET};
+        CLEARANCE.check(field("clearance"), f.clearance)?;
+        let (x, y, top) = match &f.shape {
+            FixtureShape::Model { model, transform } => {
+                if self.model(model).is_none() {
+                    return Err(JobError::UnknownModel {
+                        owner: format!("fixture '{}' of setup '{}'", f.name, setup.name),
+                        model: model.clone(),
+                    });
+                }
+                return super::validate::check_transform(transform, |k| {
+                    field(&format!("transform.{k}"))
+                });
+            }
+            FixtureShape::Box {
+                size,
+                angle,
+                x,
+                y,
+                top,
+            } => {
+                for v in size {
+                    SIZE.check(field("size"), *v)?;
+                }
+                ANGLE.check(field("angle"), *angle)?;
+                (x, y, top)
+            }
+            FixtureShape::Cylinder {
+                diameter,
+                x,
+                y,
+                top,
+            } => {
+                DIAMETER.check(field("diameter"), *diameter)?;
+                (x, y, top)
+            }
+        };
+        for (k, place) in [("x", x), ("y", y)] {
+            if let Some(v) = place.value() {
+                PLACE.check(field(k), v)?;
+            }
+        }
+        TOP_OFFSET.check(field("top.offset"), top.offset)?;
+        if top.reference == HeightRef::Selection {
+            return Err(JobError::FixtureTopFromSelection {
+                setup: setup.name.clone(),
+                fixture: f.name.clone(),
+            });
+        }
+        Ok(())
+    }
+}

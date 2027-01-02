@@ -1,6 +1,6 @@
 # 0067 — The grain finish
 
-**Status:** accepted, 2026-11-29, the owner having seen the trial and asked for it built; offered in the app (`camcraft_core::job::REVIEWED`) · **Milestone:** 0.14.0
+**Status:** accepted, 2026-11-29, the owner having seen the trial and asked for it built; offered in the app (`dcpcam_core::job::REVIEWED`) · **Milestone:** 0.14.0
 
 ## Question
 
@@ -64,7 +64,7 @@ the pass round overlapping the ends of the passes across. Chosen; built.
 ## The operation
 
 `strategy = "grain-finish"` (a working name, kept in one place,
-`camcraft_core::job::GRAIN_FINISH`), over the area 3D Spiral cuts:
+`dcpcam_core::job::GRAIN_FINISH`), over the area 3D Spiral cuts:
 
 - **The split.** The ground the tool's tip rides gentler than `split`
   (degrees from level, **22.5 to start**, the owner's first guess), found

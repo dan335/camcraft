@@ -307,7 +307,7 @@ reader 3 is much faster, as it said, but its lines move past the tolerance.
   Contour's slope range read from it, the side contact's normal where a ring
   runs round a wall the drop does not see.
 - A tool that is not convex would need its drop split into convex pieces
-  first; camcraft has none.
+  first; dcpcam has none.
 
 ## Later: the first touch taken out (2026-11-24)
 

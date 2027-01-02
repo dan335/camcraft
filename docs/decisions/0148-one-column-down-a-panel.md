@@ -16,7 +16,7 @@ what it scrolled.
 
 ## Decided
 
-The rules are in the widgets every form is made of (`camcraft_ui::widgets`), so
+The rules are in the widgets every form is made of (`dcpcam_ui::widgets`), so
 every panel, window and dialog has them, and nothing is set panel by panel.
 
 - **One label column**, `LABEL_COLUMN`, in every form, whatever its labels: a

@@ -30,5 +30,5 @@ torus it could be, with every such face of the file covered. A face that could l
 extrusion is held to its box alone. To measure an importer everywhere, score it with
 [step-conformance](https://github.com/dan335/step-conformance).
 
-Written for [camcraft](https://github.com/dan335/camcraft)'s STEP import and kept free
+Written for [dcpcam](https://github.com/dan335/dcpcam)'s STEP import and kept free
 of it. MIT or Apache-2.0.

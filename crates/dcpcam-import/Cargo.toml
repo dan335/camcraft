@@ -1,0 +1,28 @@
+[package]
+name        = "dcpcam-import"
+description = "Model import for dcpcam: STL and STEP to triangle meshes."
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+authors.workspace      = true
+
+[dependencies]
+dcpcam-geom.workspace = true
+glam.workspace          = true
+rayon.workspace         = true
+solidcore.workspace         = true
+solidcore-convert.workspace = true
+solidcore-ops.workspace     = true
+solidcore-record.workspace  = true
+solidcore-step.workspace    = true
+solidcore-tess.workspace    = true
+solidcraft-smlib.workspace  = true
+spade.workspace         = true
+step-check.workspace    = true
+thiserror.workspace     = true
+dcpcam-workspace-hack.workspace = true
+
+[lints]
+workspace = true

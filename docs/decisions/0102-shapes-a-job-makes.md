@@ -89,9 +89,9 @@ file, and where do they stand?
 
 ## Consequences
 
-- `Shape` in `camcraft_core::job`, `ModelDef::shape` and
-  `ModelDef::is_made`. `camcraft_geom::shapes` builds the bodies, and
-  `camcraft_session::model::shape_model` loads them.
+- `Shape` in `dcpcam_core::job`, `ModelDef::shape` and
+  `ModelDef::is_made`. `dcpcam_geom::shapes` builds the bodies, and
+  `dcpcam_session::model::shape_model` loads them.
 - The app's Models + menu has *Add cylinder*, *Add tube*, *Add cone*, *Add
   sphere*, *Add dome* and *Add wedge* after *Add box*. A shape's panel shows
   its sizes as fields that take formulas.

@@ -11,7 +11,7 @@ stop to clear chips and the control loses its place. Running the program
 again from the top re-cuts an hour of air, and starting it from a line in
 the middle is unsafe: the line has no tool, no spindle, no offset, and the
 modal state before it is whatever the control was left in. How should
-camcraft write a program that starts partway and is as safe as one that
+dcpcam write a program that starts partway and is as safe as one that
 starts at the top?
 
 ## What the owner decided
@@ -39,7 +39,7 @@ starts at the top?
    the move the playhead is on or has just finished, so it re-cuts a little
    air rather than skip a cut.
 
-2. **Where the cut starts** (`camcraft_post::resume::start`). From the move
+2. **Where the cut starts** (`dcpcam_post::resume::start`). From the move
    asked:
    - In a hole a drilling drills, the hole is drilled again from its top.
      The program starts at the first rapid of the way to that hole that
@@ -134,7 +134,7 @@ starts at the top?
    `top-01-T1-from-01-37.nc` where a program is written for each tool. It
    is written into the NC program's folder (or `--out`), beside its other
    programs, the same way posting writes a file: written beside it and moved
-   into place, never over a file camcraft did not write unless told to
+   into place, never over a file dcpcam did not write unless told to
    (`--replace`, with `--post` or `--out` alike). It is not recorded in the job file and it changes no
    other program. Posting leaves it alone.
 
@@ -152,7 +152,7 @@ starts at the top?
    (and that it moved back, and why, where it did), and which files to run
    after it. It writes the file when told to.
 
-10. **On the command line.** `camcraft job <file> --post --setup <name>
+10. **On the command line.** `dcpcam job <file> --post --setup <name>
     --from-operation <number or name> [--from-move <n>]` writes the one
     resumed program in place of the NC programs, into the NC program's
     folder (`--out <dir>` in place of `--post`: into that folder). `--from-operation`

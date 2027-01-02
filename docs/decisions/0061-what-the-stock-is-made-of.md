@@ -146,7 +146,7 @@ at the very thing the user wants to know.
 ### A stock's material
 
 A stock says what it is made of by an optional `material`
-(`camcraft_core::job::Material`), three things a person picks from lists,
+(`dcpcam_core::job::Material`), three things a person picks from lists,
 none a measurement:
 
 | Field | What a user picks | What is done with it |
@@ -196,7 +196,7 @@ Seventeen species, twelve hardwoods and five softwoods a hobbyist buys, each
 with the handbook's specific gravity at 12%, its density worked out by the
 handbook's rule (`Species::density`). A wood not on the list, or a board or
 plastic, may have its density typed in. Nothing reads the density yet. **The
-cutting figure's home is `camcraft_core::load::cutting`**
+cutting figure's home is `dcpcam_core::load::cutting`**
 (`cutting_figure`, `PER_DENSITY`): `Ks` from 0.02 to 0.06 times the
 density, N/mm². Stage 4 (power) reads the stock's density through
 `Material::density`, takes `Ks` from there, and needs a density for each
@@ -297,8 +297,8 @@ moves, 0.1 mm cells, swept as a run sweeps them), the walls noted come to a
 third of the way round within 1%, the longest stretch a sixth of the way round within 2%,
 in the first or the third quarter.
 
-**On the rail jig** (`examples/rail-jig.camcraft`, its tools given two
-flutes, the stock hard maple with its grain at 30°, `camcraft job --chips`):
+**On the rail jig** (`examples/rail-jig.dcpcam`, its tools given two
+flutes, the stock hard maple with its grain at 30°, `dcpcam job --chips`):
 the chips lines say they are held to hardwood's window; the pocket clearing has
 no wall noted; the parallel finish has 80 mm of wall noted
 against the grain, its longest stretch 77 mm along the stock's own side,
@@ -342,7 +342,7 @@ to move no path, and kept every operation: with the grain turned, a grain
 finish made again kept its lines along the old grain (found by reading the
 code, and confirmed by a test, `the_grain_turned_lays_a_grain_finish_again`).
 Now the engine says which operations' moves the grain can change
-(`camcraft_core::run::grain_shapes`: the grain finish, and no other), and
+(`dcpcam_core::run::grain_shapes`: the grain finish, and no other), and
 reads the grain for the moves only through it; the app works such an
 operation out again when the grain changes, and every operation after it,
 which cuts what it left, and keeps the rest as above, read anew. The kind, the

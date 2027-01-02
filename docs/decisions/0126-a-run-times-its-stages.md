@@ -17,7 +17,7 @@ run's time to be seen, and what is the measure a change is judged by?
    its own stages and one for each operation, on its `Control`, and each
    operation's work reaches its timer through the `Watch` it is already
    given (`Watch::timer`), so a strategy times its stages with no new
-   argument in every signature. The types are in `camcraft_geom::timer`, as
+   argument in every signature. The types are in `dcpcam_geom::timer`, as
    the surface the 3D Spiral and Scallop stand on is built in that crate and
    times its own phases. Nothing a timer keeps is read by the work it
    times: a stage's time changes nothing that is made, and the held

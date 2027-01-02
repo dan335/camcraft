@@ -82,7 +82,7 @@ before.
   `passes()` begins them. A run checks every operation's passes in a debug
   build, as planned, as kept clear of the holder and as linked, so every test
   that runs an operation, the golden jobs among them, holds the two to agree.
-  It is a fault in camcraft, reported as one (`ToolpathError::BrokenPasses`),
+  It is a fault in dcpcam, reported as one (`ToolpathError::BrokenPasses`),
   not a panic.
 
 A transform that rebuilds a path from moves (trimming, tabs, fitting, corner
@@ -95,7 +95,7 @@ a time.
 - **0. Widen the proof.** Done. Whole programs were held by checksum for three
   jobs ([decision 0043](0043-same-programs-on-any-core-count.md)), mostly at
   their defaults, and none of the settings the later stages touch were among
-  them. `fixtures/jobs/passes.camcraft` holds them, on `ops_block`, `ops_2d`
+  them. `fixtures/jobs/passes.dcpcam` holds them, on `ops_block`, `ops_2d`
   and `ops_3d`: a facing both ways; a profile with tabs round two pockets
   picked, their floors at two heights; a trace twice round a closed edge; an
   engraving; a drilling whose holder skips one of its two holes; pocket
@@ -354,7 +354,7 @@ Left on what they work out, and why:
 - **The target.** Nothing after a strategy groups passes by area: areas are
   grouped where clearing is planned (`run/operation/clearing.rs`), before
   there are passes, and the one reader of a target, the drill cycles
-  (`camcraft_post::op::drilled` and the drilling's report), reads it
+  (`dcpcam_post::op::drilled` and the drilling's report), reads it
   already.
 
 What the decision had wrong: it counted "closed tested five ways" as five
@@ -367,7 +367,7 @@ link's.
 ## What was found on the way
 
 The drilling report's holes are what canned cycles are posted from
-(`camcraft-session/src/post.rs`), not the path, so a hole the holder check
+(`dcpcam-session/src/post.rs`), not the path, so a hole the holder check
 leaves out (`path::held::skip_unreached`) would still be drilled by a profile
 with `drill_cycles = true`, though the simulator never cut it. No built-in
 profile turns cycles on. `post::tests::a_hole_the_holder_skips_gets_no_cycle`
@@ -408,7 +408,7 @@ posted that the path does not hold.
   - The report says which holes were not drilled (`DrillReport::undrilled`).
     The post does not read it.
 - **The post writes a cycle for a pass only where the cycle is that pass**
-  (`camcraft_post::op::drilled`). Every pass that says it is a hole must be,
+  (`dcpcam_post::op::drilled`). Every pass that says it is a hole must be,
   move for move to within rounding, what the drilling writes for one hole
   from where it backs out to down to its bottom (the lowest it goes), pecking
   as the cycle pecks, at the cycle's feed; and after it, only up its axis. It

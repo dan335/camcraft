@@ -11,7 +11,7 @@ A STEP file says what each face is (a plane, a cylinder, a cone, a sphere, a
 torus, a B-spline) and what each edge is (a line, a circle, an ellipse, a
 spline). The import kept a triangle mesh and one face number a triangle and
 dropped the rest, so everything after it guessed the shapes back from the
-triangles: `camcraft_geom::topology` knows a face only as `Plane` or `Curved`
+triangles: `dcpcam_geom::topology` knows a face only as `Plane` or `Curved`
 and an edge as `Line`, `Circle` (a least-squares fit through at least five
 mesh points) or `Curve`. Holes, bores, threads, level arcs and flats all read
 those guesses. A tapered wall is `Curved`, an arc drawn in four points is a
@@ -24,7 +24,7 @@ to the code that wants them, without changing what it does while they do?
 Three stages, each landing on its own, each proved before the next.
 
 1. **Carry them, read by nothing.** The import collects each face's surface
-   and each edge's curves from ogeom and hands them to `Body` as camcraft's
+   and each edge's curves from ogeom and hands them to `Body` as dcpcam's
    own types; `FaceKind`, `EdgeKind`, the fit, picks and face and edge
    numbering stay as they are, so every program and saved pick is as before.
 2. **Move the readers.** Holes, bores, threads, level circles and arcs, and
@@ -38,8 +38,8 @@ Three stages, each landing on its own, each proved before the next.
 
 ### Stage 1, as built
 
-- **The types are camcraft's.** `camcraft-geom` does not depend on ogeom; the
-  shapes cross as `camcraft_geom::topology::exact`'s types. `FaceSurface` is a
+- **The types are dcpcam's.** `dcpcam-geom` does not depend on ogeom; the
+  shapes cross as `dcpcam_geom::topology::exact`'s types. `FaceSurface` is a
   plane (a point and its outward normal), cylinder, cone, sphere or torus with
   their parameters and which way they face (`Facing::Away` from their axis or
   centre, a boss or a dome, or `Toward` it, a bore or a hollow), or
@@ -58,7 +58,7 @@ Three stages, each landing on its own, each proved before the next.
   against its surface, as ogeom's own measuring takes it, read at the mesh
   point furthest from the axis or centre.
 - **Edges: chains matched to the file's edges.** The mesher does not say which
-  of the file's edges a mesh point lies on, and an edge of camcraft's topology
+  of the file's edges a mesh point lies on, and an edge of dcpcam's topology
   is a chain of mesh sides between two faces that can run along several of the
   file's (two that meet smoothly between the same faces are one chain). So each
   chain is matched: the file's edges it can lie on are those its two faces share
@@ -84,8 +84,8 @@ Three stages, each landing on its own, each proved before the next.
 ### What it showed
 
 Over the fourteen committed fixtures at 0.01 mm (the tests in
-`crates/camcraft-import/tests/exact.rs` and the survey in
-`crates/camcraft-import/src/exact.rs`), the same at 0.05 mm:
+`crates/dcpcam-import/tests/exact.rs` and the survey in
+`crates/dcpcam-import/src/exact.rs`), the same at 0.05 mm:
 
 | fixture | faces | edges | chains on one edge, the only one | on one of several | on several | on none |
 |---|---|---|--:|--:|--:|--:|
@@ -143,7 +143,7 @@ Each reader moves on its own commit. Every one reads the exact shape where a
 body carries it and the fit where it does not (an STL file, a mesh from
 another kernel, a body stretched by its placement), and none changes face or
 edge numbering, so a job saved before finds what it picked
-(`camcraft-session`'s `saved_picks` test picks every face, edge and round
+(`dcpcam-session`'s `saved_picks` test picks every face, edge and round
 edge's centre of seven fixtures on the fitted topology and finds each on the
 exact one by its number). The shared rule for a circle is `Edge::circle`: the
 exact circle where an edge's curves are one arc of one, nothing where they
@@ -234,7 +234,7 @@ are anything else, and the fitted circle where they are not carried.
    or a crown; adaptive and pocket clearing keep their level there.
 
    Every program that moved lost the ring at the dome's top, each cut against
-   its old one from the same material (`camcraft compare`), with no gouge in
+   its old one from the same material (`dcpcam compare`), with no gouge in
    any and the most left on the part as before. Of the regression jobs on
    `ops_3d`: Flat leaves 253 mm³ on the part where 192, a lift and 37 mm fed
    fewer, because the ring at the dome's top is gone and that job's rough,

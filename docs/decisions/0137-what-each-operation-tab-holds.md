@@ -76,6 +76,6 @@ program ([decision 0121](0121-the-program-in-the-app.md)). That tab is called
 
 ## Where it is
 
-- `camcraft_job::entries`: each setting's label, help and tab, and `Tab::name`.
-- `crates/camcraft-gui/src/properties/operation/`: the tabs.
-- `crates/camcraft-gui/src/app/shown.rs`: `show_gcode`.
+- `dcpcam_job::entries`: each setting's label, help and tab, and `Tab::name`.
+- `crates/dcpcam-gui/src/properties/operation/`: the tabs.
+- `crates/dcpcam-gui/src/app/shown.rs`: `show_gcode`.

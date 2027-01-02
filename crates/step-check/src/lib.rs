@@ -29,7 +29,7 @@
 //! A face that could lie on a B-spline, a surface of revolution or an extrusion is
 //! held to its box alone, so surface wrong inside the part there still passes.
 //!
-//! This is the checking half of camcraft's STEP import, kept free of camcraft and of
+//! This is the checking half of dcpcam's STEP import, kept free of dcpcam and of
 //! any kernel so that any importer can run it on its own output.
 
 mod check;

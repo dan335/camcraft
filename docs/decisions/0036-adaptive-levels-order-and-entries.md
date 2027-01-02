@@ -164,7 +164,7 @@ the level: from above, a criss-cross of rapids over the part. Classed:
 - **The returns.** Adaptive's stay-down distance is `5 * tool_diameter`
   ([decision 0012](0012-transitions-and-entries-defaults.md)). Whether lifting
   is quicker than staying down depends on how much faster the machine rapids
-  than it cuts, which camcraft is not told. By distance, a way back across what
+  than it cuts, which dcpcam is not told. By distance, a way back across what
   the level cleared is never longer than going up to where a lifted link
   crosses, across and down: a link now stays down where its way is no longer
   than the stay-down distance, *or than lifting would go*. Deep in a part that

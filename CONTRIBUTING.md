@@ -1,6 +1,6 @@
-# Contributing to camcraft
+# Contributing to dcpcam
 
-camcraft turns a model into G-code for a 3-axis router or mill, and that G-code drives a
+dcpcam turns a model into G-code for a 3-axis router or mill, and that G-code drives a
 machine that can destroy a part, a cutter or itself. A change is welcome when it
 keeps to the rules on this page.
 
@@ -11,7 +11,7 @@ You need [rustup](https://rustup.rs). The repository pins the Rust version in
 need `cargo install cargo-hakari --locked`.
 
 ```sh
-cargo run --release -- examples/rail-jig.camcraft   # the app, with the example job
+cargo run --release -- examples/rail-jig.dcpcam   # the app, with the example job
 cargo test --workspace                              # every crate's tests
 ```
 
@@ -39,9 +39,9 @@ the full run unless you name it there
 ([decision 0068](docs/decisions/0068-an-everyday-run-and-a-full-run.md)).
 
 **A test of a whole job runs on a small part.** The parts are in
-`crates/camcraft-geom/src/parts.rs`, each with a few features off centre and
+`crates/dcpcam-geom/src/parts.rs`, each with a few features off centre and
 of unequal sizes, and the jobs beside
-`crates/camcraft-session/src/runs/store/tests_parts.rs`. Keep each operation
+`crates/dcpcam-session/src/runs/store/tests_parts.rs`. Keep each operation
 to the feature it is about: one that clears all round the part takes longer
 than all the others. A run held to another is simulated coarsely
 (`Control::simulate_coarsely`); one asked how well it cuts is not, as on a
@@ -51,16 +51,16 @@ large jobs these stand in for are run before a release, and when what a run
 is kept by (`runs/stage.rs`) or its store changes:
 
 ```sh
-cargo test -p camcraft-session --lib -- --ignored edits_hold_on
+cargo test -p dcpcam-session --lib -- --ignored edits_hold_on
 ```
 
 A drop of the cutter onto a part and a move along it are held at random places
 to an exact answer. When how either is worked out changes
-(camcraft-toolpath's `cutter/dropcutter` and `cutter/keep_out`), hold them at
+(dcpcam-toolpath's `cutter/dropcutter` and `cutter/keep_out`), hold them at
 ten times as many:
 
 ```sh
-cargo test -p camcraft-toolpath --lib -- --ignored exhaustively
+cargo test -p dcpcam-toolpath --lib -- --ignored exhaustively
 ```
 
 To run one module's tests with its slow
@@ -81,7 +81,7 @@ The gates are:
   eight, holds that it was given as many as it asked for, and compares the two;
   the golden ones post whole jobs on eight and hold every program, but for its
   line naming the build, and what the tools met, to the SHA-256 recorded in
-  `crates/camcraft-session/golden/` where one thread and eight agreed, a folder
+  `crates/dcpcam-session/golden/` where one thread and eight agreed, a folder
   for each platform ([decision 0043](docs/decisions/0043-same-programs-on-any-core-count.md)).
   On a platform with no folder (macOS today) they say so and pass on one
   thread agreeing with eight. The test gate runs them with the rest; this gate
@@ -92,7 +92,7 @@ The gates are:
   `.\scripts\golden-linux.ps1` runs the golden test in WSL's Linux against
   Linux's hashes (`-Record` records them), and says which programs the two
   platforms post alike. A change that moves a built-in profile's held
-  program in `crates/camcraft-post/tests/golden/` raises the `revision` in
+  program in `crates/dcpcam-post/tests/golden/` raises the `revision` in
   its file and records it with the program's hash in that test, so a
   program posted by an older build reads as out of date.
 - **names**: no tracked file carries a product name the rules below keep out.
@@ -106,7 +106,7 @@ The gates are:
   A new module of a crate gets its layer there. `python scripts/layers.py`
   runs it alone, in seconds, and `--tests` lists the links tests make across
   layers, which are not held to them. It needs Python 3.8 or later.
-- **hakari**: `crates/camcraft-workspace-hack` is current and every crate
+- **hakari**: `crates/dcpcam-workspace-hack` is current and every crate
   depends on it. That crate asks for each dependency the crates share with
   every feature any of them asks of it, so building one crate or a few builds
   each dependency as the whole workspace does, and SolidCraft's kernel, which
@@ -119,7 +119,7 @@ Each gate is reported on its own exit status in a summary at the end, with the
 seconds it took. Run the script unpiped: piping it through `tail` hides
 progress on a suite that takes minutes.
 
-A run not told how many threads to work on (`camcraft --threads N`) works on as
+A run not told how many threads to work on (`dcpcam --threads N`) works on as
 many as `RAYON_NUM_THREADS` says, where it is set, and otherwise on one for every
 core; on Windows the count of cores does not see a process's affinity mask. The
 programs are the same either way.
@@ -127,7 +127,7 @@ programs are the same either way.
 ## Looking at a toolpath
 
 Judge a toolpath by a picture of it on a real part, not by counts alone.
-`camcraft picture` draws one, with no window and no graphics card: the
+`dcpcam picture` draws one, with no window and no graphics card: the
 stock as the run left it, coloured where it is left over or cut into the
 part, and the paths over it, each kind of move in its own colour, from above,
 a side, the front right corner or underneath. Use it rather than a script of
@@ -137,17 +137,17 @@ alone shows the shape the run left, and `--operation` narrows the paths to
 those up to that operation.
 
 ```sh
-cargo run --release -p camcraft-cli -- picture examples/rail-jig.camcraft -o rail-jig.png
-cargo run --release -p camcraft-cli -- picture examples/rail-jig.camcraft --show stock -o rail-jig-shape.png
-cargo run --release -p camcraft-cli -- picture examples/rail-jig.camcraft --operation rough --view top -o rail-jig-rough.png
+cargo run --release -p dcpcam-cli -- picture examples/rail-jig.dcpcam -o rail-jig.png
+cargo run --release -p dcpcam-cli -- picture examples/rail-jig.dcpcam --show stock -o rail-jig-shape.png
+cargo run --release -p dcpcam-cli -- picture examples/rail-jig.dcpcam --operation rough --view top -o rail-jig-rough.png
 ```
 
-`camcraft job --json` gives what a run found as data, for a script to read
+`dcpcam job --json` gives what a run found as data, for a script to read
 rather than the log ([docs/command-line.md](docs/command-line.md#results-as-json)).
 
 ## Rules that are not negotiable
 
-**camcraft is its own work.** Do not copy another product's code, help text,
+**dcpcam is its own work.** Do not copy another product's code, help text,
 tooltips, icons, artwork, formulas or templates, and do not paraphrase them closely
 either. Design behaviour from general machining practice, public documentation,
 the geometry of the problem and what users report.
@@ -155,15 +155,15 @@ the geometry of the problem and what users report.
 **No commercial CAD or CAM software in the loop.** Do not drive, script or
 automate commercial CAD or CAM software for this project, and do not take data
 from it: no programs, measurements, screenshots, settings or files made with it
-go into the repository or into a test. Tests check camcraft's own results: that
-every check passes and nothing gouges, figures recorded from camcraft's own runs
+go into the repository or into a test. Tests check dcpcam's own results: that
+every check passes and nothing gouges, figures recorded from dcpcam's own runs
 (lifts, feed length, the simulated stock left), and values worked out by hand or
 from the geometry.
 
 **Commercial products are not named.** Not in code, comments, documentation,
-commit messages, issues or release notes. Say what camcraft does in its own
+commit messages, issues or release notes. Say what dcpcam does in its own
 terms. The **names** gate fails if a tracked file names the ones it knows. An
-open-source project may be named to say what camcraft uses from it, or that it
+open-source project may be named to say what dcpcam uses from it, or that it
 takes nothing from it. File formats keep their own names (STEP, STL, G-code),
 and identifiers already in job files stay as they are.
 
@@ -181,7 +181,7 @@ as a model taken out of a layout stays in the job.
 
 **What the checks say is in the job's unit.** A check's or a warning's
 lengths, places, feeds and speeds are written by one helper,
-`camcraft_job::say::Lengths`, so a job in inches reads inches and a job in
+`dcpcam_job::say::Lengths`, so a job in inches reads inches and a job in
 millimetres reads what it always did.
 
 **No copyleft code.** Do not copy, port or read GPL, LGPL or AGPL code for this
@@ -196,7 +196,7 @@ where it came from.
 
 **Private parts stay private.** A part that cannot be published never goes in a
 commit, not even one that is later reverted, because it stays in the history.
-Tests read such parts from `CAMCRAFT_FIXTURES` ([fixtures/step](fixtures/step/README.md)).
+Tests read such parts from `DCPCAM_FIXTURES` ([fixtures/step](fixtures/step/README.md)).
 In anything written about one, it is "a user's part".
 
 **The correctness rules in the [README](README.md#correctness-rules) hold.**
@@ -214,4 +214,4 @@ commit why any figure a test holds has moved.
 A commit message is one plain sentence saying what changed. A change that lands
 on `main` brings [PROGRESS.md](PROGRESS.md) up to date: its row, its counts and
 *What is next*. A decision worth keeping goes in [docs/decisions/](docs/decisions/).
-camcraft comes with no warranty: see [DISCLAIMER.md](DISCLAIMER.md).
+dcpcam comes with no warranty: see [DISCLAIMER.md](DISCLAIMER.md).

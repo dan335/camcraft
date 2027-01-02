@@ -1,13 +1,13 @@
 # 0133 — The code in layers that depend one way, held by a gate
 
 **Status:** decided by the owner, 2026-12-27; the gate built,
-`camcraft-core` split into a crate for each of its layers, and the app's `ui`
+`dcpcam-core` split into a crate for each of its layers, and the app's `ui`
 and `view` made crates. No program changes. ·
 **Milestone:** 0.28.0
 
 ## Question
 
-camcraft-core held the job file's types, the cutter, the toolpaths, the
+dcpcam-core held the job file's types, the cutter, the toolpaths, the
 strategies and the run, each reaching into the others: reading a job file used
 the run, and a cutter used the setup. Nothing could be built, read or changed
 without the whole. What should the pieces be, and what keeps them apart?
@@ -32,24 +32,24 @@ without the whole. What should the pieces be, and what keeps them apart?
 | view | the 3D view | ui, toolpath, job, sim, geom |
 | gui, cli | the front ends | all but each other |
 
-Each layer is a crate of its own. `camcraft-job`, `camcraft-toolpath`,
-`camcraft-strategy` and `camcraft-engine` were one, `camcraft-core`, until its
+Each layer is a crate of its own. `dcpcam-job`, `dcpcam-toolpath`,
+`dcpcam-strategy` and `dcpcam-engine` were one, `dcpcam-core`, until its
 modules used no layer they may not; then their files moved and no more. The
 crate of the job and that of the strategies are the module each was, so
-`camcraft_core::job::Job` is `camcraft_job::Job`. `camcraft-ui` and
-`camcraft-view` were modules of `camcraft-gui` and moved the same way: ui with
+`dcpcam_core::job::Job` is `dcpcam_job::Job`. `dcpcam-ui` and
+`dcpcam-view` were modules of `dcpcam-gui` and moved the same way: ui with
 the help on every input, as each uses the other, and with the fonts, themes and
 design system it reads; view with the stock as it is drawn. The view is given
 plain data: what reads a run for it is the app's (`from_run`).
 
 **What the tests share.** A test above a crate may need what its own tests use:
 the job most tests run, tools and paths made in a line, the slower drops the
-quicker ones are held to. camcraft-job and camcraft-toolpath hold theirs in a
+quicker ones are held to. dcpcam-job and dcpcam-toolpath hold theirs in a
 module `testing`, always built since [decision 0134](0134-builds-that-stay-built.md),
-in a layer of its own that only tests may use. In camcraft-ui and camcraft-view a
+in a layer of its own that only tests may use. In dcpcam-ui and dcpcam-view a
 feature `testing`, which only `[dev-dependencies]` ask for, builds what the app's
 tests read of what was drawn, each beside the code that draws it.
-The tests of camcraft-ui that click and type in real fields need its feature
+The tests of dcpcam-ui that click and type in real fields need its feature
 `ui-snapshots`, as the app's pictures need the app's. A test that needs a crate
 above its own moves up instead: a crate that its own test depends on through
 another is built twice, and the two copies' types are not one another's.

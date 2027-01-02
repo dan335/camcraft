@@ -6,7 +6,7 @@
 #   bash scripts/kernel-compare.sh <old> <new>     one commit against another
 #   bash scripts/kernel-compare.sh --files <dir>   a folder more, any of the above
 #
-# Commits are camcraft's, each with its own pin and whatever its import needed
+# Commits are dcpcam's, each with its own pin and whatever its import needed
 # to build on it. Each is built in a worktree of its own, taken away after, and
 # reads every STEP file of fixtures/step, and of step-conformance's corpus
 # where scripts/kernel-trial.sh has fetched it into target/step-conformance.
@@ -44,11 +44,11 @@ done
 # Another set of files is another table.
 set_of="$(printf '%s' "$files" | cksum | cut -d' ' -f1)"
 
-run() { cargo test -p camcraft-import --lib -- --include-ignored --exact "step::pin::$1"; }
+run() { cargo test -p dcpcam-import --lib -- --include-ignored --exact "step::pin::$1"; }
 
 # Read the files with the tree at $1, into $2.
 write_down() {
-  (cd "$1" && CAMCRAFT_PIN_FILES="$files" CAMCRAFT_PIN_OUT="$2" run import_written_down)
+  (cd "$1" && DCPCAM_PIN_FILES="$files" DCPCAM_PIN_OUT="$2" run import_written_down)
 }
 
 # The same of commit $1, unless it is there already; its file's path in $made.
@@ -57,7 +57,7 @@ of_commit() {
   commit="$(git rev-parse --verify "$1^{commit}")"
   made="$out/$commit-$set_of.tsv"
   [ -f "$made" ] && return
-  if ! git cat-file -e "$commit:crates/camcraft-import/src/step/pin.rs" 2>/dev/null; then
+  if ! git cat-file -e "$commit:crates/dcpcam-import/src/step/pin.rs" 2>/dev/null; then
     echo "$1 is older than this measurement and cannot be read by it" >&2
     exit 1
   fi
@@ -75,6 +75,6 @@ else
   new="$out/this-tree.tsv"
   write_down . "$new"
 fi
-CAMCRAFT_PIN_OLD="$old" CAMCRAFT_PIN_NEW="$new" CAMCRAFT_PIN_TABLE="$out/table.md" \
+DCPCAM_PIN_OLD="$old" DCPCAM_PIN_NEW="$new" DCPCAM_PIN_TABLE="$out/table.md" \
   run imports_compared
 echo "$out/table.md"

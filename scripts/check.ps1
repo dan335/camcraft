@@ -46,7 +46,7 @@ function Read-TestList([string]$File) {
         }
 }
 
-# camcraft names no commercial CAD or CAM product: no tracked file may hold any
+# dcpcam names no commercial CAD or CAM product: no tracked file may hold any
 # of these names as a word, in any case, comments, strings, file contents and
 # fixtures alike (binary files are searched as text, so a STEP header is too).
 # The brackets keep the pattern from matching this line.
@@ -92,7 +92,7 @@ Invoke-Gate 'words' {
         if ($line -match '^## \d') { break }
         if ($line -match $pattern) { $notes += "CHANGELOG.md:${n}:$line" }
     }
-    $help = @($code | Where-Object { $_ -match '^crates/camcraft-cli/src/args\.rs:\d+:\s*///' })
+    $help = @($code | Where-Object { $_ -match '^crates/dcpcam-cli/src/args\.rs:\d+:\s*///' })
     $hits = @($code | Where-Object { $_ -notmatch '^[^:]+:\d+:\s*//' }) + $help + $docs + $notes
     if ($hits.Count -gt 0) {
         $hits | ForEach-Object { Write-Host "  $_" }
@@ -137,7 +137,7 @@ Invoke-Gate 'layers' {
     }
 }
 Invoke-Gate 'fmt'    { cargo fmt --all --check }
-# crates/camcraft-workspace-hack must be what `cargo hakari generate` makes of
+# crates/dcpcam-workspace-hack must be what `cargo hakari generate` makes of
 # the crates' dependencies now, and every crate must depend on it; else a
 # selection of crates builds a shared dependency, SolidCraft's kernel among
 # them, a second way (decision 0119). The same check as scripts/check.sh's.

@@ -1,7 +1,7 @@
 # 0106 — Every ring of a flat finish takes what it cuts on the side asked
 
 **Status:** decided, 2026-12-15, by the owner's yes to the change; built on
-branch `flat-rings`. The held program of `fixtures/jobs/passes.camcraft`'s
+branch `flat-rings`. The held program of `fixtures/jobs/passes.dcpcam`'s
 flat finish moves; every other held program is as it was.
 · **Milestone:** unreleased
 
@@ -59,7 +59,7 @@ sweep's edge only where nothing is kept beside the piece, so no wall.
 
 ## What it measures
 
-Measured by `crates/camcraft-session/src/flat_rings.rs`, run by hand, before
+Measured by `crates/dcpcam-session/src/flat_rings.rs`, run by hand, before
 and after, ring by ring: which side the checks' own measure reads each ring
 taking material, in millimetres of the ring, climbing, conventional, and on
 both sides (for a flat end mill the reading at the surface and by the chip

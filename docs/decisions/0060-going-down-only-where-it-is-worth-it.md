@@ -24,7 +24,7 @@ each helix's bore held.
   triangles' corners. Flats are one level where they are within a tenth of
   the tolerance of one another, and so are peaks, but each list only within
   itself: put together, the two stayed two levels. The 3D test part
-  (`fixtures/jobs/ops-3d.camcraft`) has the same: a flat and a peak 0.01 µm
+  (`fixtures/jobs/ops-3d.dcpcam`) has the same: a flat and a peak 0.01 µm
   apart, two levels.
 - **The lower kept off the face.** At it, the face's triangles stand that
   hair above what the stock to leave allows, so the tool could not stand
@@ -121,7 +121,7 @@ without the change:
 
 On the user's bowl, as it runs on this machine, and its program read back
 and cut in a height map of 0.2 mm cells by a simulator written apart from
-camcraft:
+dcpcam:
 
 | | before | after |
 |---|---:|---:|

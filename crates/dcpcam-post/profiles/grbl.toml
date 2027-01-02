@@ -1,0 +1,47 @@
+# GRBL, and the many senders that speak it.
+#
+# Deliberately more conservative than the Masso profile: GRBL builds vary, parsing
+# is stricter, and line length matters on slow serial links. Trailing zeros are
+# stripped to keep blocks short, and no tool changer is assumed: a program begins
+# by stopping at M0 and saying what to fit. GRBL takes no jog while stopped and
+# nothing in the program zeroes a new tool, so a program holds one tool, fitted
+# and zeroed before it is started (decision 0111).
+
+name      = "GRBL"
+extension = "nc"
+# Raised whenever what this profile writes for the same path changes, so a
+# program posted with an older build reads as out of date (CONTRIBUTING.md).
+revision  = 3
+comment   = ["(", ")"]
+
+arc_style   = "ij"
+tool_change = "pause"
+
+header = [
+  "({name})",
+  "(dcpcam {build})",
+  "G90 G94 G17",
+]
+
+# Straight up to the top of Z in machine coordinates, which is Z0 once GRBL has
+# homed; unhomed, it is wherever Z was at power-on, so the machine must be homed
+# before a program is run (docs/jobs.md, Posts). Nothing is sent home across:
+# G28's stored position is whatever the machine was given, and may not be clear.
+safe_retract = ["G53 G0 Z0"]
+
+footer = [
+  "M30",
+]
+
+[format]
+axis_decimals        = 3
+feed_decimals        = 0
+strip_trailing_zeros = true
+
+[numbering]
+enabled = false
+
+[modal]
+suppress_motion = true
+suppress_axes   = true
+suppress_feed   = true

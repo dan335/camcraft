@@ -42,15 +42,15 @@ Which dialog should the app use?
   portal's chooser matches a pattern as written, so each extension is listed in
   lower and upper case. Save As offers jobs only: with *All files* chosen,
   macOS would add `.*` to the name.
-- **`.camcraft` is added where the dialog does not add it.** Windows adds the
+- **`.dcpcam` is added where the dialog does not add it.** Windows adds the
   chosen filter's extension to a name typed without one, macOS adds the first
   extension the panel allows, and both ask before replacing the file that
   names. A portal's chooser need not add it (GTK's does not), and asked only
   about the name it returned. So the app adds it, and if a file of the
   completed name is already there, asks before replacing it (*Replace
-  rail-jig.camcraft?*). Saving no longer adds it by itself: a job opened from a
+  rail-jig.dcpcam?*). Saving no longer adds it by itself: a job opened from a
   file named otherwise is saved back to that file, not written beside it as
-  `name.job.camcraft` over whatever that held.
+  `name.job.dcpcam` over whatever that held.
 - **rfd's features are `xdg-portal` and `wayland`**, named, with its defaults
   off. The portal backend loads `libdbus` as it runs, so nothing is built
   against on Linux, and the release still builds in WSL with no GTK development

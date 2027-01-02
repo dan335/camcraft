@@ -1,17 +1,17 @@
 # STL fixtures
 
-Parts made up for camcraft's tests, written by camcraft's own code. Nothing here
+Parts made up for dcpcam's tests, written by dcpcam's own code. Nothing here
 comes from anyone's part.
 
 | file | units | triangles | size (mm) | what it exercises |
 |---|---|---|---|---|
-| `dish.stl` | mm | 1,800 | 45.1×45.2×12.0 | the 3D spiral (`fixtures/jobs/dish.camcraft`, a held job): a dish whose floor is no circle, an inside wall from 87° to 59°, a flat rim between two sharp edges, a slope outside and an upright skirt |
-| `boss-pocket.stl` | mm | 1,440 | 50.0×30.0×12.0 | slot clearing (`fixtures/jobs/slotted.camcraft`, a held job): a boss, a rounded box, with an oval pocket 32×16 and 8 deep in its top; the tool kept to a band round it, so the channel round it and the pocket are each closed |
-| `vise-jaws.stl` | mm | 24 | 150.0×100.0×10.0 | a model fixture (`fixtures/jobs/clamped.camcraft`, a held job): a vise's two jaws, each a block 15×100×10, holding a stock 120 wide between them |
+| `dish.stl` | mm | 1,800 | 45.1×45.2×12.0 | the 3D spiral (`fixtures/jobs/dish.dcpcam`, a held job): a dish whose floor is no circle, an inside wall from 87° to 59°, a flat rim between two sharp edges, a slope outside and an upright skirt |
+| `boss-pocket.stl` | mm | 1,440 | 50.0×30.0×12.0 | slot clearing (`fixtures/jobs/slotted.dcpcam`, a held job): a boss, a rounded box, with an oval pocket 32×16 and 8 deep in its top; the tool kept to a band round it, so the channel round it and the pocket are each closed |
+| `vise-jaws.stl` | mm | 24 | 150.0×100.0×10.0 | a model fixture (`fixtures/jobs/clamped.dcpcam`, a held job): a vise's two jaws, each a block 15×100×10, holding a stock 120 wide between them |
 
 ## How `dish.stl` is made
 
-It is the made-up bowl of `crates/camcraft-engine/src/run/tests_bowl.rs` (`bowl()`),
+It is the made-up bowl of `crates/dcpcam-engine/src/run/tests_bowl.rs` (`bowl()`),
 written as binary STL: an 80-byte header of noughts, the count of triangles, and
 each triangle with a normal of noughts (readers work it out), its three corners as
 single floats, and no attribute bytes.
@@ -28,7 +28,7 @@ middle of its floor, joined ring to ring, and closed underneath. At an angle θ 
 
 ## How `boss-pocket.stl` is made
 
-It is the boss of `crates/camcraft-engine/src/run/tests_slotted.rs` (`boss()`), made of
+It is the boss of `crates/dcpcam-engine/src/run/tests_slotted.rs` (`boss()`), made of
 rings as the bowl is and written the same way. At an angle θ from +X its rings are:
 
 - the pocket's floor edge, at Z4, on the oval `(x/16)² + (y/8)² = 1`;
@@ -39,9 +39,9 @@ rings as the bowl is and written the same way. At an angle θ from +X its rings 
 ## How `vise-jaws.stl` is made
 
 It is two boxes, X 60 to 75 and X -75 to -60, each Y -50 to 50 and Z 0 to 10
-(`crates/camcraft-session/src/runs/fixtures_clamped.rs`, `jaws()`), written as the
+(`crates/dcpcam-session/src/runs/fixtures_clamped.rs`, `jaws()`), written as the
 bowl is.
 
-`cargo test -p camcraft-session --lib runs::fixtures_clamped::the_vise_fixture_is_these_jaws`
-holds the file to the jaws byte for byte, and with `CAMCRAFT_FIXTURE=write` set it
+`cargo test -p dcpcam-session --lib runs::fixtures_clamped::the_vise_fixture_is_these_jaws`
+holds the file to the jaws byte for byte, and with `DCPCAM_FIXTURE=write` set it
 writes the file again.

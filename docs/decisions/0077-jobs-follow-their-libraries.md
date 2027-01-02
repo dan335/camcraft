@@ -116,13 +116,13 @@ longer in the library the panel has **Open machine library** instead: a
 machine is made there and then chosen on the panel, and the job follows it.
 The owner's choice: one way to make a machine, in the place it is edited.
 
-**The command line reads no library.** `camcraft job` reads the job file as it
+**The command line reads no library.** `dcpcam job` reads the job file as it
 is: a job file is complete in itself, and is run where there is no library, as
 the held jobs are and as another computer may. Considered and kept so.
 
 **Format.** `id` is a setting added whose leaving out means what files meant
 before, so the format stays 2 and its record of defaults is recorded again
-with the two keys ([migrate.rs](../../crates/camcraft-core/src/job/migrate.rs)).
+with the two keys ([migrate.rs](../../crates/dcpcam-core/src/job/migrate.rs)).
 A 0.15.0 build refuses a job or a library file that has the key, saying
 `unknown field 'id', expected one of 'kind', …` at its line; it does not write
 over a library file it cannot read.
@@ -155,7 +155,7 @@ over a library file it cannot read.
   is current, which would have to be carried through as setup renames are. The
   job keeps its name, and its panels say the library's.
 - **Older builds** refuse a file with `id` with serde's message, not one saying
-  a newer camcraft wrote it.
+  a newer dcpcam wrote it.
 - **A job opened while its library could not be read** is not linked by name;
   it is linked when opened again once the library reads.
 - **Two copies of one library item in a job** both follow it; nothing makes

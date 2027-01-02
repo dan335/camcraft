@@ -23,7 +23,7 @@ What should the steering hold?
 ## What was decided
 
 **Each step is steered by the width of the cut it takes square to the way it
-goes, where it ends** (`Engaged::width`, `camcraft-geom`): of each arc in
+goes, where it ends** (`Engaged::width`, `dcpcam-geom`): of each arc in
 material, the part ahead of the tool's middle seen along the way it goes,
 `R |sin e − sin s|` of its ends' angles from the heading. A side cut `ae`
 deep is `ae` wide whatever arc it gives, a slot the tool's width, and

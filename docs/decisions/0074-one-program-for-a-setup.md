@@ -21,7 +21,7 @@ a setup's operations. No program a job already posts moves. · **Milestone:**
 
 ## Question
 
-camcraft wrote one program per operation. A setup of a roughing and a
+dcpcam wrote one program per operation. A setup of a roughing and a
 finish, two tools, was two files to load and start one after the other. The
 owner wanted one file for the setup, with the tool changes inside it. What is
 written between two operations, and how is the one program held to what each
@@ -55,7 +55,7 @@ one's moves:
 - then across at the top and down to the next one's start, as an operation's
   first moves go after a tool change, never diagonally.
 
-For Masso, between two tools, from `fixtures/jobs/dish.camcraft` posted as
+For Masso, between two tools, from `fixtures/jobs/dish.dcpcam` posted as
 one program (the roughing's last moves, then the spiral's first):
 
 ```text
@@ -74,7 +74,7 @@ N21515 Z18.
 ```
 
 and between two operations of the same tool at the same speed, from the
-pocket setup of `fixtures/jobs/passes.camcraft`:
+pocket setup of `fixtures/jobs/passes.dcpcam`:
 
 ```text
 N41010 Z16.

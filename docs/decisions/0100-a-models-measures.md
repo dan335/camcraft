@@ -1,7 +1,7 @@
 # 0100 — A model's measures: its smallest corners, its holes and its deepest pocket
 
 **Status:** decided, 2026-12-11, on the brief the owner approved. Built in
-camcraft-geom, worked out for each model the first time it is asked for, and
+dcpcam-geom, worked out for each model the first time it is asked for, and
 given by the command line in its log and its JSON report, and shown on the
 app's model panel. No program moves. · **Milestone:** unreleased
 
@@ -10,7 +10,7 @@ app's model panel. No program moves. · **Milestone:** unreleased
 Choosing a tool comes before anything is generated. A person needs to know
 the smallest inside corner a tool from above must get into, which says the
 largest tool that leaves no corner uncut, and the deepest pocket, which says
-how long the tool must reach. Can camcraft measure them from the model
+how long the tool must reach. Can dcpcam measure them from the model
 alone, as it lies in the job, quickly enough to give them whenever a model
 is loaded?
 
@@ -34,7 +34,7 @@ is loaded?
 
 ## The decision
 
-- **`camcraft_geom::measure::measure(body, up, pitch)`** gives a model's
+- **`dcpcam_geom::measure::measure(body, up, pitch)`** gives a model's
   measures seen with `up` up. The session works them out for each loaded
   model with `up` +Z, as the job reads its file, before any layout, the first
   time they are asked for (`Model::measures`). They are kept with the model.

@@ -95,15 +95,15 @@ repository: ratios, counts and shares only), run twice on this branch: the
 setting off, and on, each cut on a machine that moves as the owner's router
 was fitted to move (decision 0053: 15 240 mm/min along X and Y, 7620 along
 Z, 700 mm/s² each, a junction deviation of 0.006 mm), given to every job by
-`CAMCRAFT_PROOF_MOTION`, so the scorecard is worked out on that machine too
+`DCPCAM_PROOF_MOTION`, so the scorecard is worked out on that machine too
 and the feed is held to its top speed. The setting is turned on for every
-adaptive operation by `CAMCRAFT_PROOF_FEED_FROM_CUT`, and the stage's
+adaptive operation by `DCPCAM_PROOF_FEED_FROM_CUT`, and the stage's
 figures are written as a second table (`feed.md`).
 
 With the setting off every program is the same as the scorecard's baseline
 (decision 0069) but for the build named in its first line, with and without
 the machine: 23 of 23. Each program was also timed by the owner's run-time
-simulator, built in WSL apart from camcraft; it agrees with camcraft's plan
+simulator, built in WSL apart from dcpcam; it agrees with dcpcam's plan
 on that machine within 0.1 min on every one (its 20 s tool change taken
 off).
 
@@ -426,7 +426,7 @@ scorecard's raster is the raster's, as above.
   stretches are short, and few reach half the top speed before slowing; the
   large part loses 3 of its 70 s.
 - **The plan slows before the cut.** On every job, every move fed as air
-  that is followed by one at a lower feed ends, in camcraft's plan of it on
+  that is followed by one at a lower feed ends, in dcpcam's plan of it on
   the machine, at or under the next move's feed: none enters faster. For
   example, a stretch of the large part's at 15 240 mm/min goes 5045 mm/min half way
   and 1160 at its end, into a cut at 1500; at the limit of 7620 one reaches
@@ -438,7 +438,7 @@ scorecard's raster is the raster's, as above.
 
 ## Tests
 
-- `camcraft-geom` `engagement::tests::the_lead_is_chip_thinning`: `sin φ`
+- `dcpcam-geom` `engagement::tests::the_lead_is_chip_thinning`: `sin φ`
   on walls 0.075 to 4.5 mm in, one in a slot, on a sliver straight ahead,
   none behind.
 - `strategy::adaptive::tests::the_feed_from_the_cut_brings_the_chip_back_and_no_further`:
@@ -483,8 +483,8 @@ every run that posts a program, and costs real time where it is:
 | run | reads what the tool meets | what it costs |
 |---|---|---|
 | the app | every run | a quarter to three quarters more (decision 0056) |
-| `camcraft job` | only with `--chips` | +11% to +54% on the held jobs (decision 0054) |
-| `camcraft post` | never | |
+| `dcpcam job` | only with `--chips` | +11% to +54% on the held jobs (decision 0054) |
+| `dcpcam post` | never | |
 
 It would also have the feeds rewritten after the material is cut, and it
 reads a single move noisily (one move's removal is a whole cell's worth

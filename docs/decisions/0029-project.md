@@ -51,7 +51,7 @@ to start, and picked edges that are its curves. So the boundary cannot be its
 picks too. The job refuses `boundary.kind = "selection"` for any strategy
 whose picks are curves it follows, and the app does not offer it.
 
-**It never stays down.** camcraft's first version stayed down within five
+**It never stays down.** dcpcam's first version stayed down within five
 tools, as pencil does, and cut 1.86 mm into what the roughing left on its way
 from the dome to the next curve: the way between two picked curves crosses
 whatever is still standing. A project lifts to the retract height (a full
@@ -60,7 +60,7 @@ never ramping.
 
 **Settings.** `direction` (`"both-ways"`, `"one-way"`, `"other-way"`),
 `axial_offset` and the slopes. The CLI's `--strategy` does not offer it:
-`camcraft post` has no way to pick an edge.
+`dcpcam post` has no way to pick an edge.
 
 ## Measured
 
@@ -77,7 +77,7 @@ offset every point is a millimetre higher.
 ## Not yet
 
 - **Not built:** the other projection modes (to and from a point or a
-  curve), which mean nothing on a 3-axis machine; sketches (camcraft picks
+  curve), which mean nothing on a 3-axis machine; sketches (dcpcam picks
   edges of the model only); a chain's direction picked in the view (closed
   curves run clockwise); Up/Down Milling; Multiple Depths; Fillets; Rest
   Machining; Contact Point Boundary.

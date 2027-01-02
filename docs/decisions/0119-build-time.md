@@ -21,13 +21,13 @@ on 2026-12-18, a build of every test target, `cargo test --workspace
 - **SolidCraft's kernel is most of the build.** `solidcore-kernel` is 1.19
   million lines. It took 35 minutes on its own, 6 of them reading and checking
   the code and 29 generating it, and the kernel's crates took 78 of the
-  build's 127 CPU-minutes. camcraft cannot build less of it: the crates it
+  build's 127 CPU-minutes. dcpcam cannot build less of it: the crates it
   reads STEP with (`solidcore-step`, `-convert`, `-ops`, `-tess`) use the
   kernel's blends and sweeps themselves, and the facade crate `solidcore` has
   no features to leave parts out.
 - **The kernel was built again and again.** Cargo works out a dependency's
-  features from the crates being built, so `cargo test -p camcraft-import`,
-  `cargo test -p camcraft-session` and the whole workspace each built
+  features from the crates being built, so `cargo test -p dcpcam-import`,
+  `cargo test -p dcpcam-session` and the whole workspace each built
   `serde_core`, `syn`, `smallvec` and `hashbrown` with different features,
   and so each built its own copy of everything above them, the kernel
   included: three copies of it in one `target` that day, 30 minutes each. The
@@ -61,7 +61,7 @@ crates and what uses them.
    builds them itself. It takes another four minutes off a build from nothing,
    which every new worktree makes, against ten seconds more for STEP import's
    tests. Release builds are as they were.
-3. **A workspace-hack crate**, `crates/camcraft-workspace-hack`, kept by
+3. **A workspace-hack crate**, `crates/dcpcam-workspace-hack`, kept by
    [cargo-hakari](https://docs.rs/cargo-hakari) (MIT or Apache-2.0), which
    every crate depends on. It asks for each dependency the crates share with
    every feature any of them asks of it, on Windows and on Linux, so whatever
@@ -69,7 +69,7 @@ crates and what uses them.
    compiled copy is used again. The `hakari` gate holds that it is current
    (`cargo hakari generate --diff`) and that every crate depends on it
    (`cargo hakari manage-deps --dry-run`). It is a crate of dependencies and
-   no code; it is not published, and no camcraft crate is.
+   no code; it is not published, and no dcpcam crate is.
 
 Where `sccache` is installed, `.claude/heavy.ps1` has had it cache the
 compiled dependencies every checkout shares since 2026-11-25, so a new
@@ -80,15 +80,15 @@ was full. It is a setting of each machine, not of the repository, and nothing
 here depends on it. With the workspace-hack crate every selection of crates
 asks it for the same build of a dependency: after these changes, a build of
 every test target in a new worktree took 5 minutes 16 seconds, the kernel's
-crates 40 seconds, all from the cache, and `cargo test -p` of camcraft-import,
-camcraft-session and camcraft-post then compiled nothing.
+crates 40 seconds, all from the cache, and `cargo test -p` of dcpcam-import,
+dcpcam-session and dcpcam-post then compiled nothing.
 
 ## Why not
 
 - **Remove dependencies:** none is unused (above).
-- **Build less of SolidCraft:** not possible from camcraft's side (above). A
+- **Build less of SolidCraft:** not possible from dcpcam's side (above). A
   split of the facade crate would be SolidCraft's to make, and the crates
-  camcraft uses would still need the kernel's blends and sweeps.
+  dcpcam uses would still need the kernel's blends and sweeps.
 - **The kernel at opt-level 0:** geometry code runs many times slower
   unoptimised (the reason every dependency is at opt-level 2), and the held
   programs import STEP parts in every run.

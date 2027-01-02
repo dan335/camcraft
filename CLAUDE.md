@@ -1,6 +1,6 @@
-# Working on camcraft with Claude Code
+# Working on dcpcam with Claude Code
 
-camcraft turns a STEP or STL model into G-code for a 3-axis router or mill. Its
+dcpcam turns a STEP or STL model into G-code for a 3-axis router or mill. Its
 G-code drives a machine that can destroy a part, a cutter or itself, so
 correctness comes before everything else.
 
@@ -19,7 +19,7 @@ This page adds only what an agent needs that a person would not be told.
   keeping.
 - [docs/jobs.md](docs/jobs.md): the job file and every check code (CCnnn).
   [docs/command-line.md](docs/command-line.md): the command line's JSON
-  report, key by key, and `camcraft picture`.
+  report, key by key, and `dcpcam picture`.
 - Tests sit beside their module in `tests.rs`. Jobs held to recorded hashes
   are in `fixtures/jobs/` and `examples/`.
 
@@ -30,7 +30,7 @@ This page adds only what an agent needs that a person would not be told.
 - Research before designing. Judge a toolpath by a rendered picture of it on a
   real part, not only by counts.
 - Every operation is offered; those the owner has not reviewed (not in
-  `camcraft_job::REVIEWED`) are under *Untested* and marked so. They
+  `dcpcam_job::REVIEWED`) are under *Untested* and marked so. They
   are gone over one at a time.
 - Everything must be usable by an ordinary user: nothing may depend on a
   measurement a hobbyist cannot or will not make.
@@ -41,7 +41,7 @@ This page adds only what an agent needs that a person would not be told.
 - **Commit or push only when the owner asks.** An agent working for another
   agent commits to its own branch in its own worktree, never to `main`, and
   never pushes.
-- **Never launch the app** (`camcraft-gui`, or `cargo run` of it), not even
+- **Never launch the app** (`dcpcam-gui`, or `cargo run` of it), not even
   with `--version`: it opens a window on the owner's desk. Its tests and UI
   snapshots run headless and are fine.
 - **Name no commercial CAD or CAM product** anywhere: code, comments, tests,
@@ -50,7 +50,7 @@ This page adds only what an agent needs that a person would not be told.
 - **Read no GPL, LGPL or AGPL code** for this project, and copy no text from
   anywhere.
 - **Private parts stay private**: nothing matching `production_*`, nothing
-  from `CAMCRAFT_FIXTURES`, nothing from outside the repository goes into a
+  from `DCPCAM_FIXTURES`, nothing from outside the repository goes into a
   commit, a doc or a commit message. Written about, such a part is "a user's
   part", with counts and percentages only.
 - **A change that is not meant to move a posted program must not move one.**
@@ -63,8 +63,8 @@ This page adds only what an agent needs that a person would not be told.
 ```sh
 bash scripts/check.sh --since main   # while working, the everyday run: the crates your changes can affect, the slow tests left out
 bash scripts/check.sh --all          # before reporting, the full run: every crate, every test (Windows: .\scripts\check.ps1)
-cargo test -p camcraft-strategy --lib adaptive   # one module's tests; `-- --include-ignored` adds its slow ones
-cargo test -p camcraft-session --lib -- --include-ignored golden::   # the held programs
+cargo test -p dcpcam-strategy --lib adaptive   # one module's tests; `-- --include-ignored` adds its slow ones
+cargo test -p dcpcam-session --lib -- --include-ignored golden::   # the held programs
 ```
 
 A test that takes ten seconds or more on its own is

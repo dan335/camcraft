@@ -9,7 +9,7 @@ its holder and the spindle's nose go wherever the tip goes, and nothing looks
 at whether they meet the material or the part. Adaptive's new default
 stepdown, three quarters of the flutes, makes it more likely: a deep pocket
 takes the shank in with it, and a long one the collet nut. How should
-camcraft know the rest of the tool, check it, and keep it clear? Does that
+dcpcam know the rest of the tool, check it, and keep it clear? Does that
 need a machine, with its spindle's taper (ISO20, ISO30, an ER collet), and
 does a holder belong in the tool library?
 

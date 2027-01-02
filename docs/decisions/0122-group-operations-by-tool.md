@@ -10,7 +10,7 @@ A setup's operations are cut in the order they are listed. Listed as they
 were thought of, a tool can come back: a pocket with the 6 mm end mill, the
 holes with a drill, another pocket with the 6 mm end mill, and the tool is
 changed three times where once would do. Each change is a stop, and on a
-machine without a tool changer a touch-off by hand. Should camcraft cut a
+machine without a tool changer a touch-off by hand. Should dcpcam cut a
 setup's operations tool by tool where the order does not matter, and how
 does it know where it does not?
 
@@ -27,7 +27,7 @@ One operation depends on another, and must stay after it, where:
 - either frees what the other still cuts: a cut-out or a clearing to the
   bottom of the stock frees a part, and nothing that cuts the part may move
   after it;
-- its order is fixed for some other reason, which camcraft cannot see from
+- its order is fixed for some other reason, which dcpcam cannot see from
   the job: drilling into a pocket floor or clearing over drilled holes, for
   the burr or the drill's walk.
 
@@ -122,19 +122,19 @@ earlier, and every held program's hash is as it was, on Windows and on
 Linux. On, a program changes where the order moves: the operations in their
 new order, each linked over the stock as it stands when it is cut. The
 tests hold that the stock left is the same as the order listed leaves
-(`camcraft-session` `by_tool::tests`).
+(`dcpcam-session` `by_tool::tests`).
 
 ## Where it is
 
-`camcraft-core`: `Setup::group_by_tool`, `Setup::in_order`
+`dcpcam-core`: `Setup::group_by_tool`, `Setup::in_order`
 (`job/setup.rs`); `run::by_tool` (the marks, `tool_by_tool`, `moved_up`);
 `run_prepared_from` cuts in the order; `SetupResult::order`, `cut_setup`,
-`as_cut`, `place_of`, `listed_at`. `camcraft-session`: `by_tool` (CC262),
+`as_cut`, `place_of`, `listed_at`. `dcpcam-session`: `by_tool` (CC262),
 `run_setup_from` and `read_off` read the result in the order cut; the
 programs, the listing, the report; `SetupStore::keep`; the stage keys.
-`camcraft-gui`: *Group by tool* in the setup's panel, the tree's order
+`dcpcam-gui`: *Group by tool* in the setup's panel, the tree's order
 (`Document::cut_order`), the operations' marks and times, the view and the
-dock. `camcraft-cli`: `camcraft picture`.
+dock. `dcpcam-cli`: `dcpcam picture`.
 
 ## Revisit
 

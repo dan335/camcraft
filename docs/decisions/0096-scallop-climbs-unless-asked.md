@@ -131,9 +131,9 @@ round the hollows' walls drawn narrow, climbing, where before they were
 wide.
 
 **Which side the checks read.** Measured by
-`crates/camcraft-session/src/finish_sides.rs`, run by hand, on the held dish
-(`fixtures/jobs/dish.camcraft`, its finish made a scallop) and the 3D test
-part (`fixtures/jobs/ops-3d.camcraft`, its scallop), each roughed as it is
+`crates/dcpcam-session/src/finish_sides.rs`, run by hand, on the held dish
+(`fixtures/jobs/dish.dcpcam`, its finish made a scallop) and the 3D test
+part (`fixtures/jobs/ops-3d.dcpcam`, its scallop), each roughed as it is
 held: the share of the time the tool cuts climbing or conventional, at the
 feeds asked, read as CC244 reads a finish now, at the surface it makes,
 and as it read it before, by where most of what the tool takes lies; the

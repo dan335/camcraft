@@ -22,7 +22,7 @@ reading, so they are on in the app always and on the command line with
 
 The measures are worked out from an operation's path, what its tool met
 (`load::Engagement`) and how long each move takes, in one pass
-(`load::sense::Sense`). The checks note them (`camcraft_session::sense`,
+(`load::sense::Sense`). The checks note them (`dcpcam_session::sense`,
 CC241 to CC246) at the checks' least severity that never fails a job, a
 note; each note names its worst move, which the app's flags go to. The tab
 shows them under the figures, *Does the path make sense*, added up over the

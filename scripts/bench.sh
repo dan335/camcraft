@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# How fast camcraft generates: the bench set (decision 0126), run by hand.
+# How fast dcpcam generates: the bench set (decision 0126), run by hand.
 #
 #   bash scripts/bench.sh                 every bench job, on twelve threads
 #   bash scripts/bench.sh --threads 1     on one
@@ -27,16 +27,16 @@ while [ $# -gt 0 ]; do
 done
 
 jobs=(
-  fixtures/bench/bowl-rough.camcraft
-  fixtures/bench/bowl-spiral.camcraft
-  fixtures/bench/bowl-both.camcraft
-  fixtures/jobs/dish.camcraft
-  fixtures/jobs/ops-3d.camcraft
+  fixtures/bench/bowl-rough.dcpcam
+  fixtures/bench/bowl-spiral.dcpcam
+  fixtures/bench/bowl-both.dcpcam
+  fixtures/jobs/dish.dcpcam
+  fixtures/jobs/ops-3d.dcpcam
 )
 
-cargo build --release -p camcraft-cli || exit 1
-exe=target/release/camcraft
-[ -x "$exe" ] || exe=target/release/camcraft.exe
+cargo build --release -p dcpcam-cli || exit 1
+exe=target/release/dcpcam
+[ -x "$exe" ] || exe=target/release/dcpcam.exe
 out=target/bench
 mkdir -p "$out"
 
@@ -48,7 +48,7 @@ fi
 
 rows=()
 for job in "${jobs[@]}"; do
-  name=$(basename "$job" .camcraft)
+  name=$(basename "$job" .dcpcam)
   if [ ${#only[@]} -gt 0 ] && [[ ! " ${only[*]} " == *" $name "* ]]; then
     continue
   fi

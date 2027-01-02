@@ -17,7 +17,7 @@ out of a strategy's own paths, without moving a program?
 ## Decision
 
 1. **A strategy says how a move is fed, not how fast.** Each move of its own
-   path holds a `Rate` (`camcraft_core::path::rate`): which of the
+   path holds a `Rate` (`dcpcam_core::path::rate`): which of the
    operation's feeds it goes at (cutting, finishing, plunge, retract, ramp),
    and, for adaptive clearing, what was found about it that a number is
    worked out from: the share of the chip load it takes, that it is in air,
@@ -90,7 +90,7 @@ No program does.
 
 ## What it does
 
-The job it is judged by is `fixtures/bench/bowl-both.camcraft`. Before it, a
+The job it is judged by is `fixtures/bench/bowl-both.dcpcam`. Before it, a
 changed feed worked the changed operation's paths out again: about 35 s for
 the adaptive clearing and 27 s for the 3D Spiral, where linking and cutting
 either took under a second. Timed once with it, on a busy PC (2026-12-25), a

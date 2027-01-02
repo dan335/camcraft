@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Score STEP readers on camcraft's parts with step-conformance
+# Score STEP readers on dcpcam's parts with step-conformance
 # (https://github.com/dan335/step-conformance), the shared test suite that grew out
 # of judging replacements for OpenCascade. Its corpus holds the committed fixtures;
-# CAMCRAFT_FIXTURES, when set, is scored too but not recorded. See
+# DCPCAM_FIXTURES, when set, is scored too but not recorded. See
 # docs/decisions/0001-step-backend.md for what the last run found.
 #
 #   bash scripts/kernel-trial.sh
@@ -17,7 +17,7 @@ fi
 git -C "$T" pull --quiet --ff-only
 
 EXTRA=()
-if [ -n "${CAMCRAFT_FIXTURES:-}" ]; then
-  EXTRA+=("$(cd "$CAMCRAFT_FIXTURES" && pwd)")
+if [ -n "${DCPCAM_FIXTURES:-}" ]; then
+  EXTRA+=("$(cd "$DCPCAM_FIXTURES" && pwd)")
 fi
 exec "$T/run.sh" ${EXTRA[@]+"${EXTRA[@]}"}

@@ -63,8 +63,8 @@ every report as before. A machine left out as before reads as `motion: None`,
 so the format stays 1 and its defaults were recorded again; the record
 holds a probe of the motion too, with its three keys.
 
-**The planner is camcraft's own**, written from the owner's design
-(`camcraft_core::path::motion`), and plans a toolpath, not a program: the
+**The planner is dcpcam's own**, written from the owner's design
+(`dcpcam_core::path::motion`), and plans a toolpath, not a program: the
 moves a program is posted from, with their roles and feeds.
 
 - Each move goes no faster than the most it may: its feed, or for a rapid the
@@ -211,10 +211,10 @@ plunge in line after it.
 kept in the repository (the two examples, `ops-3d`, `passes`, `dish` and `slotted`,
 the motion given in memory, the files unchanged) and a dense finish, the
 dish's 3D spiral at a 0.25 mm stepover, 33 programs from 3 s to 4.4 h, on
-the router's fitted figures. The simulator reads the posted program; camcraft
+the router's fitted figures. The simulator reads the posted program; dcpcam
 plans the path it was posted from.
 
-| Program | camcraft | simulator, its tool change off | apart |
+| Program | dcpcam | simulator, its tool change off | apart |
 |---|---:|---:|---:|
 | rail-jig rough (pocket clearing) | 15 955.9 s | 15 772.9 s | +1.16% |
 | rail-jig finish (parallel) | 1 685.6 s | 1 686.6 s | −0.06% |
@@ -230,7 +230,7 @@ Two things the two see differently account for every gap:
 - **Where a program starts.** The simulator adds 20 s for each tool change,
   taken off above, and times the first moves of each program, across and
   down from where it takes the machine to be after the change, to where the
-  path starts. camcraft times neither. That is a gap of 0.2 to 1.9 s the
+  path starts. dcpcam times neither. That is a gap of 0.2 to 1.9 s the
   same at every tenth of the program, and all of the gap but on the
   rail-jig's roughing: on a program of a few seconds it is most of it, and
   on one of a minute or more under 2%.
@@ -273,7 +273,7 @@ longer than at the feeds asked.
 - **How a controller cuts an arc into chords** is not modelled, nor arcs a
   post writes as straight moves (shorter than 0.25 mm across).
 - **No travel limits**, no check that a program stays inside the machine.
-- **No fitting from a timed run.** The figures are the user's; camcraft does
+- **No fitting from a timed run.** The figures are the user's; dcpcam does
   not yet fit them from a run's log.
 - **No chip thickness yet.** The reached speed is what it needs; working it
   out is the next stage.

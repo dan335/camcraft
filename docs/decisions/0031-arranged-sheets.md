@@ -7,7 +7,7 @@
 A router job is often many parts cut from one sheet of board. Each model had
 one position, set by hand; a fixed box followed the models rather than held
 them, and nothing checked that two parts did not overlap or that they fitted
-on the board at all. How should camcraft lay several models, and several of
+on the board at all. How should dcpcam lay several models, and several of
 each, on a sheet of a given size by itself (arranging, or nesting), and how
 does what is laid reach the toolpaths and the checks?
 
@@ -93,7 +93,7 @@ model on a sheet.
 saying how many and why (too large for the sheet at every turn it may take, or
 no room beside the others), or that cannot be arranged at all. CC110 fails a part
 that stands above or below its sheet by more than the tolerance. CC225 says
-which of a sheet's parts the setup neither machines nor checks. `camcraft job`
+which of a sheet's parts the setup neither machines nor checks. `dcpcam job`
 logs where each copy stands, so what was cut is on record.
 
 ## What was considered and not chosen

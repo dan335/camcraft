@@ -61,7 +61,7 @@ the tool leaves the part?
   grid edge, from machined to avoided or to nothing under the tool, the place
   is found by halving the exact drop, to a hundredth of the tolerance seen
   from above and until the height there moves by less than that, and the
-  cell is cut there, each side triangulated up to it (`camcraft_geom::cut`).
+  cell is cut there, each side triangulated up to it (`dcpcam_geom::cut`).
   The field is measured over that triangulation and its lines drawn across it
   as on the grid (`TriSurface`). So it runs right to where the tool leaves
   the part, and to where it leaves a face avoided, each found exactly.

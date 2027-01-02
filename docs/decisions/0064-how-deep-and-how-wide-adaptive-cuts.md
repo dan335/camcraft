@@ -54,7 +54,7 @@ what adaptive is for.
   a cut down the flutes spreads both along them, and each tooth is out of the
   cut, cooling, most of its turn.
 - **Chips.** A narrow cut has open room beside the tool for its chips; a deep
-  full-width slot has none but up the flutes, which camcraft's CC239 notes
+  full-width slot has none but up the flutes, which dcpcam's CC239 notes
   past half a tool for a down-cut bit and a whole tool for an up-cut.
 - **What tool makers publish for wood.** A maker's chart for 2-flute solid
   carbide spiral bits in solid wood gives a 1/4" bit 180 to 250 in/min at
@@ -146,7 +146,7 @@ As the owner chose:
    keeps them whatever its preset, as decision 0020 has it. Only a new
    operation, a preset chosen again, or ↺ gives the new defaults.
    The roughing the held 3D operations' tests start from
-   (`camcraft-session`'s `regression::ops_3d`) is held at its old load and
+   (`dcpcam-session`'s `regression::ops_3d`) is held at its old load and
    no fine stepdown: it is the finishes' stock there, not what is tested.
 
 ## Result
@@ -156,7 +156,7 @@ program's time worked out at its feeds (each move's length over its feed,
 rapids at 5,000 mm/min). Pictures of each program, plan and side, were
 looked at.
 
-**The held dish** (`fixtures/jobs/dish.camcraft`, its 6 mm roughing and 4 mm
+**The held dish** (`fixtures/jobs/dish.dcpcam`, its 6 mm roughing and 4 mm
 ball given two flutes, no preset, its feed 1,500 mm/min): today a new
 operation there would cut 15 mm deep at 2.4 mm, four times the
 cross-section of a hardwood full-width cut; the proposal cuts hardwood's.

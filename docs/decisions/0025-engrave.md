@@ -53,7 +53,7 @@ it does along the middle of a channel narrower than twice the reach, is spliced
 in there and gone round whole, so the shape is one pass; one that meets it
 nowhere is a pass of its own.
 
-**Lifting between shapes.** Keep Tool Down is not offered. camcraft's level
+**Lifting between shapes.** Keep Tool Down is not offered. dcpcam's level
 stay-down, tried first, linked the L to the rectangle at Z10 with the point on
 the plate, which on a machine scribes the part. Between passes it lifts, to the
 retract height in a new operation, as a 2D chamfer does.
@@ -70,7 +70,7 @@ order picked.
 **Depth.** The Bottom, from the Top by an offset, is the operation's `depth`,
 left out for the default: 0.95 of how deep the flank reaches, a little short of
 it. A depth past the flank is refused: the cone would no longer touch the
-outline at the surface. camcraft has no height "from top"; its Top and Bottom
+outline at the surface. dcpcam has no height "from top"; its Top and Bottom
 settings are not offered for an engraving.
 
 **A shape the V goes deeper than.** The model is the part: the V cuts into
@@ -100,4 +100,4 @@ parabolas are as few moves as keep within the tolerance.
 Top and Bottom from other references; Keep Tool Down; an island's walk joined
 to its outline's where they meet only partway along a move, or not at all,
 where a medial axis would still join them; entry positions; sketches
-and text, which camcraft cannot pick; polar and wrap.
+and text, which dcpcam cannot pick; polar and wrap.

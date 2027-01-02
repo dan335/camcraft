@@ -48,7 +48,7 @@ which can be looked at in a picture and counted.
 
 ### The measure
 
-`camcraft_core::load::lean(grain, normal, spindle)`, where `normal` points
+`dcpcam_core::load::lean(grain, normal, spindle)`, where `normal` points
 from the part into the air and `grain` is the level unit vector of the
 stock's grain there.
 
@@ -136,7 +136,7 @@ Nothing reads the measure to lay or change a path; no program moves.
   strategy does not clear: a roughing's walls are cut again) on a stock that
   gives a grain level in the setup, in millimetres
   ([command line](../command-line.md)).
-- **`camcraft picture --color-by grain`**: the path from above or at an
+- **`dcpcam picture --color-by grain`**: the path from above or at an
   angle, coloured by sample: with in blue, neither in grey, against in
   vermilion, wide where conventional; a grain arrow, and a legend with each
   operation's figures. Blue, grey and vermilion are told apart by every
@@ -221,7 +221,7 @@ asked lowered until it comes out clean.
   the feeds asked. The machine's predicted time already has the slower
   feeds in it.
 - The run's line for the operation, the Analyze tab's grain row, and
-  `camcraft picture --color-by grain`, which draws a white line down the
+  `dcpcam picture --color-by grain`, which draws a white line down the
   middle of each against stretch fed slower and gives the figures in its
   legend.
 - CC240 fires as before where walls are cut conventional against the
@@ -307,7 +307,7 @@ rubs.
 **Where it is seen.** `load.grain.walls` in the JSON report: closed passes
 read, outside corners, weak ones, corners cut first and those without room;
 the run's line for the operation; the Analyze tab's grain row;
-`camcraft picture --color-by grain`'s legend; and `camcraft picture
+`dcpcam picture --color-by grain`'s legend; and `dcpcam picture
 --color-by order`, which colours an operation's cuts from first to last and
 numbers each place the tool comes down.
 

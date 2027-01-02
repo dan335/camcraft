@@ -2,7 +2,7 @@
 
 **Status:** decided, 2026-09-22; superseded by ogeom 2026-10-12 (see Since), and
 ogeom by SolidCraft's kernel 2026-12-17
-([decision 0118](0118-step-through-solidcraft.md)). The rule that no camcraft
+([decision 0118](0118-step-through-solidcraft.md)). The rule that no dcpcam
 binary links LGPL code stands. · **Milestone:** 0.1-a spike
 
 ## Question
@@ -40,7 +40,7 @@ Measured over `fixtures/step/` (see its README for what each part exercises), pl
 commercial part referred to below as **`sculpted-panel`** — a large freeform panel,
 5 faces, 3 `B_SPLINE_SURFACE_WITH_KNOTS`, 2104 control points. It is not in this
 repository: it was removed and scrubbed from the history because it is customer work,
-and it now lives only in `CAMCRAFT_FIXTURES`. It is named here because it is the part
+and it now lives only in `DCPCAM_FIXTURES`. It is named here because it is the part
 that produced the disqualifying result.
 truck at tolerance 0.1, OCCT at 0.01 — **a ten times finer tolerance**, and it still
 wins on wall clock.
@@ -106,7 +106,7 @@ Accepted costs, all of which were actually hit and resolved during the spike:
 
 ## Consequences
 
-- **`camcraft-import` stays a leaf crate that only `camcraft-cli` depends on.** This
+- **`dcpcam-import` stays a leaf crate that only `dcpcam-cli` depends on.** This
   was already the plan; it now carries real weight, because `geom`/`sim`/`core`/`post`
   must keep building and testing without paying the OCCT cost.
 - **The unit context is still ours to verify.** OCCT converts to mm correctly, but per
@@ -119,7 +119,7 @@ Accepted costs, all of which were actually hit and resolved during the spike:
   that exposed it is commercial and was removed from this repository and scrubbed from
   its history. A synthetic sculpted-surface fixture with a comparable control-point
   count should replace it; until then that regression is only caught on a machine with
-  `CAMCRAFT_FIXTURES` set.
+  `DCPCAM_FIXTURES` set.
 - **Licensing was not weighed here, and must be before binaries are distributed.**
 
 ## Since
@@ -129,11 +129,11 @@ Accepted costs, all of which were actually hit and resolved during the spike:
   upstream does not give. `vendor/` holds the crates.io sources with upstream PR #234
   and that count added, patched in from the root `Cargo.toml`, until a release
   includes both.
-- **2026-09: the app depends on it too.** `camcraft-import` is reached through
-  `camcraft-session`, which both binaries use. The engine crates still never pay
+- **2026-09: the app depends on it too.** `dcpcam-import` is reached through
+  `dcpcam-session`, which both binaries use. The engine crates still never pay
   for OCCT.
   `opencascade` and `occt-sys` are LGPL-2.1, and OpenCascade itself is LGPL-2.1
-  with an additional exception. `occt-sys` links it statically. camcraft is MIT or
+  with an additional exception. `occt-sys` links it statically. dcpcam is MIT or
   Apache-2.0. A static LGPL link in a distributed binary brings obligations, such as
   letting users relink against a modified library, that a permissive project does
   not otherwise have. The options include dynamic linking, shipping object files, a
@@ -142,7 +142,7 @@ Accepted costs, all of which were actually hit and resolved during the spike:
 - **2026-10-12: re-tested, still no.** solidcraft (bherbruck/solidcraft at 07e263d)
   reads STEP with its own reader and meshes with a truck-meshalgo patched against
   runaway B-spline searches. `scripts/kernel-trial.sh` put it, upstream truck and
-  OpenCascade through camcraft's import checks and measured each against a 0.001 mm
+  OpenCascade through dcpcam's import checks and measured each against a 0.001 mm
   OpenCascade mesh, on every fixture and the sculpted panel at 0.0125, 0.05, 0.1 and
   0.5 mm. The trial has since become its own project,
   [step-conformance](https://github.com/dan335/step-conformance), which scores any
@@ -178,7 +178,7 @@ Accepted costs, all of which were actually hit and resolved during the spike:
 - **2026-10-12, last: switched to ogeom.** ogeom 0.10.0 fixed the panel and the
   cone (ogeom-rs#206) and passes all 108 of step-conformance's runs, and the
   private sculpted panel at all four tolerances. `load_step` reads with it, and
-  OpenCascade stays behind `camcraft-import`'s `opencascade` feature, with a test
+  OpenCascade stays behind `dcpcam-import`'s `opencascade` feature, with a test
   that holds the two to the same faces and extent on every fixture, until ogeom has
   run on real jobs. cmake and the C++ toolchain are no longer needed, and a binary
   links no LGPL code. What making it the importer added:
@@ -208,7 +208,7 @@ Accepted costs, all of which were actually hit and resolved during the spike:
     OpenCascade gave 33,824, 83 percent of them on cylinders and cones, in rows
     along the rulings that hold no part of the tolerance (ogeom-rs#213). The
     example job's roughing, which scales with the triangles, took it from 7.5 s
-    to 43.6 s. `camcraft_import::ruled` lays such a face again on its boundary
+    to 43.6 s. `dcpcam_import::ruled` lays such a face again on its boundary
     points alone, constrained Delaunay in its parameters, and keeps ogeom's
     triangles for any face whose new ones measure past the tolerance (2 faces of
     `sled_base`, none elsewhere). `sled_base` comes to 46,680 triangles, the lego
@@ -262,22 +262,22 @@ Accepted costs, all of which were actually hit and resolved during the spike:
   `round_edge.step` has, and the test pinning its refusal is gone. Every other
   mesh is the same to the bit, on every fixture and step-conformance's corpus
   at 0.01 and 0.05 mm, and what was refused still is. From 0.12,
-  ogeom is LGPL-2.1-only (its `PROVENANCE.md` says why), and no `camcraft`
+  ogeom is LGPL-2.1-only (its `PROVENANCE.md` says why), and no `dcpcam`
   binary links LGPL code, so the workspace asks for 0.11 and cargo-about's
   accepted licences do not include it. Copies of 0.11.5 and earlier keep the
   MIT or Apache-2.0 they were published under.
 - **Revisit** whether to take ogeom 0.12 or later under the LGPL, as a choice
-  about what a `camcraft` binary is licensed under, not as an update.
+  about what a `dcpcam` binary is licensed under, not as an update.
 - **2026-12-17: SolidCraft's kernel.** ogeom 0.11.5 failed real parts and could
   take no fix, so the owner chose SolidCraft's kernel, `solidcore`, Apache-2.0,
   with its LGPL `backend-occt` feature off. `load_step` reads and meshes with it;
-  ogeom, `native` and its shapes are gone. What camcraft measures and checks is
+  ogeom, `native` and its shapes are gone. What dcpcam measures and checks is
   kept, and each face is now also held to its edges.
   [Decision 0118](0118-step-through-solidcraft.md) says why and what moved.
 
 ## Implemented (0.1-d, 2026-09-22)
 
-`camcraft_import::step::load_step`, wired into every CLI subcommand by file
+`dcpcam_import::step::load_step`, wired into every CLI subcommand by file
 extension. What building it on real files added to the above:
 
 - **The containment check needed more than the points' box.** Grown by the largest

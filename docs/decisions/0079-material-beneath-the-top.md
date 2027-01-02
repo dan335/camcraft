@@ -35,7 +35,7 @@ setup's grid laid on the earlier one's ("Stage 2"). · **Milestone:** after
 
 A job may have a top setup and a flipped bottom setup, but each simulates
 from its own uncut block. The material is a height field
-(`camcraft_sim::stock::Stock`): one height a column, seen from the setup's
+(`dcpcam_sim::stock::Stock`): one height a column, seen from the setup's
 +Z, solid from there down to the floor. A pocket cut from the top is, seen
 from underneath, material missing from the bottom of a column; a slot cut
 along a side is, seen from the end, a gap in the middle of a column. Neither
@@ -154,7 +154,7 @@ across them, which the side carry turns toward more material.
 
 ## What was built
 
-The trial, stage 0: all of it test code in `crates/camcraft-sim/src/stock/`,
+The trial, stage 0: all of it test code in `crates/dcpcam-sim/src/stock/`,
 joined to the crate by `#[cfg(test)]` module lines only. Stage 1 (below) made
 `under.rs` real code, kept the `Hybrid` layout alone as `Under`, and replaced
 the copy of the loop with the real one.
@@ -214,7 +214,7 @@ Rayon threads on the performance cores, below normal priority, with other
 jobs beside it. By hand:
 
 ```sh
-cargo test -p camcraft-sim --release --lib -- --ignored --nocapture --test-threads=1 \
+cargo test -p dcpcam-sim --release --lib -- --ignored --nocapture --test-threads=1 \
   stock::carry::tests::at_the_cap stock::carry::tests::precision_on_analytic_shapes \
   stock::carry::tests::flip_against_the_mirrored_cut stock::sweep::trial::tests::lowering_rows_timed
 ```
@@ -229,7 +229,7 @@ grooves 10 mm deep, four holes and the outline through to the floor in eight
 steps; and a bowl 96 mm across finished ring by ring with a 6 mm ball. Level
 moves and plunges only, so the yardstick below can cut the same moves. A
 synthetic cut, not a public example job: those are run through
-`camcraft-session`'s test support, which the sim crate cannot reach. Cut in
+`dcpcam-session`'s test support, which the sim crate cannot reach. Cut in
 1.5 s; 8.69 million of 10.24 million mm³ left.
 
 | | later grid | columns with a bottom above the floor | voids | carry | Dense | Offsets | Hybrid |
@@ -427,7 +427,7 @@ unchanged on Windows and on Linux.
 
 Measured by hand on the owner's PC, as above, on 2026-12-05 (measurement 2's
 grid and passes, seven rounds,
-`cargo test -p camcraft-sim --release --lib stock::sweep::tests::lowering_rows_timed -- --ignored --nocapture`):
+`cargo test -p dcpcam-sim --release --lib stock::sweep::tests::lowering_rows_timed -- --ignored --nocapture`):
 
 | | best | median | worst |
 |---|---|---|---|
@@ -459,7 +459,7 @@ should use; still called by no run, so no posted program moves.
   a surface grazes it that is far less than the line between them (finding 3).
   No bound in height can hold there; one across the frame does, and lining
   the grids up gives the one in height wherever it can be had.
-- **The lined-up grid** (`camcraft_sim::stock::lined_up`). A carrying setup's
+- **The lined-up grid** (`dcpcam_sim::stock::lined_up`). A carrying setup's
   grid is laid on the grid of the setup it starts from: the same nodes turned
   into its frame, at the earlier pitch divided by the fewest whole number that
   makes it no coarser than the pitch the setup would have on its own. It is
@@ -494,7 +494,7 @@ should use; still called by no run, so no posted program moves.
   twice. Tested: A cuts a pocket, B is carried from A on the lined-up grid
   and sweeps a slot through what lies beneath it, C stands on its end and
   starts from both.
-- **The turn** (`camcraft_core::setup::frame::between`): from two setups'
+- **The turn** (`dcpcam_core::setup::frame::between`): from two setups'
   frames, each later coordinate an earlier one swapped and perhaps negated,
   plus one add; held to `to.to_setup(from.to_model(p))` for all 24 × 24 pairs
   of orientations, to the bit where the sums are exact.
@@ -643,7 +643,7 @@ line and the held programs. The app is stage 4.
   heights, so turning a setup over never makes another block.
 - **Which run.** A setup's earlier setups are run for the same machine where
   they are cut on it, else for their own first machine
-  (`camcraft_session::start_machine`).
+  (`dcpcam_session::start_machine`).
 - **The session's runs** (`run_setups`) run the setups asked for, each for
   every machine it is asked for, after every setup they start from, each
   once; a setup only started from runs but is not among those asked for, and
@@ -662,7 +662,7 @@ line and the held programs. The app is stage 4.
   an earlier setup cut part way in from the other side, what lies beneath
   the later setup's tops, its operations go through as through material, and
   the simulator counts it air.
-- **Measured** on `fixtures/jobs/two-sides.camcraft`, the lego brick: from
+- **Measured** on `fixtures/jobs/two-sides.dcpcam`, the lego brick: from
   above, faced, roughed and its walls finished in a band down to 15 mm over
   its bottom; turned over, faced, its hollow roughed and finished, and cut
   out to 0.5 mm into the top's band, leaving tabs. Release build, 12
@@ -736,7 +736,7 @@ program moves.
 
 ## Stage 5: drawing
 
-The app draws what lies beneath a stock's tops (`camcraft-gui`,
+The app draws what lies beneath a stock's tops (`dcpcam-gui`,
 `stock/beneath.rs`, the stock shader). What is beneath never changes during a
 run, so it is laid out once for the run, in the viewport's tiles (2040 cells
 and an apron of 4), beside the tops: each column's bottom, with a pyramid of
@@ -1063,7 +1063,7 @@ twice.
 
 **What reads it.** Every reader of how much material there is reads a
 column's pieces (stage 6): `Stock::standing`, `Stock::above`,
-`Stock::tops_within`, the volume, `camcraft compare` from the stock's floor,
+`Stock::tops_within`, the volume, `dcpcam compare` from the stock's floor,
 the held programs' figures and the sense measures. None counted the floor
 itself; each counted the millimetre only as a piece of the column, and now
 does not. The reading's question of whether a lift stays clear (above the

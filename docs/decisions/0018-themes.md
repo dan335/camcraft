@@ -8,8 +8,8 @@ light or dark planned ·
 ## Question
 
 The window is drawn in the design system's one theme, dark graphite and amber
-([readme](../../crates/camcraft-ui/design/system/readme.md)). On Omarchy
-every app follows the desktop's theme as it is switched. What should camcraft
+([readme](../../crates/dcpcam-ui/design/system/readme.md)). On Omarchy
+every app follows the desktop's theme as it is switched. What should dcpcam
 do there, and on Windows, macOS and other Linux desktops?
 
 ## How other software does it
@@ -60,20 +60,20 @@ do there, and on Windows, macOS and other Linux desktops?
 
 - **A Theme setting chooses the palette** (`ui::themes`): *System*, the
   default, follows the desktop's theme where there is one, Omarchy's, and is
-  the design system's elsewhere; *camcraft* is the design system's whatever
+  the design system's elsewhere; *dcpcam* is the design system's whatever
   the desktop; and the rest are palette files. That is items 2 and 3 below,
   but for *Dark* and *Light*, which wait on item 1: until there is a light
   variant, *System* has nothing to switch to off Omarchy.
 - **The themes Omarchy ships are bundled**, all of them, as its
-  `colors.toml` files (`assets/themes/`, MIT): listed after *camcraft* and
+  `colors.toml` files (`assets/themes/`, MIT): listed after *dcpcam* and
   before the person's own, as Omarchy lists its own before the person's.
   They are compiled in, not copied into the themes folder, so a release's
   changes to them reach everyone and the folder holds only what the person
   put there; a theme no longer bundled falls back to the design system's.
   Settings' **Theme** lists them.
-- **Palette files are Omarchy's format**, in camcraft's config folder's
-  `themes/` (`%APPDATA%\camcraft\config	hemes` on Windows,
-  `~/.config/camcraft/themes` on Linux): a `name.toml`, or an Omarchy theme's
+- **Palette files are Omarchy's format**, in dcpcam's config folder's
+  `themes/` (`%APPDATA%\dcpcam\config	hemes` on Windows,
+  `~/.config/dcpcam/themes` on Linux): a `name.toml`, or an Omarchy theme's
   folder dropped in as it is, `name/colors.toml`, light by its `light.mode`
   as Omarchy's are. Only those that read as a palette are listed, and the one
   chosen is watched as Omarchy's file is, so a palette being written is seen
@@ -90,7 +90,7 @@ do there, and on Windows, macOS and other Linux desktops?
    gives nothing there.
 3. **Palette files**: a theme is a palette in Omarchy's `colors.toml` format,
    read by the same code, so an Omarchy theme can be dropped in on any system
-   and one written for camcraft works on Omarchy. Kept in camcraft's config
+   and one written for dcpcam works on Omarchy. Kept in dcpcam's config
    folder, listed under the Theme setting.
 4. **The system's accent, if asked for**: off by default, since amber is the
    system's identity and the spindle's warning colour; where it is on, from

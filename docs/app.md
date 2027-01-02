@@ -1,10 +1,10 @@
 # The desktop app
 
-`camcraft-gui`, on eframe/egui 0.36 with wgpu. Run it with
+`dcpcam-gui`, on eframe/egui 0.36 with wgpu. Run it with
 `bash scripts/run.sh [JOB]...` (`scripts\run.bat` on Windows). Built and looked
 at on Windows and macOS; releases carry builds for Windows and Linux.
 
-It goes through `camcraft-session` for everything that is not drawing: loading,
+It goes through `dcpcam-session` for everything that is not drawing: loading,
 running, checking and posting are the command line's code, so the two cannot
 disagree about what runs.
 
@@ -112,7 +112,7 @@ libraries, the folder last chosen for a setup's programs, and the tool
 library's folder. Save As starts at the
 job's own file, and finding a missing model starts where it was. Models,
 profiles and tool libraries can be picked from *All files* too, and `.STEP` is
-a model as `.step` is. A job saved under a name without `.camcraft` is given
+a model as `.step` is. A job saved under a name without `.dcpcam` is given
 it; if a file already has that name, the dialog did not ask about it, so the
 app asks before replacing it. A job opened from a file named otherwise is saved
 back to that file. On Linux the dialog needs a file chooser portal
@@ -160,7 +160,7 @@ after its name in the tree, and its panel says under its strategy that it has
 not been gone over closely yet, so its program wants checking with extra
 care. It opens, shows, edits, runs and posts as any other; nothing is refused
 and no check fails for it. Which are reviewed is one list in the engine,
-`camcraft_job::REVIEWED`.
+`dcpcam_job::REVIEWED`.
 Every operation that was planned is built.
 
 ## The tree
@@ -587,7 +587,7 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   corners*, *Floor corners*, *Tightest hollow curve* where there is one,
   *Smallest hole*, *Deepest pocket* and *Lowest point*, in the job's unit
   ([decision 0100](decisions/0100-a-models-measures.md)). They are the lines
-  `camcraft job` logs, and [docs/jobs.md](jobs.md#what-a-model-measures)
+  `dcpcam job` logs, and [docs/jobs.md](jobs.md#what-a-model-measures)
   says what each means. They are of the model as its rotation and scale
   turn it, seen from above. A figure estimated from an STL's triangles says
   *about*. The model is measured in the background the first time its
@@ -797,7 +797,7 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   - *Fixtures*, its count the number of fixtures
     ([decision 0080](decisions/0080-fixtures.md)). Its first line says what
     they are: *Fixtures are the clamps, screws, vises and jigs on the table
-    during this setup. camcraft keeps the tool clear of them and fails a
+    during this setup. dcpcam keeps the tool clear of them and fails a
     program that would hit one.* Then a card each: its name, which can be changed,
     and its shape. A box has its size along X and Y and its angle, a
     cylinder its diameter, a model fixture which of the job's models it is,
@@ -942,7 +942,7 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     **Replace…** puts another tool in the job instead of that one
     ([Replacing a tool](#replacing-a-tool)). Where the machine now has another
     tool under the number, and that tool is in the tool library, **Replace with
-    it…** does so with that tool. camcraft never changes a tool by itself.
+    it…** does so with that tool. dcpcam never changes a tool by itself.
   - *Files*: its *Programs*, one file for each setup
     (every operation in one file with the tool changed inside it), one for
     each operation, or one for each tool (a file for each run of operations
@@ -1292,9 +1292,9 @@ name, a sentence or two on what it does, and for many a small sketch with the
 dimension it sets in amber: stepover between two passes, the four heights through
 the stock, a tool's stickout. It covers every panel, the tool library, settings,
 the Display panel, and the dock: Simulate's stops, *At the playhead* and the
-analysis. The text lives in `crates/camcraft-ui/src/help/topics/`, one file per panel,
+analysis. The text lives in `crates/dcpcam-ui/src/help/topics/`, one file per panel,
 with the rules for writing it; the sketches are painted, not pictures, in
-`crates/camcraft-ui/src/help/figures/`. Every form row goes through `widgets::row` or
+`crates/dcpcam-ui/src/help/figures/`. Every form row goes through `widgets::row` or
 `widgets::field_label`, which take a topic, so a field cannot be added without
 its help. Tests hold each topic to 160 characters and each sketch inside its
 frame; the `help_popups` snapshot lays them all out to look over.
@@ -1302,7 +1302,7 @@ frame; the `help_popups` snapshot lays them all out to look over.
 ## Picking in the view
 
 Every model has faces, edges and corners: the file's own B-rep faces for STEP,
-faces found from the triangles for STL (`camcraft_geom::topology`). The view
+faces found from the triangles for STL (`dcpcam_geom::topology`). The view
 picks only while a slot is armed by its button in the panel (**Select in
 view…**); otherwise a click does nothing. Hovering lights what a click would pick,
 and a slot being picked into brings its tab forward. Choosing another tab stops
@@ -1383,7 +1383,7 @@ the part, where an offset of 0 would only touch its walls.
 
 ## Running and checking
 
-A setup is generated by itself, off the window's thread, exactly as `camcraft
+A setup is generated by itself, off the window's thread, exactly as `dcpcam
 job` runs it, from the job as it is on screen, saved or not: as soon as its
 models load, and again as soon as editing it settles, a moment after the last
 change, or longer while a field is still being typed in. What still stands is
@@ -1490,7 +1490,7 @@ or its right-click menu, or **Post all** on NC programs for every one. One that
 cannot be posted says why, in the log, and does not stop the others; where
 several need your word, you are asked about each in turn.
 Each writes the same files, under the same names, into its own folder, as
-`camcraft job --post` does, from its setup's run for its machine, which must be
+`dcpcam job --post` does, from its setup's run for its machine, which must be
 generated and up to date. A
 setup that failed a check is posted
 only after ticking "I know why" and pressing Post anyway. What was written is
@@ -1510,7 +1510,7 @@ where the job recorded writing it and it is still as written. Where a
 program would replace any other file, Post asks first. It names each file
 and says what it is: a program this job has no record of writing (another
 job's, most likely), a file that has changed since this job wrote it, or a
-file camcraft did not write. *Replace and post* writes over them; *Cancel*
+file dcpcam did not write. *Replace and post* writes over them; *Cancel*
 writes nothing, and you can give the program another folder or file name.
 Two older jobs in one folder can meet this, as both may write `Setup-1.nc`. A
 new setup's files are named after the job as well. A file another program of the
@@ -1531,7 +1531,7 @@ from keeps its record. Closing a job that has posted since it was last saved
 says so in the question it asks: closed without saving, it will show its
 programs as changed on disk when it is opened again. A job saved by 0.24.0
 or earlier is asked nothing about its own programs: its next posting takes
-the programs camcraft wrote under its names as its own, and records them.
+the programs dcpcam wrote under its names as its own, and records them.
 
 On a machine with *Post automatically* ticked, each program writes itself as soon
 as its setup has been generated for the machine and passed its checks, and
@@ -1771,7 +1771,7 @@ bottom of each hole for it, the clock running, and the graphs read
 nothing there, as nothing moves. How the simulated stock keeps up is in
 [simulation.md](simulation.md).
 
-Every run in the app reads what each tool meets as it cuts, as `camcraft job
+Every run in the app reads what each tool meets as it cuts, as `dcpcam job
 --chips` does ([jobs.md](jobs.md#the-chip-each-tooth-takes)), and each move
 keeps what the tool did on it
 ([decision 0056](decisions/0056-what-the-tool-did-in-the-app.md)). The
@@ -1991,17 +1991,17 @@ where the program is a file for each tool or each operation, which
 of the files to run after it. **Write the program** writes it into the
 program's folder, named for where it starts: `top-from-02-418.nc` is setup
 `top`'s program from move 418 of its second operation. It is not recorded
-in the job, and posting leaves it alone. A file of that name that camcraft
+in the job, and posting leaves it alone. A file of that name that dcpcam
 did not write is not written over.
 
 ## Tool library
 
 **Tools**, at the right end of the line of job tabs, opens the per-user library, which is saved automatically. It is
 one file, `tools.toml`, in the person's app-data folder
-(`%APPDATA%\camcraft\data` on Windows, `~/.local/share/camcraft` on Linux,
-`~/Library/Application Support/camcraft` on macOS), or in the
+(`%APPDATA%\dcpcam\data` on Windows, `~/.local/share/dcpcam` on Linux,
+`~/Library/Application Support/dcpcam` on macOS), or in the
 [shared folder](#shared-folder) where one is chosen, or wherever
-`CAMCRAFT_TOOL_LIBRARY` points, which is over both. Each computer writes the
+`DCPCAM_TOOL_LIBRARY` points, which is over both. Each computer writes the
 whole file, so the library is never written over a file changed since it was
 read here: the edit stays unsaved, the status line says so, and **Read
 again** takes what the other computer wrote (losing what was not saved). The
@@ -2063,7 +2063,7 @@ one id: the later is read as having none, and the status line says which.
 The **System library** is always there, above the person's own folders:
 twenty-three common inch router bits (up-cut, down-cut and compression spirals,
 O-flutes, ball noses, V-bits and surfacing bits), built into the app
-(`camcraft_session::library::system`). It is read-only and never written to
+(`dcpcam_session::library::system`). It is read-only and never written to
 `tools.toml`. **Copy to my library**, or dragging a bit onto a folder, copies it
 into the person's last folder, to change there.
 Up-cut, down-cut and compression are flat end mills, whose cutting geometry is the
@@ -2138,7 +2138,7 @@ the work offset manager.
 
 **Machines**, at the right end of the line of job tabs, opens the person's
 machines (`machines.toml` beside `tools.toml`, in the app-data folder or the
-[shared folder](#shared-folder), or wherever `CAMCRAFT_MACHINE_LIBRARY`
+[shared folder](#shared-folder), or wherever `DCPCAM_MACHINE_LIBRARY`
 points), which is saved automatically, by the tool
 library's rule: once an edit is finished and every machine checks clean, with
 undo and redo ([decision 0055](decisions/0055-a-library-of-machines.md)).
@@ -2154,7 +2154,7 @@ none is taken for granted, as a program written for another controller can move 
 machine otherwise than it was checked. The same dialog opens from **New
 machine…** wherever a job's machine is chosen, and the job then has the machine
 made. Everything else can be filled in later, or never. *Tool holding*,
-*Spindle* and *Motion* each have a **Start from…**, which copies in what camcraft
+*Spindle* and *Motion* each have a **Start from…**, which copies in what dcpcam
 knows of common spindles and machines, for you to change
 ([decision 0136](decisions/0136-machines-and-their-programs.md)). The one
 selected is edited on the right, on tabs:
@@ -2180,7 +2180,7 @@ selected is edited on the right, on tabs:
   spindle's in place of all this tab says, the collet spindles listed first,
   then the tool changers, each saying on hover what it is
   and where its figures are from. Then a line saying what the nose is (the end of the spindle that
-  reaches down around the tool, and the body above it) and that camcraft
+  reaches down around the tool, and the body above it) and that dcpcam
   checks it never hits the stock or a fixture; then its *Nose sections*.
   For a bit held in the spindle's own collet they run from the face of the
   collet nut up, each a cylinder or a taper, as a tool's holder's sections
@@ -2229,7 +2229,7 @@ machine is edited. Machines are few, so they are in no folders.
 ## What a job follows
 
 A job keeps its own copy of each tool and machine, so its file is complete in
-itself and `camcraft job` runs it with no library. In the app, the copy
+itself and `dcpcam job` runs it with no library. In the app, the copy
 follows the library item it came from
 ([decision 0077](decisions/0077-jobs-follow-their-libraries.md)): whenever
 the item changes in the tool or machine library, once the edit is finished,
@@ -2290,7 +2290,7 @@ time a job uses it.
 ## Shared folder
 
 Settings' **Shared folder** is one folder for what should be the same on
-every computer you use camcraft on: a folder on a shared drive or one a sync
+every computer you use dcpcam on: a folder on a shared drive or one a sync
 service keeps alike, chosen on each computer
 ([decision 0092](decisions/0092-the-shared-folder.md)). It holds:
 
@@ -2307,7 +2307,7 @@ own. With none chosen, everything is kept on this computer, as before.
   has the first one's tools, machines, themes and settings.
 - **A folder without one gets this computer's copy**, and the Log lists what
   was copied. This computer's own copies stay where they were.
-- **Show in folder** opens it, and Settings says which files camcraft keeps
+- **Show in folder** opens it, and Settings says which files dcpcam keeps
   there.
 - **Stop sharing…** gives this computer its own copy of the folder's tools,
   machines and themes, as they are then, and uses that from then on. A file of
@@ -2315,9 +2315,9 @@ own. With none chosen, everything is kept on this computer, as before.
   folder is left as it is. While the folder cannot be reached, this computer
   keeps the copies it is using.
 - **Move to a folder of its own…** is there where the folder has other files
-  too. It moves camcraft's files, and nothing else, to a folder `camcraft` in
+  too. It moves dcpcam's files, and nothing else, to a folder `dcpcam` in
   it. A computer still pointed at the first folder finds them there, if its
-  camcraft is new enough to look, so update the others first.
+  dcpcam is new enough to look, so update the others first.
 - **Nothing is written over a file another computer changed** since it was
   read here. The libraries say so and keep the edit unsaved until **Read
   again**; a setting changed on both computers keeps both changes, this
@@ -2336,9 +2336,9 @@ own. With none chosen, everything is kept on this computer, as before.
 - **Choosing another folder** first saves each library where it is; one with
   an edit that cannot be saved there is not moved, and the Log says why.
 
-`CAMCRAFT_TOOL_LIBRARY` and `CAMCRAFT_MACHINE_LIBRARY` are over the folder:
+`DCPCAM_TOOL_LIBRARY` and `DCPCAM_MACHINE_LIBRARY` are over the folder:
 the library one names stays where it points, and Settings says so. A tool
-library folder chosen in an earlier camcraft becomes the shared folder, and
+library folder chosen in an earlier dcpcam becomes the shared folder, and
 the rest is copied into it as the app starts. The command line reads neither
 library nor these settings ([command line](command-line.md)).
 
@@ -2348,9 +2348,9 @@ Settings' **Theme** chooses the window's colours. *System*, the default,
 follows the desktop's theme on Omarchy: its `colors.toml` is read as the app
 starts and watched, and the window changes with it as soon as the theme is
 switched, a light theme light. Elsewhere *System* is the design system's,
-dark, as *camcraft* is everywhere. Then come the 23 themes Omarchy ships,
+dark, as *dcpcam* is everywhere. Then come the 23 themes Omarchy ships,
 bundled in the app (`assets/themes/`, as Omarchy has them). Last are your
-own: palette files in Omarchy's `colors.toml` format, kept in camcraft's
+own: palette files in Omarchy's `colors.toml` format, kept in dcpcam's
 themes folder (**Themes folder** opens it; it is the shared folder's
 `themes` where one is chosen), a `name.toml`, or an Omarchy
 theme's folder dropped in as it is. The one chosen is watched too.
@@ -2363,8 +2363,8 @@ follow the OS's light or dark, is planned
 
 ## Design system
 
-The claude.ai/design project "CamCraft Design System" is copied whole into
-`crates/camcraft-ui/design/system/`. `theme.rs`, in that crate, mirrors its tokens, and tests hold
+The claude.ai/design project "dcpcam Design System" is copied whole into
+`crates/dcpcam-ui/design/system/`. `theme.rs`, in that crate, mirrors its tokens, and tests hold
 them to the CSS; `theme::apply` gives every window its graphite surfaces,
 hairlines, 2 px corners, amber selection, and IBM Plex Sans and Fira Code, bundled
 with a cut of Lucide for icons (`assets/fonts/`). `widgets.rs` has the components
@@ -2388,7 +2388,7 @@ state side by side.
 ## Seeing the real UI without a screen
 
 ```sh
-cargo test --release -p camcraft-gui --features ui-snapshots -- --ignored
+cargo test --release -p dcpcam-gui --features ui-snapshots -- --ignored
 ```
 
 writes PNGs of the real UI to `target/ui-snapshots/`: the main window after a run,
@@ -2400,8 +2400,8 @@ the tool does under the playhead with the path coloured by each measure
 `docs/images/app-light.png` is the same picture on the Catppuccin Latte
 theme, its `readme_block_finish_light.png`, for a light page.
 
-The tests that click and type in the shared fields are `camcraft-ui`'s and need the
-same feature: `cargo test -p camcraft-ui --features ui-snapshots`.
+The tests that click and type in the shared fields are `dcpcam-ui`'s and need the
+same feature: `cargo test -p dcpcam-ui --features ui-snapshots`.
 
 The harness draws on the computer's graphics card, as the app's window does,
 and in software only where it has none: the pictures are for looking at, not

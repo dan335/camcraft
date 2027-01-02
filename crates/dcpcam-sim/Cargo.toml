@@ -1,0 +1,19 @@
+[package]
+name        = "dcpcam-sim"
+description = "Material removal simulation for dcpcam: the stock updater and the gouge oracle."
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+authors.workspace      = true
+
+[dependencies]
+dcpcam-geom.workspace = true
+glam.workspace          = true
+rayon.workspace         = true
+thiserror.workspace     = true
+dcpcam-workspace-hack.workspace = true
+
+[lints]
+workspace = true

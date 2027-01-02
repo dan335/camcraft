@@ -138,13 +138,13 @@ searches that stopped at their bound: the places where its grounds end
 
 **In the app** it is *3D spiral*, after Scallop. Its *Passes* has the
 *Maximum stepover*, climb or conventional and middle out or outside in, and
-its *Geometry* the boundary and no surfaces. `camcraft post --strategy
+its *Geometry* the boundary and no surfaces. `dcpcam post --strategy
 3d-spiral` posts one alone.
 
 ## What was measured
 
 On a user's bowl, the one that asked for it, against today's Scallop of the
-same job; on `ops_3d` and on a made-up dish, against nothing but camcraft's
+same job; on `ops_3d` and on a made-up dish, against nothing but dcpcam's
 own runs.
 
 | | Scallop | 3D spiral |
@@ -157,7 +157,7 @@ own runs.
 | A user's bowl: time to work it out, ten threads | 35 s | 56 s |
 | `ops_3d`: length fed | | 69% more |
 
-The model is camcraft's own, of how the user's controller plans its feed
+The model is dcpcam's own, of how the user's controller plans its feed
 along a program; that controller's own rule is not published, so the two
 times and counts are a model's, not a machine's. On the bowl the spiral is
 longer because its turns close up where a band narrows and it fills the
@@ -317,10 +317,10 @@ difference no job had met.
 
 ## Tests
 
-`camcraft_geom::intrinsic`: a fan of slivers and a folded mesh end
+`dcpcam_geom::intrinsic`: a fan of slivers and a folded mesh end
 Delaunay with their area, flips on a flat mesh keep true lengths, a fixed
 edge is not flipped, triangles that do not close are mollified, the same
-input gives the same output. `camcraft_geom::spiral_blend`: on a flat ring the
+input gives the same output. `dcpcam_geom::spiral_blend`: on a flat ring the
 blend is the logarithm and on a flat disc the paraboloid; a ring's blend
 has no peak or saddle, and the count finds what is known; turns on a flat
 ring a stepover apart landing on its far border, and on a disc closing in
@@ -346,7 +346,7 @@ between them a retract; and
 `fixtures/stl/dish.stl` the same bowl, byte for byte. The session's checks:
 two whole spirals are no spiral in pieces (CC230), and the second's finding
 names it. The held job
-`fixtures/jobs/dish.camcraft` roughs that dish and finishes it with a 3D
+`fixtures/jobs/dish.dcpcam` roughs that dish and finishes it with a 3D
 spiral, its programs held to their hashes on Windows and Linux; the session
 test `a_new_3d_spiral` holds its figures on `ops_3d` and its CC227.
 
@@ -483,7 +483,7 @@ stepover. The held programs, whose stocks have a margin, did not move.
 
 Tests: `run::tests_spiral_3d`, the round hollow with its floor and the oval
 without, each one spiral ending on the Bottom beside the block;
-`camcraft_geom::spiral_blend`, two discs touching at a vertex, one band,
+`dcpcam_geom::spiral_blend`, two discs touching at a vertex, one band,
 refused as pinched there, either alone a disc.
 
 ## Turns from the blend's slope (2026-12-21)

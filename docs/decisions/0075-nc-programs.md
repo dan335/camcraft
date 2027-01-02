@@ -107,16 +107,16 @@ entry, the work offset, the file name and the operations it takes; of the
 job, the tolerance, the setup with its operations up to the last one written
 (each one before it cuts the material it cuts; none after changes it), the
 tools those operations name, the stocks it starts from, and each model by its
-file's content, not its path or date, a box by its size. Not the camcraft
+file's content, not its path or date, a box by its size. Not the dcpcam
 that wrote it. It is recorded as `posted` when the files are written by the
-NC program itself: `camcraft job --post` records it in the job file it read.
+NC program itself: `dcpcam job --post` records it in the job file it read.
 An NC program is current when every setup it writes has the fingerprint
 recorded, out of date when any differs, and not output when none is recorded;
 this needs no run, so it is known as soon as a job is read. It is the same on
 every system and in every session for the same job and files: a test holds
 one fingerprint to its value.
 
-**The command line.** `camcraft job` runs what the NC programs ask. `--post`
+**The command line.** `dcpcam job` runs what the NC programs ask. `--post`
 writes each NC program into its own folder and records what it wrote;
 `--out DIR` writes them all into one folder instead and records nothing;
 `--output NAME` keeps to one NC program; `--setup`, `--profile` and `--force`
@@ -165,7 +165,7 @@ profile file is read by the worker when an NC program first names it (as the
 job opens, or the post is set to a file, which reads it again), and as part
 of posting; never polled. What is recorded when an NC program is posted is
 of what its programs were made from: each model as it was loaded, the profile
-as it was read to render them; `camcraft job --post` records the models as it
+as it was read to render them; `dcpcam job --post` records the models as it
 loaded them too. A model not loaded yet, or that failed to load, leaves its
 NC programs' standing not known: a hollow dot in the faint text colour,
 saying which model, never green, and never posted by itself. So a model file
@@ -186,7 +186,7 @@ menu's Post… and Post all…, and the folder asked for each time are gone: wha
 they edited and did is the NC program's.
 
 **Posting from the app** writes an NC program's files into its own folder
-and records `posted` in the job, as `camcraft job --post` does. That changes
+and records `posted` in the job, as `dcpcam job --post` does. That changes
 the job, which then wants saving, but it is no edit to undo: it is recorded in
 the jobs kept to undo and redo to as well, so undoing an edit made after it
 comes back to green, and no result goes out of date (what a run is made from
@@ -260,7 +260,7 @@ the rest of the tool clear of the material (a machine's spindle nose is the
 rest of a tool with no holder of its own) or adaptive clearing feeds from the
 cut; anywhere else only what is read of the moves differs: what the shank,
 holder and nose meet (CC108, CC216, CC217), the times on the machine, the
-chips. The engine says which (`camcraft_core::run::machine_shapes`, beside
+chips. The engine says which (`dcpcam_core::run::machine_shapes`, beside
 the code that reads the machine, which reads it for the moves only through
 it; a test fails where the machine is read anywhere else in the run). A
 setup's run for a second machine takes from a run for the first every

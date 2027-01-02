@@ -4,9 +4,9 @@
   programs recorded for it, and which of them are the same as Windows's.
 
 .DESCRIPTION
-  The golden test (crates/camcraft-session/src/golden.rs) posts the example jobs
+  The golden test (crates/dcpcam-session/src/golden.rs) posts the example jobs
   on eight threads and holds every program to the SHA-256 recorded for it from
-  one thread and eight agreeing, for each platform in crates/camcraft-session/golden/<platform>/: the
+  one thread and eight agreeing, for each platform in crates/dcpcam-session/golden/<platform>/: the
   maths libraries of Windows and Linux round some functions differently in their
   last bit, which moves some programs (decision 0043).
 
@@ -38,18 +38,18 @@ param(
     [string]$Distro = 'Ubuntu',
     # The folder in the distribution's home that holds the copy and its build.
     [ValidatePattern('^[A-Za-z0-9._-]+$')]
-    [string]$Folder = 'camcraft-determinism'
+    [string]$Folder = 'dcpcam-determinism'
 )
 
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
-$golden = 'crates/camcraft-session/golden'
+$golden = 'crates/dcpcam-session/golden'
 
 # The files as they stand, committed or not: every one git tracks or would
 # track, none it ignores, and none deleted.
-$tar = Join-Path ([IO.Path]::GetTempPath()) "camcraft-golden-$PID.tar"
-$list = Join-Path ([IO.Path]::GetTempPath()) "camcraft-golden-$PID.txt"
-$script = Join-Path ([IO.Path]::GetTempPath()) "camcraft-golden-$PID.sh"
+$tar = Join-Path ([IO.Path]::GetTempPath()) "dcpcam-golden-$PID.tar"
+$list = Join-Path ([IO.Path]::GetTempPath()) "dcpcam-golden-$PID.txt"
+$script = Join-Path ([IO.Path]::GetTempPath()) "dcpcam-golden-$PID.sh"
 git ls-files --cached --others --exclude-standard |
     Sort-Object -Unique |
     Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
@@ -81,7 +81,7 @@ echo "checking on $(uname -sr)"
 CARGO_TARGET_DIR="$home/target" nice -n 19 bash scripts/golden.sh $record
 status=$?
 if [ "$status" -eq 0 ] && [ -n "$record" ]; then
-  mkdir -p "$back" && cp crates/camcraft-session/golden/linux/*.{sha256,met} "$back/"
+  mkdir -p "$back" && cp crates/dcpcam-session/golden/linux/*.{sha256,met} "$back/"
 fi
 exit "$status"
 '@ -replace "`r", '' | Set-Content -NoNewline -Encoding utf8NoBOM $script

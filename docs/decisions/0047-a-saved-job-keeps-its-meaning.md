@@ -10,7 +10,7 @@ job, about 250 settings in all, and a job written by hand leaves defaults out
 on purpose, which is how a short job stays short. So the day a default
 changed, every job saved before would have meant something else and cut
 differently, with nothing in the file or the program to say so. And no job
-said which camcraft had written it. How does a saved job keep what it meant?
+said which dcpcam had written it. How does a saved job keep what it meant?
 
 ## What was decided
 
@@ -20,7 +20,7 @@ are part of the format.
 
 ### The defaults of a format are recorded and held
 
-`crates/camcraft-core/job-defaults/version-1.txt` is format 1's defaults: for
+`crates/dcpcam-core/job-defaults/version-1.txt` is format 1's defaults: for
 each kind of thing a file holds, the least a file may say of it, and what that
 reads as, every field of it. `job::defaults::the_defaults_are_the_formats`
 builds the same record from the code and fails where they differ. Its message
@@ -30,7 +30,7 @@ than files did without it) takes `JOB_VERSION` up by one, adds the step from
 the old format to the new (below) and records the new format's defaults,
 leaving the old record as it is; a setting added whose default cuts exactly as
 files did without it is recorded again under the same format, and the commit
-says why. `CAMCRAFT_RECORD_DEFAULTS=1 cargo test -p camcraft-core --lib
+says why. `DCPCAM_RECORD_DEFAULTS=1 cargo test -p dcpcam-core --lib
 job::defaults` records it.
 
 How the defaults are found matters more than where they are kept: the record
@@ -68,10 +68,10 @@ given as an empty table means what leaving it out does: they do.
 
 ### A file is read by format, a step at a time
 
-Reading a job (`camcraft_session::parse_job_file`) parses its TOML, then
+Reading a job (`dcpcam_session::parse_job_file`) parses its TOML, then
 `job::migrate::migrate` reads its version: one newer than this build's is
 refused, naming both (`the job is format 2, newer than this build's, format 1:
-it was saved by a later camcraft; open it with a newer camcraft`); one older is
+it was saved by a later dcpcam; open it with a newer dcpcam`); one older is
 taken through every step from its format to this build's, each a function from
 the TOML of format N to the same file as N + 1 says it, each setting `version`
 to the format it reads the file as; then it is read as a job. A file of this
@@ -92,7 +92,7 @@ only where each applies, a file of the newest left alone, one newer refused, a
 failing step refused; in the session, a made-up format 0 read as format 1 and
 then saved and read again as the same job.
 
-A file read from an older format is not changed on disk. `camcraft job` and
+A file read from an older format is not changed on disk. `dcpcam job` and
 `compare` warn that it was, and from which format, and the app puts the same
 in the job's log; saving it writes it in this build's format.
 
@@ -106,7 +106,7 @@ written_by = "camcraft 0.11.0"
 ```
 
 `job_text`, which every save goes through, writes this build
-(`camcraft_session::BUILD`) whatever the job held. A file only read keeps the
+(`dcpcam_session::BUILD`) whatever the job held. A file only read keeps the
 one it has; one written by hand leaves it out, as the examples and fixtures do,
 which is why it is a key the app writes and not a header comment: a comment
 would not survive reading, and the line had to sit where a hand-written file
@@ -114,13 +114,13 @@ can do without it. Nothing reads it for meaning, and no file is refused over
 it, whatever it says. In memory it is `Job::written_by`, a `WrittenBy` equal
 to every other, so two jobs that differ only in who saved them are the same
 job: undo, a document's unsaved changes and what a run is kept for take no
-notice of it. The app's log and `camcraft job` say who saved a file where it
+notice of it. The app's log and `dcpcam job` say who saved a file where it
 says.
 
 ### A build is named, and its programs say so
 
 Added after the rest, on the owner's word. A build is named once, as it is
-compiled, by `camcraft-session`'s build script (`build.rs`, its naming in
+compiled, by `dcpcam-session`'s build script (`build.rs`, its naming in
 `src/build_name.rs`, tested there without git): the version and the first seven
 hex digits of the commit built, `0.11.1+a1b2c3d`, with `.dirty` after them
 where tracked files differ from that commit, `0.11.1+a1b2c3d.dirty`; the
@@ -129,14 +129,14 @@ source archive. A release is named the same way, by its commit. The script
 runs again when `HEAD` moves (a commit, a checkout, a reset), when the index
 changes and when a tracked file does, and never fails the build.
 
-`camcraft_session::BUILD` is `camcraft <that name>`, so a saved job's
-`written_by` carries it, and `camcraft --version` says it. Every built-in
+`dcpcam_session::BUILD` is `dcpcam <that name>`, so a saved job's
+`written_by` carries it, and `dcpcam --version` says it. Every built-in
 post's header names it on its second line, `(camcraft 0.11.1+a1b2c3d)`, from
-`{build}` in the profile's `header`, which `camcraft_post::render` fills from
+`{build}` in the profile's `header`, which `dcpcam_post::render` fills from
 the name its caller gives, as it fills `{name}`: the post crate knows nothing of
 how a build is named. The Centroid profiles' comments hold no `+`, so there the
 line reads `(CAMCRAFT 0.11.1 A1B2C3D)`. A job and its programs name the same
-build. The line replaced `(generated by camcraft -- verify before running)`.
+build. The line replaced `(generated by dcpcam -- verify before running)`.
 
 The checksums leave the name out. The golden tests
 ([0043](0043-same-programs-on-any-core-count.md)) hash each program with the
@@ -154,7 +154,7 @@ file's format. The app still writes a setting only when it is not its default.
 ## What did not change
 
 No job's meaning and no program. The four jobs kept in the repository (the
-two examples, `fixtures/jobs/ops-3d.camcraft` and `fixtures/jobs/passes.camcraft`)
+two examples, `fixtures/jobs/ops-3d.dcpcam` and `fixtures/jobs/passes.dcpcam`)
 were read and saved with the build before this and with this one: each reads
 as the same job, every setting printed the same, and each saves to the same
 text but for the one new line. A test holds it from now on

@@ -7,7 +7,7 @@ between (CC112, [What each check can see](#what-each-check-can-see)).
 
 ## The stock
 
-The stock (`camcraft_sim::stock::Stock`) is the top of every column, a height
+The stock (`dcpcam_sim::stock::Stock`) is the top of every column, a height
 field seen from above, and what lies beneath the tops (`Under`): for each column a
 bottom, and any voids between it and the top. A cutter from above takes stock
 only from the top of a column, so a run never changes what lies beneath: it is
@@ -24,7 +24,7 @@ along a side, seen from its end, a void. The simulator builds such a start
 (`Stock::carried`): the later setup's own fresh blocks, less what each earlier
 setup removed at each of its places, from its own grid, turned from that
 place's frame into the frame of the place here that continues it
-(`camcraft_engine::setup::frame::between`), and only where the earlier blocks truly are.
+(`dcpcam_engine::setup::frame::between`), and only where the earlier blocks truly are.
 The blocks stand on their own bottoms: the floor, a millimetre under them so
 that a cut through reads as through, holds no stock in a carried start, and
 is only the height a column's top falls to when nothing is left in it, so from
@@ -41,7 +41,7 @@ first place is turned here; with several places, the others are read between
 its columns, the stock kept wherever any column had it.
 
 A run builds one for a setup that starts from what others left (`starts_from`,
-`camcraft_engine::run::run_prepared_from`), from the last keyframe each of them ended with,
+`dcpcam_engine::run::run_prepared_from`), from the last keyframe each of them ended with,
 its places and its blocks (`SetupResult::left`), the grid laid on that of the
 setup it names. It is built once for the same stock left and kept with the
 setup as made ready (`Prepared`), so a run again from it as made ready starts from the
@@ -73,13 +73,13 @@ something lies beneath, so those questions are asked of the columns' pieces
 (`Stock::above`, `Stock::tops_within`): the depth the reading takes the chip from,
 the skin left on the part, the stock a pocket clearing level and an adaptive
 level clear in a setup that starts from what others left, and the volumes
-`camcraft compare` and the held programs' figures count. Each asks once, outside
+`dcpcam compare` and the held programs' figures count. Each asks once, outside
 its loops, whether anything lies beneath, and where nothing does it is the code it
 always was ([decision 0079](decisions/0079-material-beneath-the-top.md), stage 6).
 
 ### Resolution
 
-The grid follows the job (`camcraft_engine::run::sim_pitch`): fine enough that the setup's
+The grid follows the job (`dcpcam_engine::run::sim_pitch`): fine enough that the setup's
 narrowest tool cuts a slot 8 cells wide, never coarser than tolerance × 8, finer
 still to spend 2 million cells on a small stock, and never more than 64 million
 cells (`MAX_SIM_CELLS`), never finer than 0.02 mm. So:
@@ -191,7 +191,7 @@ the regression figures read.
 
 ### Memory
 
-The stock after each operation is kept packed (`camcraft_sim::stock::PackedStock`: runs of equal
+The stock after each operation is kept packed (`dcpcam_sim::stock::PackedStock`: runs of equal
 heights, and machined stock is mostly flat, and what lies beneath them, when
 anything does, shared rather than copied) and shared by the run and its
 playback; the part surface is shared too. A full sheet at the 64 million cell cap:
@@ -205,7 +205,7 @@ next. The clock, the paths drawn, the cutter (part-way along its move) and the
 stock all come from it, turned into a replay position.
 
 **The UI thread never sweeps.** Each setup being played has a thread that owns a
-`camcraft_engine::run::replay::Live` stock. The UI sends the playhead when it moves; the
+`dcpcam_engine::run::replay::Live` stock. The UI sends the playhead when it moves; the
 thread works only on the newest, 12 ms at a time, and sends back the cells that
 changed, recoloured. The viewport uploads only that rectangle. "cutting…" beside
 the clock means the stock is still catching up.
@@ -234,8 +234,8 @@ the cells cut are shaded with the cut, so a fresh cut never shows the shade of
 the surface taken away; the cells round them, whose horizon the cut changed, in
 short slices when there is time.
 
-Measured (`cargo test --release -p camcraft-gui -- --ignored keeps_up --nocapture`,
-with `CAMCRAFT_SHEET_JOB` naming a sheet job for the third), the thread's work a
+Measured (`cargo test --release -p dcpcam-gui -- --ignored keeps_up --nocapture`,
+with `DCPCAM_SHEET_JOB` naming a sheet job for the third), the thread's work a
 frame at 1,000×, and the worst rewind after the idle sweep:
 
 | Job         | Work a frame | Worst rewind |
@@ -262,7 +262,7 @@ part and its stock together and can always zoom out to all the stock.
 **What lies beneath the tops is drawn too.** A stock carried from an earlier
 setup (decision 0079) has, under the top of a column, a bottom above the floor
 and voids. It never changes during a run, so it is laid out once
-(`camcraft_view::stock::beneath`), in the same tiles, beside each tile's tops: the bottoms
+(`dcpcam_view::stock::beneath`), in the same tiles, beside each tile's tops: the bottoms
 with a pyramid of their minima, and each column's two lowest voids with a
 pyramid of the voids every column of a square holds. A ray passes a square in
 one step where, across it, it stays over the highest top, under the lowest

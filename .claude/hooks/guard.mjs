@@ -1,7 +1,7 @@
 // A PreToolUse hook for shell commands: the rules of CLAUDE.md that must hold
 // every time, enforced rather than asked for.
 //
-//   1. Nothing launches the app (`camcraft-gui`): it opens a window on the
+//   1. Nothing launches the app (`dcpcam-gui`): it opens a window on the
 //      owner's desk. Building it and running its headless tests are fine.
 //   2. An agent in a worktree (a working directory under `.claude/worktrees/`)
 //      never pushes, never commits on `main`, and never points git at another
@@ -32,14 +32,14 @@ function deny(reason) {
 
 // The app as the program run: first in a command, or after a separator, the
 // call operator or a word that starts a program; or `cargo run` of it. A path
-// that only passes through its folder (`crates/camcraft-gui/src/...`) and a
-// cargo `-p camcraft-gui` are not launches.
+// that only passes through its folder (`crates/dcpcam-gui/src/...`) and a
+// cargo `-p dcpcam-gui` are not launches.
 const STARTS = String.raw`(?:^|[;&|\n(]|\b(?:Start-Process|saps|start|Invoke-Item|ii|exec|nohup)\s+(?:-FilePath\s+)?)`;
-const APP = String.raw`\s*&?\s*["']?(?:[^\s"';|&]*[\\/])?camcraft-gui(?:\.exe)?(?![\w.-]|\s*[\\/])`;
+const APP = String.raw`\s*&?\s*["']?(?:[^\s"';|&]*[\\/])?dcpcam-gui(?:\.exe)?(?![\w.-]|\s*[\\/])`;
 const launches = new RegExp(STARTS + APP, 'im').test(command)
-  || /\bcargo\s+run\b[^;|&\n]*\bcamcraft-gui\b/i.test(command);
+  || /\bcargo\s+run\b[^;|&\n]*\bdcpcam-gui\b/i.test(command);
 if (launches) {
-  deny('CLAUDE.md: never launch the app (camcraft-gui). Its tests and UI snapshots run headless.');
+  deny('CLAUDE.md: never launch the app (dcpcam-gui). Its tests and UI snapshots run headless.');
 }
 
 // The worktree this command runs in, if it runs in one: its root, with

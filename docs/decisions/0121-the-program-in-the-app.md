@@ -39,7 +39,7 @@ app show the program, and tie its lines to the path?
    job the run was made from, so the text is what the simulation shows.
 3. **Each line knows its move.** Lowering a path into instructions records,
    beside each, the moves of which operation it comes from
-   (`camcraft_post::op::Source`, `lower_traced`), and the renderer records
+   (`dcpcam_post::op::Source`, `lower_traced`), and the renderer records
    one for each line it writes (`render_traced`): none for the header, the
    footer, a tool change, the spindle, a retract between operations or a
    pause. A canned cycle's line drills a hole of several moves, and its
@@ -108,15 +108,15 @@ app show the program, and tie its lines to the path?
 
 ## Where it is
 
-- `crates/camcraft-post/src/op.rs`: `Source`, `lower_traced`, `Drilled`'s
+- `crates/dcpcam-post/src/op.rs`: `Source`, `lower_traced`, `Drilled`'s
   `first` and `last`.
-- `crates/camcraft-post/src/render.rs`: `render_traced`.
-- `crates/camcraft-post/src/readback.rs`: `check_traced`, `Does`, what the
+- `crates/dcpcam-post/src/render.rs`: `render_traced`.
+- `crates/dcpcam-post/src/readback.rs`: `check_traced`, `Does`, what the
   checker holds each line to.
-- `crates/camcraft-session/src/post.rs`: `program_traced`,
+- `crates/dcpcam-session/src/post.rs`: `program_traced`,
   `setup_program_traced`, `listing`, `Listing`, `Listed`; posting checks
   every program's sources.
-- `crates/camcraft-gui/src/playback/program.rs`: the tab, its rows and how
+- `crates/dcpcam-gui/src/playback/program.rs`: the tab, its rows and how
   it follows the playhead; `crate::dock` puts it in the dock;
   `Request::List` posts it in the worker.
 

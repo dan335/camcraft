@@ -14,7 +14,7 @@
 ## Question
 
 On `ops_3d` with faces avoided ([decision 0033](0033-surface-groups.md)),
-much of what camcraft's Parallel, Scallop and Spiral fed was ramps, and
+much of what dcpcam's Parallel, Scallop and Spiral fed was ramps, and
 Scallop and Spiral lifted dozens of times, with no groups at all as much as
 with them. Its Flat ramped along every ring. Where did the feed and the lifts
 come from, and what should a finish over the part do into a pass and between
@@ -23,7 +23,7 @@ its pieces?
 ## What was found
 
 Each job roughs the part with a new adaptive clearing and a 6 mm flat, leaving
-half a millimetre, then makes one new finish. camcraft before:
+half a millimetre, then makes one new finish. dcpcam before:
 
 | Program                 | Lifts | Fed (mm) | of which ramps |
 |-------------------------|------:|---------:|---------------:|
@@ -44,13 +44,13 @@ half a millimetre, then makes one new finish. camcraft before:
 Fed is everything at a feed, ramps included; a lift is a rapid straight up.
 Two causes:
 
-- **Entries.** camcraft ramped at 2° into every pass that started in
+- **Entries.** dcpcam ramped at 2° into every pass that started in
   material, from the safe distance above the highest material anywhere under
   the tool along the pass, so beside an avoided dome it came down several
   millimetres along each piece, back and forth along the short ones. Flat
   ramped along every ring. Pencil, Project and Morph had no ramp: each comes
   down onto the top of a vertical lead a tenth of the tool.
-- **Order and direction.** camcraft's Scallop, Spiral, Radial and Morphed
+- **Order and direction.** dcpcam's Scallop, Spiral, Radial and Morphed
   Spiral were not reordered at all, and cut every piece the way it was laid.
   Where a lap is cut by the boundary, by the steep ground left to the rings
   round the walls ([decision 0014](0014-walls-for-every-finish-over-the-part.md))
@@ -122,7 +122,7 @@ came (decision 0011), as patterns cut in the order laid out.
   part: with only the floor machined, Parallel fed 1,012 mm where it feeds
   1,006 coming straight down; every Project fed half a percent further; with
   no groups, nothing changed. The arc goes back a tenth of the tool from where
-  the pass starts, and down through what stands there, which camcraft's passes
+  the pass starts, and down through what stands there, which dcpcam's passes
   stop short of beside a face avoided: it takes what the roughing left over
   the fillets beside the floor.
 - **The order laid**, outside in or inside out. It stays a setting; taken the
@@ -152,7 +152,7 @@ Nothing is ramped onto. Spiral feeds a third as far as it did, Scallop with
 only the floor machined a tenth. Pencil, Project, Morph, Contour and Ramp are
 as they were. Radial and Morphed Spiral are not on `ops_3d`; on a synthetic
 part cut into short pieces by faces avoided, each lifts for fewer than half
-its pieces and ramps onto none (`crates/camcraft-core/src/run/tests_surfaces.rs`).
+its pieces and ramps onto none (`crates/dcpcam-core/src/run/tests_surfaces.rs`).
 
 Taken in the nearest order and from either end, the pieces are joined by
 other links, which stay down over the part where the tool lifted before, take

@@ -1,4 +1,4 @@
-# cargo-about: the licences camcraft's executables may ship under. Each release's
+# cargo-about: the licences dcpcam's executables may ship under. Each release's
 # THIRD-PARTY-LICENSES.txt lists every crate built into them under one of these,
 # with the licence's text as the crate ships it (scripts/release/README.md).
 accepted = [

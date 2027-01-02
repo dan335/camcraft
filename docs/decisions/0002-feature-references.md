@@ -15,7 +15,7 @@ older build does with a job that holds picks.
 
 ## Where features come from
 
-A model is now a `Body`: its mesh and its `Topology` (`camcraft_geom::topology`).
+A model is now a `Body`: its mesh and its `Topology` (`dcpcam_geom::topology`).
 The topology is a face label per triangle; edges and corners are derived from the
 labels the same way for every source.
 
@@ -57,7 +57,7 @@ at = [30.2, 14.0, 12.7]
 
 `at` is a point on the feature, in the model's own coordinates: where the person
 clicked. **It is what the pick is.** `index` is only a quick way to it.
-`camcraft_core::setup::features` finds a pick in this order:
+`dcpcam_core::setup::features` finds a pick in this order:
 
 1. By number, if that feature still passes through `at`.
 2. By position: the feature of that kind through `at`. An edge must be the only one
@@ -111,7 +111,7 @@ picked faces, it would machine the whole part. So:
   misreading it.
 
 *Superseded 2026-09-27:* job versioning was removed. There is one format and no
-backwards compatibility while camcraft is in very early development
+backwards compatibility while dcpcam is in very early development
 (`docs/jobs.md`, Format).
 
 ## Consequences

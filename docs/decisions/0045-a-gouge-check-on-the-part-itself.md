@@ -79,7 +79,7 @@ a sample:
 It ends at rounding, and nothing is undecided: the halving of a stretch and its
 limit, the warning for what was still undecided after it, and the promise that
 nothing more than two slacks in is missed are gone. The condition is a convex
-tool, which camcraft's all are: a bullnose, of which a flat and a ball mill are
+tool, which dcpcam's all are: a bullnose, of which a flat and a ball mill are
 two, and a cone, grown by stock to leave or shrunk by the slack alike. An arc's
 `g` is not concave, so an arc is walked as chords each within a quarter of the
 slack of it, point for point, and the chords asked with the tool shrunk by
@@ -165,7 +165,7 @@ piece asked whole as well as at its looks.
 
 **What it costs.** Asked exactly, the question costs a fraction of what the
 sampled check did, which made `ops_3d`'s Parallel finish 13.6 s from 10.0 s.
-In release, the check included, against camcraft before it: `ops_3d`'s
+In release, the check included, against dcpcam before it: `ops_3d`'s
 Parallel finish 10.0 s then and 10.3 s now, its Spiral 10.7 and 11.2, a
 Parallel avoiding the dome 11.7 and 11.8, one leaving stock 9.6 and 10.0; the
 rail jig's finish 4.4 and 4.8, its 310 082-move rough 9.1 and 9.6; the hinge
@@ -233,7 +233,7 @@ within the spread of the runs.
 - Once CC112 has run on real jobs for a while, CC107 could stop failing a
   program and only show the material.
 - A tool that is not convex, wider above than below somewhere, would need its
-  drop split into convex pieces before this answer holds for it; camcraft has
+  drop split into convex pieces before this answer holds for it; dcpcam has
   none.
 
 ## Later (2026-11-23)
@@ -285,26 +285,26 @@ no program changes, and every check passes as before:
 
 | job | columns left, and the most, before | after |
 |---|---:|---:|
-| `fixtures/jobs/dish.camcraft` | 3,531, the most 1.76 mm | 3,113, 1.71 mm |
-| `fixtures/jobs/grain.camcraft` | 4,566, 1.57 mm | 4,158, 1.51 mm |
-| `fixtures/jobs/ops-3d.camcraft` | 7,283, 8.18 mm | 6,660, 8.18 mm |
-| `fixtures/jobs/passes.camcraft`, block | 184,115, 12.00 mm | 182,914, 12.00 mm |
-| `fixtures/jobs/passes.camcraft`, plate | 477,604, 10.00 mm | 470,513, 10.00 mm |
-| `fixtures/jobs/passes.camcraft`, pocket | 7,570, 8.18 mm | 6,660, 8.18 mm |
-| `fixtures/jobs/slotted.camcraft` | 22,054, 8.00 mm | 18,642, 8.00 mm |
-| `examples/rail-jig.camcraft` | 12,954, 46.87 mm | 10,242, 46.62 mm |
-| `examples/sheet.camcraft` | 93,882, 8.00 mm | 90,180, 8.00 mm |
+| `fixtures/jobs/dish.dcpcam` | 3,531, the most 1.76 mm | 3,113, 1.71 mm |
+| `fixtures/jobs/grain.dcpcam` | 4,566, 1.57 mm | 4,158, 1.51 mm |
+| `fixtures/jobs/ops-3d.dcpcam` | 7,283, 8.18 mm | 6,660, 8.18 mm |
+| `fixtures/jobs/passes.dcpcam`, block | 184,115, 12.00 mm | 182,914, 12.00 mm |
+| `fixtures/jobs/passes.dcpcam`, plate | 477,604, 10.00 mm | 470,513, 10.00 mm |
+| `fixtures/jobs/passes.dcpcam`, pocket | 7,570, 8.18 mm | 6,660, 8.18 mm |
+| `fixtures/jobs/slotted.dcpcam` | 22,054, 8.00 mm | 18,642, 8.00 mm |
+| `examples/rail-jig.dcpcam` | 12,954, 46.87 mm | 10,242, 46.62 mm |
+| `examples/sheet.dcpcam` | 93,882, 8.00 mm | 90,180, 8.00 mm |
 | a user's bowl, one copy | 23, 4.04 mm | none |
 | a user's bowl, two copies | 51, 6.30 mm | none |
 
-The regression figures (`camcraft-session`'s `regression`), which judge the
+The regression figures (`dcpcam-session`'s `regression`), which judge the
 material after each operation by the check's own lookup, are recorded anew:
 of their records 48, in 37 tests, moved, each only in the material left above
 the part, which falls by 0.6% to 5.7%, and one also in the most left anywhere
 (a new 3D spiral on `ops_3d`, 8.1805 mm to 8.1794); their lifts, lengths fed
 and lowest points are as they were.
 
-Tests: in `camcraft_sim::stock`, a column straddling the sharp top of an 88°
+Tests: in `dcpcam_sim::stock`, a column straddling the sharp top of an 88°
 wall is leftover by the column alone and not across, and material 2 mm above
 that rim there is counted as 2 mm; an island on a flat, a band over a 30°
 slope and a ridge beside the steep wall wider than the reach are counted as by
