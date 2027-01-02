@@ -295,7 +295,7 @@ pub fn pocket_clearing(
                 if reachable.is_empty() || material.is_empty() {
                     return Ok(None);
                 }
-                clear_level(sweep, reachable, &material, z, arc, params).map(Some)
+                clear_level(sweep, reachable, &material, z, (radius, arc), params).map(Some)
             })
         })
         .collect();
@@ -392,7 +392,7 @@ fn clear_level(
     reachable: &Region,
     material: &Region,
     z: f64,
-    arc: f64,
+    (radius, arc): (f64, f64),
     params: &ClearingParams,
 ) -> Result<Level, StrategyError> {
     let mut level = Level {
@@ -413,6 +413,7 @@ fn clear_level(
         let children_first = has_walls(&piece, sweep, params.stepover.max(1.0))?;
         let rings = Concentric {
             stepover: params.stepover,
+            radius,
             arc,
             min_length: params.min_ring_length,
             kept_on_right: params.kept_on_right,
@@ -431,6 +432,8 @@ fn clear_level(
 pub(crate) struct Concentric {
     /// Distance between rings, in millimetres.
     pub(crate) stepover: f64,
+    /// The tool's radius, in millimetres.
+    pub(crate) radius: f64,
     /// Arc tolerance for the offsets.
     pub(crate) arc: f64,
     /// Stretches shorter than this are not worth the entry.
@@ -465,18 +468,30 @@ impl Concentric {
         too_short: &mut u64,
     ) -> Result<Nested<Run>, StrategyError> {
         let mut tree = Nested::new();
-        // The regions a stepover nearer the edges than the ones being found,
-        // each with its node and bounds.
-        let mut last: Vec<(usize, Region, Bounds)> = Vec::new();
+        // The regions a stepover nearer the edges than the ones being found.
+        let mut last: Vec<Found> = Vec::new();
+        let inward = !self.children_first;
         for k in 0..MAX_RINGS {
             // What is further than `k` stepovers in from the piece's edges.
             let left = piece.offset(-f64::from(k) * self.stepover, self.arc);
+            for found in &mut last {
+                let rings = self.halfway(found, &left, clip, z, too_short)?;
+                if !rings.is_empty() {
+                    let half = tree.push(self.order(rings));
+                    tree.nest(found.node, half);
+                    found.node = half;
+                }
+            }
             if left.is_empty() {
                 break;
             }
-            let inward = !self.children_first;
             let mut next = Vec::new();
             for region in left.pieces() {
+                let parent = parent_of(&region, &last);
+                let least = match parent {
+                    Some(p) if p.cut && self.stands(&region) => 0.0,
+                    _ => self.min_length,
+                };
                 let rings = match beyond.filter(|_| k == 0 && inward) {
                     // A finish's rings along the edges, each its own way.
                     Some(takes) => {
@@ -486,7 +501,7 @@ impl Concentric {
                                 std::slice::from_ref(ring),
                                 clip,
                                 z,
-                                self.min_length,
+                                least,
                                 self.kept_on_right,
                                 !takes(ring.points()),
                                 too_short,
@@ -498,54 +513,134 @@ impl Concentric {
                         region.rings(),
                         clip,
                         z,
-                        self.min_length,
+                        least,
                         self.kept_on_right,
                         inward,
                         too_short,
                     )?,
                 };
-                let id = tree.push(if self.children_first {
-                    (Vec::new(), rings)
-                } else {
-                    (rings, Vec::new())
-                });
-                if let Some(parent) = parent_of(&region, &last) {
-                    tree.nest(parent, id);
+                let cut = !rings.is_empty();
+                let node = tree.push(self.order(rings));
+                if let Some(parent) = parent {
+                    tree.nest(parent.node, node);
                 }
                 let Some(bounds) = region.bounds() else {
                     continue;
                 };
-                next.push((id, region, bounds));
+                next.push(Found {
+                    node,
+                    region,
+                    bounds,
+                    cut,
+                });
             }
             last = next;
         }
         tree.settle(|r| r.points.first().map(|p| p.truncate()));
         Ok(tree)
     }
+
+    /// A region's `rings`, before the regions inside it or after them.
+    fn order(&self, rings: Vec<Run>) -> (Vec<Run>, Vec<Run>) {
+        if self.children_first {
+            (Vec::new(), rings)
+        } else {
+            (rings, Vec::new())
+        }
+    }
+
+    /// Whether the ring round `region`, a stepover inside another, is too
+    /// short to be worth an entry, yet without it the tool going round the
+    /// other would leave a post standing in the middle of it.
+    fn stands(&self, region: &Region) -> bool {
+        let short = region.rings().iter().all(|ring| {
+            let p = ring.points();
+            let closing = p.last().zip(p.first()).map_or(0.0, |(a, b)| a.distance(*b));
+            polyline_length(p) + closing < self.min_length
+        });
+        short
+            && !region
+                .offset(self.stepover - self.radius, self.arc)
+                .is_empty()
+    }
+
+    /// What is cut halfway between the ring along `region`'s edges and the
+    /// next, along the edges of what is `further` in, where the tool on the
+    /// two would leave some standing between them: with a stepover more than
+    /// its radius, the middle of a region too narrow for the next ring, or
+    /// of a narrow end of one. The ring half a stepover in, only its
+    /// stretches by what would be left: as far as it from the edges as from
+    /// the next ring, no stepover up to the tool's width leaves any there.
+    /// However short, where the ring along the edges is cut: what it takes
+    /// stands as tall as the level is deep.
+    fn halfway(
+        &self,
+        Found { region, cut, .. }: &Found,
+        further: &Region,
+        clip: Option<&Region>,
+        z: f64,
+        too_short: &mut u64,
+    ) -> Result<Vec<Run>, StrategyError> {
+        if self.stepover <= self.radius {
+            return Ok(Vec::new());
+        }
+        // Left by the tool round the region's edges, then by it round the
+        // edges of what is further in, which the rings in there clear; but
+        // for what the arcs they are drawn with may be out by.
+        let middle = region.offset(-self.radius, self.arc);
+        let left = middle
+            .difference(&further.offset(self.radius, self.arc))?
+            .offset(-self.arc, self.arc);
+        if left.is_empty() {
+            return Ok(Vec::new());
+        }
+        let half = 0.5 * self.stepover;
+        let beside = left.offset(half + 2.0 * self.arc, self.arc);
+        let beside = match clip {
+            Some(clip) => beside.intersection(clip)?,
+            None => beside,
+        };
+        passes(
+            region.offset(-half, self.arc).rings(),
+            Some(&beside),
+            z,
+            if *cut { 0.0 } else { self.min_length },
+            self.kept_on_right,
+            !self.children_first,
+            too_short,
+        )
+    }
 }
 
-/// A region's lower and upper corners.
-type Bounds = (DVec2, DVec2);
+/// A region further in than some number of stepovers, as it is found.
+struct Found {
+    /// Its node in the tree: of its rings, or of those halfway to the next.
+    node: usize,
+    region: Region,
+    /// Its lower and upper corners.
+    bounds: (DVec2, DVec2),
+    /// Whether any ring along its edges is cut.
+    cut: bool,
+}
 
 /// Which of `last`, the regions a stepover nearer the edges, `region` is in. It
 /// is in one of them whole, a stepover in from its edges, as it is what is left
 /// of that one: so whichever holds any point of it.
-fn parent_of(region: &Region, last: &[(usize, Region, Bounds)]) -> Option<usize> {
+fn parent_of<'a>(region: &Region, last: &'a [Found]) -> Option<&'a Found> {
     let (lo, hi) = region.bounds()?;
     let slack = DVec2::splat(1e-6);
-    let mut around = last.iter().filter(|(_, _, (rlo, rhi))| {
-        (*rlo - slack).cmple(lo).all() && (*rhi + slack).cmpge(hi).all()
-    });
+    let mut around = last
+        .iter()
+        .filter(|f| (f.bounds.0 - slack).cmple(lo).all() && (f.bounds.1 + slack).cmpge(hi).all());
     let first = around.next()?;
     let Some(second) = around.next() else {
-        return Some(first.0);
+        return Some(first);
     };
     let p = *region.rings().first()?.points().first()?;
     std::iter::once(first)
         .chain(std::iter::once(second))
         .chain(around)
-        .find(|(_, r, _)| r.contains(p))
-        .map(|(id, ..)| *id)
+        .find(|f| f.region.contains(p))
 }
 
 /// What every ring [`Concentric`] lays at level `z` is: at that level, and

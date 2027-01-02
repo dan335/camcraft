@@ -133,6 +133,7 @@ pub fn flat_finish(
 
     let rings = Concentric {
         stepover: params.stepover,
+        radius: reach.cutter_radius(),
         // Drawn as finely as the regions are, so the ring along the walls is
         // the boundary itself.
         arc: reach.arc_tolerance(),

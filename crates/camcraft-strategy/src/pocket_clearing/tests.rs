@@ -1,5 +1,5 @@
 use super::*;
-use camcraft_geom::mesh::TriMesh;
+use camcraft_geom::mesh::{TriMesh, distance_to_segment};
 use camcraft_geom::synthetic;
 use camcraft_job::tool_shape::Flat;
 use camcraft_sim::stock::{CellRect, Stock, UnderBuilder};
@@ -7,6 +7,7 @@ use camcraft_toolpath::cutter::allowance::{Allowance, EffectiveTool};
 use camcraft_toolpath::cutter::dropcutter::DropCutter;
 use camcraft_toolpath::path::toolpath::MoveRole;
 use glam::DVec3;
+use std::f64::consts::TAU;
 
 const LO: DVec2 = DVec2::new(-12.0, -12.0);
 const HI: DVec2 = DVec2::new(12.0, 12.0);
@@ -438,6 +439,60 @@ fn a_closed_pocket_is_cleared_from_its_middle_out() {
         depths.first().is_some_and(|&d| d > 5.0),
         "the first ring is not in the middle: {depths:?}"
     );
+}
+
+/// A stepover wider than the tool's radius, as the one offered is, leaves
+/// nothing standing down the middle: not where a pocket, or an arm of one
+/// that is wider elsewhere, is too narrow for another ring, nor where the
+/// ring in the middle is too short to be worth an entry of its own.
+#[test]
+fn a_wide_stepover_leaves_no_core_standing() {
+    let (radius, stepover) = (3.0, 3.6);
+    let rect = |lo: (f64, f64), hi: (f64, f64)| Region::rectangle(lo.into(), hi.into());
+    let round = |r: f64| {
+        let round = (0..64).map(|i| r * DVec2::from_angle(f64::from(i) * TAU / 64.0));
+        Region::new(vec![Contour::new(round.collect()).unwrap()])
+    };
+    // Where the tool's centre has room.
+    let arm = Region::union_all(&[
+        rect((-11.0, -11.0), (-4.4, 11.0)),
+        rect((-5.0, -1.0), (2.0, 1.0)),
+        rect((1.0, -11.0), (11.0, 11.0)),
+    ])
+    .unwrap();
+    for (name, room) in [("arm", arm), ("round", round(3.4)), ("post", round(3.8))] {
+        let mesh = synthetic::plane(0.0, 20.0);
+        let tool = flat(radius);
+        let mut reach = LevelReach::new(&mesh, &tool, TOLERANCE).unwrap();
+        let (path, _) = pocket_clearing(
+            &mut reach,
+            &Region::rectangle(LO, HI),
+            Some(&room),
+            &material(&full_stock(2.0)),
+            tool.base(),
+            &ClearingParams {
+                stepover,
+                ..params(2.0, 1.0)
+            },
+        )
+        .unwrap();
+        let passes = passes_of(&path);
+        let mut at = LO;
+        while at.y <= HI.y {
+            if room.contains(at) {
+                let off = passes
+                    .iter()
+                    .flat_map(|(_, pts)| pts.windows(2))
+                    .map(|w| distance_to_segment(at, w[0], w[1]))
+                    .fold(f64::INFINITY, f64::min);
+                assert!(off <= radius, "{name}: {at} is {off} from any pass");
+            }
+            at.x += 0.1;
+            if at.x > HI.x {
+                at = DVec2::new(LO.x, at.y + 0.1);
+            }
+        }
+    }
 }
 
 /// Climbing with a clockwise spindle has the walls on the tool's right,
