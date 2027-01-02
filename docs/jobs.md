@@ -630,7 +630,8 @@ round the same piece of the part, or the same hole in it. Each is entered from
 the level above its top ring (the Top, the stock's top unless set, for the
 first), along that ring down to its level, then, but on the first wall cut,
 once round it there; from there down to each ring below with the tool on the
-part at every height between; and once round the last at its level. It goes
+part at every height between; and once round the last at its level. Where the part stands between one ring and the next, as from the floor of
+a notch to the ring round the outside below it, it goes over. It goes
 down at no more than the ramp angle (`linking.ramp_angle`, 2°)
 and no more than a stepdown each time round the longer of two
 rings one above the other. It climbs unless `direction = "conventional"`, adds

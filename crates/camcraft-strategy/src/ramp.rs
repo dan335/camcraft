@@ -635,6 +635,19 @@ impl Down<'_, '_> {
         Ok(())
     }
 
+    /// Over the part to `p`, where no way along it goes: the pass ends where
+    /// the tool is and another begins at `p`.
+    fn over_to(&mut self, p: DVec3) -> Result<(), StrategyError> {
+        let facts = Facts {
+            closed: Some(false),
+            lay: Some(Lay::Other),
+            hand: Some(self.hand()),
+            ..Facts::none()
+        };
+        self.path.link_to(p, Rate::CUT, facts)?;
+        Ok(())
+    }
+
     /// One wall, `rings` from the top down, started from `above`, once round
     /// its top ring at its level unless it is the `first` cut.
     fn wall(&mut self, rings: &[&Ring], above: f64, first: bool) -> Result<(), StrategyError> {
@@ -681,7 +694,7 @@ impl Down<'_, '_> {
         if !first || rings.len() == 1 {
             u = self.round(top, u)?;
         }
-        for pair in rings.windows(2) {
+        for (i, pair) in rings.windows(2).enumerate() {
             let &[upper, lower] = pair else {
                 continue;
             };
@@ -691,11 +704,10 @@ impl Down<'_, '_> {
             }
             let slope = tan.min(drop / upper.length.max(lower.length));
             u = self.band(upper, lower, u, slope)?;
-        }
-        if rings.len() > 1
-            && let Some(&last) = rings.last()
-        {
-            self.round(last, u)?;
+            let below = rings.get(i + 2).copied();
+            if below.is_none() {
+                u = self.round(lower, u)?;
+            }
         }
         Ok(())
     }
@@ -825,7 +837,7 @@ impl Down<'_, '_> {
             let mut lap: Vec<DVec3> = std::iter::once(cur.extend(z_top - slope * gone))
                 .chain(second.iter().zip(&zs).map(|(&(p, _), &z)| p.extend(z)))
                 .collect();
-            lap = self.between_all(&lap);
+            lap = self.between_all(&lap).into_iter().map(|(p, _)| p).collect();
             let along = |lap: &[DVec3]| -> Vec<f64> {
                 let mut s = gone;
                 let mut last = cur;
@@ -844,7 +856,7 @@ impl Down<'_, '_> {
             lap = self.onto_at_heights(&lap);
             // Moved, a chord may stray again: kept on the part as before,
             // the points added at its middle's height.
-            lap = self.between_all(&lap);
+            let (lap, kept): (Vec<DVec3>, Vec<bool>) = self.between_all(&lap).into_iter().unzip();
             let along = along(&lap);
             // Up to where it reaches the ring below's level.
             let mut end: Option<DVec2> = None;
@@ -852,6 +864,16 @@ impl Down<'_, '_> {
             let mut s = gone;
             for (k, &p) in lap.iter().enumerate().skip(1) {
                 let reached = along.get(k).copied().unwrap_or(s);
+                if !kept.get(k).copied().unwrap_or(true) {
+                    self.over_to(p)?;
+                    s = reached;
+                    last = p.truncate();
+                    if reached >= need {
+                        end = Some(last);
+                        break;
+                    }
+                    continue;
+                }
                 if reached >= need {
                     let before = along.get(k - 1).copied().unwrap_or(s);
                     let t = if reached > before {
@@ -870,7 +892,12 @@ impl Down<'_, '_> {
                 // Onto the ring below, at its level, where it reaches it.
                 let e = lower.nearest(e);
                 let at = lower.at(e);
-                self.cut(at.extend(z_bottom))?;
+                let to = at.extend(z_bottom);
+                if self.path.end().is_none_or(|from| self.keep.clear(from, to)) {
+                    self.cut(to)?;
+                } else {
+                    self.over_to(to)?;
+                }
                 self.at = Some(at);
                 return Ok(e.rem_euclid(lower.length));
             }
@@ -921,28 +948,29 @@ impl Down<'_, '_> {
 
     /// `points`, each on the part at its height, with points added between
     /// where a chord would stray more than a quarter of the tolerance into the
-    /// part or off it.
-    fn between_all(&self, points: &[DVec3]) -> Vec<DVec3> {
+    /// part or off it; and whether the tool can be cut along to each from the
+    /// one before, or the part stands between ([`between`]).
+    fn between_all(&self, points: &[DVec3]) -> Vec<(DVec3, bool)> {
         let side = self.side;
-        let added: Vec<Vec<DVec3>> = points
+        let added: Vec<(Vec<(DVec3, bool)>, bool)> = points
             .par_windows(2)
             .map_init(
                 || self.puller(),
                 |on, pair| {
                     let mut out = Vec::new();
-                    if let [a, b] = *pair {
-                        between((on, self.keep), a, b, side, 0, &mut out);
-                    }
-                    out
+                    let kept = match *pair {
+                        [a, b] => between((on, self.keep), a, b, side, 0, &mut out),
+                        _ => true,
+                    };
+                    (out, kept)
                 },
             )
             .collect();
         let mut out = Vec::with_capacity(points.len());
-        for (i, &p) in points.iter().enumerate() {
-            out.push(p);
-            if let Some(more) = added.get(i) {
-                out.extend(more);
-            }
+        out.extend(points.first().map(|&p| (p, true)));
+        for (&p, (more, kept)) in points.iter().skip(1).zip(added) {
+            out.extend(more);
+            out.push((p, kept));
         }
         out
     }
@@ -1027,37 +1055,48 @@ fn onto_either(
 /// Points on the part between `a` and `b`, both on it, so that no chord
 /// strays more than a quarter of the tolerance into the part or off it: each
 /// chord's middle pulled onto the part at its height, and kept where it is
-/// further, the halves then looked at the same way.
+/// further, the halves then looked at the same way. Each point added is told
+/// whether the tool can be cut along to it from the one before, and what is
+/// returned says so of `b`: not where the chord goes through the part with no
+/// way round it near enough, as from a notch to the ring below its floor,
+/// which goes round outside the walls the notch is cut in.
 fn between(
     (on, keep): (&mut Puller<'_, '_>, &KeepOut<'_>),
     a: DVec3,
     b: DVec3,
     side: f64,
     depth: u32,
-    out: &mut Vec<DVec3>,
-) {
+    out: &mut Vec<(DVec3, bool)>,
+) -> bool {
     let (a2, b2) = (a.truncate(), b.truncate());
     let Some(inward) = (b2 - a2).try_normalize().map(|d| d.perp() * side) else {
-        return;
+        return true;
     };
     if depth > MAX_SPLITS || a2.distance(b2) < 4.0 * PULL_TO * on.tolerance {
-        return;
+        return true;
     }
     let mid = a.lerp(b, 0.5);
     // Its ends are on the part at different heights, so its middle may be
     // further off it than a level ring's chords are: looked for as far as
     // half the chord, either way.
-    let Some(p) = onto_either(on, mid.truncate(), inward, mid.z, 0.5 * a2.distance(b2)) else {
-        return;
+    let p = match onto_either(on, mid.truncate(), inward, mid.z, 0.5 * a2.distance(b2)) {
+        // Near the chord at its middle, the chord may still go into the part
+        // elsewhere: what is not shown to keep out of it is split there too.
+        Some(p)
+            if distance_to_segment(p, a2, b2) <= 0.25 * on.tolerance
+                && keep.clear_between(a, b, None) =>
+        {
+            return true;
+        }
+        Some(p) => p,
+        None if keep.clear(a, b) => return true,
+        None if on.touches(mid.truncate()) => return false,
+        None => mid.truncate(),
     };
-    // Near the chord at its middle, the chord may still go into the part
-    // elsewhere: what is not shown to keep out of it is split there too.
-    if distance_to_segment(p, a2, b2) > 0.25 * on.tolerance || !keep.clear_between(a, b, None) {
-        let p = p.extend(mid.z);
-        between((on, keep), a, p, side, depth + 1, out);
-        out.push(p);
-        between((on, keep), p, b, side, depth + 1, out);
-    }
+    let p = p.extend(mid.z);
+    let kept = between((on, keep), a, p, side, depth + 1, out);
+    out.push((p, kept));
+    between((on, keep), p, b, side, depth + 1, out)
 }
 
 #[cfg(test)]

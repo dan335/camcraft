@@ -168,6 +168,52 @@ fn every_wall_but_the_first_is_gone_round_at_its_top() {
     );
 }
 
+/// A block with a notch in from its front, its floor at a level of its own and
+/// a tower on the thin wall beside it: the way down starts round the tower, and
+/// goes round inside the notch to its floor; the ring below goes round the
+/// block's outside, nearest through the thin wall. The tool goes over the wall
+/// from the one to the other, never through.
+#[test]
+fn from_a_notch_to_the_ring_below_its_floor_it_goes_over_the_walls() {
+    let of = |x: [f64; 2], y: [f64; 2], top: f64| {
+        synthetic::cuboid(DVec3::new(x[0], y[0], 0.0), DVec3::new(x[1], y[1], top))
+    };
+    let blocks = [
+        of([-15.0, 9.0], [-15.0, 15.0], 3.0),
+        of([-15.0, -5.0], [-15.0, 0.0], 5.0),
+        of([-15.0, 9.0], [0.0, 15.0], 5.0),
+        of([5.0, 9.0], [-15.0, 0.0], 5.0),
+        of([5.0, 9.0], [-6.0, 4.0], 8.0),
+    ];
+    let mesh = TriMesh::merged(&blocks.iter().collect::<Vec<_>>()).unwrap();
+    let tool = flat(1.5);
+    let ramps = RampParams {
+        flats: vec![3.0, 5.0, 8.0],
+        ..params(8.0, 0.0, 1.0)
+    };
+    let (path, report) = run(&mesh, &tool, &ramps);
+    let part = PartSurfaces::whole(DropCutter::new(&mesh));
+    let seat = part.under(&tool).unwrap();
+    let keep = KeepOut::new(&seat, 2.0 * TOLERANCE);
+    let passes = passes(&path);
+    for pass in &passes {
+        for w in pass.windows(2) {
+            assert!(keep.clear(w[0], w[1]), "{w:?} is in the part: {report:?}");
+        }
+    }
+    // And the block's foot is cut all round.
+    let cut = |p: DVec2, z: f64| {
+        passes.iter().flat_map(|pass| pass.windows(2)).any(|w| {
+            (w[0].z - z).abs() < 1e-9
+                && (w[1].z - z).abs() < 1e-9
+                && distance_to_segment(p, w[0].truncate(), w[1].truncate()) < 2.0 * TOLERANCE
+        })
+    };
+    for p in [dvec2(-16.5, 0.0), dvec2(10.5, 0.0), dvec2(0.0, 16.5)] {
+        assert!(cut(p, 0.0), "{p}: {report:?}");
+    }
+}
+
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn is_deterministic() {
