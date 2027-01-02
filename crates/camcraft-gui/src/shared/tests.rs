@@ -314,6 +314,70 @@ fn preferences_follow_another_computer() {
     assert_eq!(kept.measure, Measure::Imperial);
 }
 
+/// A write of the preferences that fails, as while another program holds the
+/// file, is said once and made good: with the next change, or as the app
+/// comes to the front, and never lost at the next start.
+#[test]
+fn preferences_the_folder_would_not_take_are_written_later() {
+    if variables_set() {
+        return;
+    }
+    let dir = scratch("owed");
+    let folder = dir.join("nas");
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut here = Computer::new(&dir.join("here"), Some(&folder));
+    let file = here.shared.places().settings.clone().unwrap();
+    let held = || Preferences::read(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    // In the way of the write, which goes by a new file beside it: a folder
+    // where the file was.
+    let text = std::fs::read_to_string(&file).unwrap();
+    let block = || {
+        std::fs::remove_file(&file).unwrap();
+        std::fs::create_dir(&file).unwrap();
+    };
+    let free = |text: &str| {
+        std::fs::remove_dir(&file).unwrap();
+        std::fs::write(&file, text).unwrap();
+    };
+    let other = |m: Measure| {
+        if m == Measure::Metric {
+            Measure::Imperial
+        } else {
+            Measure::Metric
+        }
+    };
+
+    block();
+    let was = here.settings.measure;
+    here.settings.measure = other(was);
+    for _ in 0..3 {
+        here.frame(false);
+    }
+    assert_eq!(here.errors().len(), 1, "{:?}", here.errors());
+    here.frame(true);
+    assert_eq!(here.errors().len(), 1, "said again: {:?}", here.errors());
+
+    // Free again: as the app comes to the front.
+    free(&text);
+    here.frame(false);
+    assert_eq!(held().measure, was, "not tried every frame");
+    here.frame(true);
+    assert_eq!(held().measure, other(was));
+
+    // Or with the next change, and nothing changed meanwhile is lost.
+    let text = std::fs::read_to_string(&file).unwrap();
+    block();
+    here.settings.measure = was;
+    here.frame(false);
+    free(&text);
+    here.settings.generate = !here.settings.generate;
+    here.frame(false);
+    assert_eq!(held(), here.settings.preferences());
+    assert_eq!(held().measure, was);
+    let next = Computer::new(&dir.join("here"), Some(&folder));
+    assert_eq!(next.settings.preferences(), here.settings.preferences());
+}
+
 /// A library with an edit the shared file would not take, as another
 /// computer changed it since, is not moved, and the folder chosen is not
 /// taken up: Settings shows where everything still is.

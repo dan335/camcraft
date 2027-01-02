@@ -55,10 +55,22 @@ pub struct Shared {
     file: Option<Kept>,
     /// The preferences it held then.
     written: Option<Preferences>,
+    /// The preferences of this computer that it would not take, if any.
+    owed: Option<Owed>,
     /// Whether the app's window had the keyboard last frame, and Settings
     /// was open: to tell when to look at the folder again.
     focused: bool,
     settings_open: bool,
+}
+
+/// Preferences changed here that could not be written to the folder.
+#[derive(Debug)]
+struct Owed {
+    ours: Preferences,
+    /// Why not, as it was said.
+    why: String,
+    /// Whether to try them again, though nothing has changed since.
+    now: bool,
 }
 
 impl Default for Shared {
@@ -72,6 +84,7 @@ impl Default for Shared {
             own: Places::this_computers(),
             file: None,
             written: None,
+            owed: None,
             focused: true,
             settings_open: false,
         }
@@ -269,6 +282,9 @@ impl Shared {
         self.inside = contents(folder);
         tools.refresh();
         machines.refresh();
+        if let Some(owed) = &mut self.owed {
+            owed.now = true;
+        }
         let waiting = self.written.as_ref() != Some(&settings.preferences());
         if !waiting && self.file.as_ref().is_some_and(Kept::changed) {
             let path = self.file.as_ref().map(|f| f.path().to_path_buf());
@@ -388,6 +404,7 @@ impl Shared {
     fn read_preferences(&mut self, settings: &mut Settings, path: PathBuf, said: &mut Vec<Said>) {
         self.file = None;
         self.written = None;
+        self.owed = None;
         let not_read = |e: &dyn std::fmt::Display| {
             (
                 Level::Error,
@@ -397,13 +414,12 @@ impl Shared {
                 ),
             )
         };
-        let mut file = match Kept::read(path) {
-            Ok(file) => file,
-            Err(e) => return said.push(not_read(&e)),
+        let (mut file, theirs) = match read_kept(path) {
+            Ok(read) => read,
+            Err(why) => return said.push(not_read(&why)),
         };
-        let theirs = match file.text().map(Preferences::read) {
-            Some(Ok(theirs)) => theirs,
-            Some(Err(e)) => return said.push(not_read(&e)),
+        let theirs = match theirs {
+            Some(theirs) => theirs,
             None => {
                 let ours = settings.preferences();
                 if let Err(e) = file.write(&ours.text()) {
@@ -420,53 +436,85 @@ impl Shared {
     /// Write the preferences to the folder where they have been changed here
     /// since they were last read or written: only over what was read, and
     /// where another computer has changed them since, its with this one's
-    /// changes on top. Called once editing settles.
+    /// changes on top. Called once editing settles. What could not be written
+    /// is not tried every frame, but with the next change and as the folder
+    /// is looked at again, and why is said once.
     pub fn write_preferences(&mut self, settings: &mut Settings) -> Option<Said> {
         let ours = settings.preferences();
-        let file = self.file.as_mut()?;
-        let base = self.written.clone()?;
-        if ours == base {
+        if self.written.as_ref() == Some(&ours) {
+            self.owed = None;
             return None;
         }
-        let not_saved = |e: &dyn std::fmt::Display| {
+        if self.owed.as_ref().is_some_and(|o| !o.now && o.ours == ours) {
+            return None;
+        }
+        let why = match self.write_over(settings, ours)? {
+            Ok(()) => {
+                self.owed = None;
+                return None;
+            }
+            Err(why) => why,
+        };
+        let known = self.owed.as_ref().is_some_and(|o| o.why == why);
+        self.owed = Some(Owed {
+            ours: settings.preferences(),
+            why: why.clone(),
+            now: false,
+        });
+        (!known).then(|| {
             (
                 Level::Error,
-                format!("these settings are not saved in the shared folder: {e}"),
+                format!("these settings are not saved in the shared folder: {why}"),
             )
-        };
-        match file.write(&ours.text()) {
-            Ok(()) => {
-                self.written = Some(ours);
-                None
-            }
+        })
+    }
+
+    /// Write `ours` over the folder's preferences, or over what another
+    /// computer has made them meanwhile, its changes taken up with them; or
+    /// why they are not written. Nothing where the folder's are not used.
+    fn write_over(
+        &mut self,
+        settings: &mut Settings,
+        ours: Preferences,
+    ) -> Option<Result<(), String>> {
+        let file = self.file.as_mut()?;
+        let base = self.written.as_ref()?;
+        let written = match file.write(&ours.text()) {
+            Ok(()) => Ok(ours),
             Err(KeptError::ChangedElsewhere) => {
-                let path = file.path().to_path_buf();
-                let mut said = Vec::new();
-                self.read_preferences(settings, path, &mut said);
-                let (Some(file), Some(theirs)) = (self.file.as_mut(), self.written.clone()) else {
-                    // Not read: tried no more until the folder is placed again.
-                    return said.pop();
-                };
-                let merged = Preferences::merge(&base, &ours, &theirs);
-                settings.take(merged.clone());
-                match file.write(&merged.text()) {
-                    Ok(()) => {
-                        self.written = Some(merged);
-                        None
+                match read_kept(file.path().to_path_buf()) {
+                    Ok((now, Some(theirs))) => {
+                        let merged = Preferences::merge(base, &ours, &theirs);
+                        settings.take(merged.clone());
+                        *file = now;
+                        self.written = Some(theirs);
+                        file.write(&merged.text())
+                            .map(|()| merged)
+                            .map_err(|e| e.to_string())
                     }
-                    Err(e) => {
-                        self.file = None;
-                        Some(not_saved(&e))
+                    // Gone: written anew where there is still none.
+                    Ok((now, None)) => {
+                        *file = now;
+                        file.write(&ours.text())
+                            .map(|()| ours)
+                            .map_err(|e| e.to_string())
                     }
+                    Err(why) => Err(why),
                 }
             }
-            Err(e) => {
-                // Not tried every frame: again once the folder is placed anew.
-                self.file = None;
-                Some(not_saved(&e))
-            }
-        }
+            Err(e) => Err(e.to_string()),
+        };
+        Some(written.map(|now| self.written = Some(now)))
     }
+}
+
+/// The preferences' file at `path`, and what it holds, where there is one;
+/// or why it cannot be read.
+fn read_kept(path: PathBuf) -> Result<(Kept, Option<Preferences>), String> {
+    let file = Kept::read(path).map_err(|e| e.to_string())?;
+    let theirs = file.text().map(Preferences::read).transpose();
+    let theirs = theirs.map_err(|e| e.to_string())?;
+    Ok((file, theirs))
 }
 
 #[cfg(test)]
