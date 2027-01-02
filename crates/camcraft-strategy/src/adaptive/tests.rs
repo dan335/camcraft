@@ -1306,36 +1306,6 @@ fn a_minimum_cutting_radius_keeps_out_of_the_corners() {
     );
 }
 
-/// Where the way straight between two passes runs through what stands, a
-/// stay-down link goes round it, by the corners of what is clear, as short as
-/// it can and no longer than the stay-down distance.
-#[test]
-fn a_stay_down_link_goes_round_what_stands_between() {
-    let p = LevelParams::new(&params(), R);
-    // Clear of the material: all of it but a block in the way, grown by the
-    // tool.
-    let block = rect(10.0, -5.0, 14.0, 5.0);
-    let free = rect(-20.0, -20.0, 40.0, 20.0)
-        .difference(&block.offset(R, 1e-3))
-        .unwrap();
-    let block_index = Indexed::of(&block);
-    let clear = |a: DVec2, b: DVec2| steer::clear_of(&block_index, a, b, 0.9 * R);
-    let (from, to) = (dvec2(0.0, 0.0), dvec2(24.0, 0.0));
-    assert!(!clear(from, to));
-    let via = clearing::route(&free, from, to, 60.0, &p, |_| true, clear).unwrap();
-    assert!(!via.is_empty());
-    let way: Vec<DVec2> = std::iter::once(from)
-        .chain(via.iter().copied())
-        .chain(std::iter::once(to))
-        .collect();
-    let length: f64 = way.windows(2).map(|w| w[0].distance(w[1])).sum();
-    assert!(way.windows(2).all(|w| clear(w[0], w[1])));
-    // Round the block's end, 5 + 3 from the line: about 2 x sqrt(12^2 + 8^2).
-    assert!(length < 31.0, "{length}");
-    // Too far round for the distance allowed, it lifts.
-    assert!(clearing::route(&free, from, to, 26.0, &p, |_| true, clear).is_err());
-}
-
 /// Rest machining's material: what an earlier pass swept is gone at its level
 /// and every level above, the tool's width at each; the levels below it keep
 /// it; and what is left thinner than the stock to ignore is let be.
@@ -1593,10 +1563,9 @@ fn a_lift_height_lifts_the_links_it_stays_down_for() {
     assert!(deepest <= before + 1e-9, "{deepest} against {before}");
 }
 
-/// At the least stay-down level, links stay down only straight; and a way
-/// round keeps the clearance asked for off the material.
+/// At the least stay-down level, links stay down only straight.
 #[test]
-fn the_stay_down_level_and_clearance_say_how_links_stay_down() {
+fn at_the_least_stay_down_level_links_stay_down_only_straight() {
     let routed = |level: f64| {
         let mut p = params();
         p.stay_down_level = level;
@@ -1614,24 +1583,6 @@ fn the_stay_down_level_and_clearance_say_how_links_stay_down() {
     };
     assert!(routed(1.0) > 0);
     assert_eq!(routed(0.0), 0);
-
-    let mut p = params();
-    p.stay_down_clearance = 1.0;
-    let p = LevelParams::new(&p, R);
-    let block = rect(10.0, -5.0, 14.0, 5.0);
-    let free = rect(-20.0, -20.0, 40.0, 20.0)
-        .difference(&block.offset(R, 1e-3))
-        .unwrap();
-    let block_index = Indexed::of(&block);
-    let clear = |a: DVec2, b: DVec2| steer::clear_of(&block_index, a, b, R + 1.0);
-    let (from, to) = (dvec2(0.0, 0.0), dvec2(24.0, 0.0));
-    let via = clearing::route(&free, from, to, 60.0, &p, |_| true, clear).unwrap();
-    assert!(!via.is_empty());
-    let (lo, hi) = (dvec2(10.0, -5.0), dvec2(14.0, 5.0));
-    for v in &via {
-        let d = (*v - v.clamp(lo, hi)).length();
-        assert!(d >= R + 1.0, "{v} is {d} from the block");
-    }
 }
 
 /// With slot clearing, a closed pocket is gone down into along a slot the
@@ -2459,20 +2410,13 @@ fn the_fastest_feed_caps_thin_cuts_and_air() {
     assert!((router(2000.0).along(dvec3(0.0, 0.0, -1.0)) - 2000.0).abs() < 1e-9);
 }
 
-/// A move is air only where the tool meets no material along it: material a
-/// hair inside its circle keeps it at the feed set, a hair outside does not,
-/// round its ends too; and only further inside the room the tool may be in
+/// A move is taken as air only further inside the room the tool may be in
 /// than the job's tolerance, beyond whose edge the part stands, known only to
 /// that.
 #[test]
-fn a_move_whose_circle_grazes_material_is_not_air() {
+fn a_move_by_the_edge_of_the_room_is_not_air() {
     let tolerance = 0.01;
     let (a, b) = (dvec2(0.0, 0.0), dvec2(10.0, 0.0));
-    let material = |gap: f64| Indexed::of(&rect(-20.0, R + gap, 30.0, R + gap + 5.0));
-    assert!(!steer::clear_of(&material(-1e-3), a, b, R));
-    assert!(steer::clear_of(&material(1e-3), a, b, R));
-    let ahead = Indexed::of(&rect(10.0 + R - 1e-3, -1.0, 20.0, 1.0));
-    assert!(!steer::clear_of(&ahead, a, b, R));
     let room = |gap: f64| Indexed::of(&rect(-20.0, -5.0, 30.0, gap));
     assert!(!steer::inside_by(&room(tolerance / 2.0), a, b, tolerance));
     assert!(steer::inside_by(&room(2.0 * tolerance), a, b, tolerance));

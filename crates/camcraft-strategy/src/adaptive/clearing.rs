@@ -5,9 +5,7 @@ use std::cell::Cell;
 use std::collections::VecDeque;
 use std::time::Instant;
 
-use camcraft_geom::arc::turn;
 use camcraft_geom::contour::{TICK, simplify};
-use camcraft_geom::mesh::distance_to_segment;
 use camcraft_geom::timer::Clock;
 
 use super::steer::{Sight, Tried, choose, inside_by};
@@ -3339,205 +3337,19 @@ enum Refused {
     Clearance,
 }
 
-/// Why no way round was found ([`route`]).
+/// Why no way round was found ([`Lattice::way`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum NoRoute {
     /// No corner lay within the length allowed.
     NoCorner,
     /// No place beside where it starts, or beside the pass back from there, was
     /// one the tool may go to, or none it could go on to from there led out,
-    /// however long ([`Lattice::way`]).
+    /// however long.
     NoPlace,
     /// None was found, and some leg tried, but the straight one, was refused.
     LegRefused,
     /// None was found for another reason: every way by the corners too long.
     Other,
-}
-
-/// The shortest way from `from` to `to` no longer than `most`, by corners of
-/// `free` that `known` says are so, each leg `clear`; the corners it turns
-/// at, or why there is none.
-///
-/// The shortest way round what stands between bends only where the region it
-/// keeps to turns away from itself, so those are its corners, a little inside
-/// it ([`taut_corners`]). Every corner is a candidate whose way through it,
-/// `|from − v| + |v − to|`, is no longer than `most`: as many as the stay-down
-/// distance and the part make, and no more. The search is a shortest path
-/// over them, each leg asked only when it could make a way short enough, and
-/// ends because they are finitely many: each is settled once.
-#[cfg_attr(not(test), allow(dead_code))]
-pub(super) fn route(
-    free: &Region,
-    from: DVec2,
-    to: DVec2,
-    most: f64,
-    p: &LevelParams,
-    known: impl Fn(DVec2) -> bool,
-    clear: impl Fn(DVec2, DVec2) -> bool,
-) -> Result<Vec<DVec2>, NoRoute> {
-    // Off the edge by the precision free is drawn to, its outline simplified
-    // and its arcs drawn to `coarse`: a corner so far inside it is inside it,
-    // and a chord between two of a curve's falling short of it by no more
-    // stays inside it. And the clearance the link keeps off the material.
-    let margin = p.coarse;
-    let inside = free.offset(-(margin + p.stay_down_clearance), p.coarse);
-    let mut corners: Vec<(f64, DVec2)> = inside
-        .rings()
-        .iter()
-        .flat_map(|ring| taut_corners(ring.points(), margin))
-        .map(|v| (from.distance(v) + v.distance(to), v))
-        .filter(|&(via, v)| via <= most && known(v))
-        .collect();
-    corners.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let no_corner = corners.is_empty();
-    // From, to, then the corners; the shortest way, best first, each leg asked
-    // only when it could make a way short enough.
-    let nodes: Vec<DVec2> = [from, to]
-        .into_iter()
-        .chain(corners.into_iter().map(|(_, v)| v))
-        .collect();
-    let n = nodes.len();
-    let mut best = vec![f64::INFINITY; n];
-    let mut came: Vec<Option<usize>> = vec![None; n];
-    let mut done = vec![false; n];
-    if let Some(b) = best.first_mut() {
-        *b = 0.0;
-    }
-    // Why there is none, where there is none: no corner, a leg other than
-    // the straight one refused, or else every way too long.
-    let mut leg_refused = false;
-    let none = |leg_refused: bool| {
-        Err(if no_corner {
-            NoRoute::NoCorner
-        } else if leg_refused {
-            NoRoute::LegRefused
-        } else {
-            NoRoute::Other
-        })
-    };
-    loop {
-        // The nearest not done, by the way so far and straight on from it.
-        let next = (0..n)
-            .filter(|&k| !done.get(k).copied().unwrap_or(true))
-            .filter_map(|k| {
-                let g = *best.get(k)?;
-                let v = *nodes.get(k)?;
-                g.is_finite().then_some((k, g + v.distance(to)))
-            })
-            .min_by(|a, b| a.1.total_cmp(&b.1));
-        let Some((u, _)) = next else {
-            return none(leg_refused);
-        };
-        if u == 1 {
-            break;
-        }
-        if let Some(d) = done.get_mut(u) {
-            *d = true;
-        }
-        let (Some(&at), Some(&g)) = (nodes.get(u), best.get(u)) else {
-            return none(leg_refused);
-        };
-        for w in 1..n {
-            let (Some(&v), Some(&was), Some(&finished)) = (nodes.get(w), best.get(w), done.get(w))
-            else {
-                continue;
-            };
-            let through = g + at.distance(v);
-            if finished || through >= was || through + v.distance(to) > most {
-                continue;
-            }
-            if !clear(at, v) {
-                leg_refused |= (u, w) != (0, 1);
-            } else {
-                if let Some(b) = best.get_mut(w) {
-                    *b = through;
-                }
-                if let Some(c) = came.get_mut(w) {
-                    *c = Some(u);
-                }
-            }
-        }
-    }
-    // Back from `to`, the corners on the way.
-    let mut via = Vec::new();
-    let mut k = came.get(1).copied().flatten();
-    while let Some(c) = k {
-        if c == 0 {
-            break;
-        }
-        let Some(&corner) = nodes.get(c) else {
-            return none(leg_refused);
-        };
-        via.push(corner);
-        k = came.get(c).copied().flatten();
-    }
-    via.reverse();
-    Ok(via)
-}
-
-/// The corners of the ring `pts`, its region on its left, that a shortest
-/// way round what stands outside it may bend at: where it turns right, away
-/// from itself. A run of such turns, a curve round what stands, is kept at
-/// its two ends, where a way round meets it and leaves it, and between them
-/// at as few as keep the chord from one kept to the next within `margin` of
-/// every point of the ring between: a way round along the curve by them
-/// falls short of the curve by no more (decision 0066). On a curve of radius
-/// `r` that is one each `√(8 r margin)` or so along it.
-fn taut_corners(pts: &[DVec2], margin: f64) -> Vec<DVec2> {
-    let n = pts.len();
-    if n < 3 {
-        return Vec::new();
-    }
-    let at = |i: usize| pts.get(i % n).copied().unwrap_or(DVec2::ZERO);
-    let right = |i: usize| turn(at(i + n) - at(i + n - 1), at(i + 1) - at(i + n)) < 0.0;
-    // From a vertex that does not turn right, so no run is split where the
-    // ring starts; a ring that turns right all round is one run of its own.
-    let start = (0..n).find(|&i| !right(i));
-    let order: Vec<usize> = match start {
-        Some(s) => (1..=n).map(|k| (s + k) % n).collect(),
-        None => (0..n).collect(),
-    };
-    let mut out = Vec::new();
-    let mut run: Vec<usize> = Vec::new();
-    let close = |run: &mut Vec<usize>, out: &mut Vec<DVec2>| {
-        let (Some(&first), Some(&last)) = (run.first(), run.last()) else {
-            return;
-        };
-        out.push(at(first));
-        let mut kept = 0;
-        for k in 2..run.len() {
-            // Whether the chord from the last kept to the `k`th keeps within
-            // the margin of every point between.
-            let (Some(&a), Some(&b)) = (run.get(kept), run.get(k)) else {
-                continue;
-            };
-            let (pa, pb) = (at(a), at(b));
-            let within = run
-                .get(kept + 1..k)
-                .unwrap_or(&[])
-                .iter()
-                .all(|&m| distance_to_segment(at(m), pa, pb) <= margin);
-            if !within {
-                kept = k - 1;
-                if let Some(&c) = run.get(kept) {
-                    out.push(at(c));
-                }
-            }
-        }
-        if last != first && run.get(kept) != Some(&last) {
-            out.push(at(last));
-        }
-        run.clear();
-    };
-    for i in order {
-        if right(i) {
-            run.push(i);
-        } else {
-            close(&mut run, &mut out);
-        }
-    }
-    close(&mut run, &mut out);
-    out
 }
 
 /// The width along itself of each move whose area newly taken and length are
