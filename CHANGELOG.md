@@ -90,6 +90,10 @@ Fixed in what is cut:
   height. The higher one was cut down to the lower.
 - A 2D Pocket or 2D Adaptive says how many of the picked floors the tool is too wide
   for (CC207). They were left with nothing said.
+- Slopes that stop short of 90° no longer cut the part's upright outside walls.
+  Contour, Ramp and Spiral went round them whatever slopes were asked.
+- Scallop cuts the floor of a channel little wider than the tool to its ends, where
+  it left rings out.
 - In a program in inches, a small arc could be written in a way a GRBL control
   refuses (error 33) and stops at. Programs in inches you posted before show as
   out of date once. Another program in inches could be refused as not reading back
