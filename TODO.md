@@ -314,6 +314,30 @@ Decision 0120 has the design.
 - **A margin round a tab for the finish.** The clearings cut right up to a
   tab; a finish then rides over it, so nothing is left on its sides.
 
+## Found 2027-01-02 in the night's audit, for the owner or for later
+
+- **Dowel pins.** CC265 warns of a cut over a pin. Should operations, links and
+  CC117 keep clear of pins? A job would have to say how high each stands.
+- **Fractions in a field.** Should `3/4in` and `1 1/4in` be read as inches? The
+  first is refused since decision 0143, as it divides by four inches.
+- **A job file another computer changed** after it was opened is saved over with no
+  question.
+- **Bore and Circular on a rounded corner** go the whole circle round. On an outside
+  corner the checks refuse that.
+- **2D Chamfer beside a face that is not upright** digs into that face by up to
+  0.45 mm. The checks refuse it. What keeps it off leaves out the faces the edge
+  joins.
+- **Trace with a negative axial offset** along the part's own edge always fails its
+  checks.
+- **A hole slightly wider than the tool** (6.1 to 6.6 mm for 6 mm) is left full by
+  Pocket Clearing, with only the note CC206.
+- **A model's file added again** with Add models leaves the older model on its old
+  shape.
+- **The Log** shows the tab in front, so a failure in another tab's job opens a log
+  without it.
+- **A wall lower than the tool's radius** is not steep ground, so Parallel can leave
+  a strip at its foot (see item 9 under *The engine's core questions*).
+
 ## Foundational changes
 
 From an audit of the whole code on 2026-11-21, asked for after Scallop's

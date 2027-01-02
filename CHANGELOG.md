@@ -29,6 +29,106 @@ distance* is *Rapid clearance*, among others. The [job
 guide](docs/jobs.md) lists every setting with its name and tab. Your saved jobs
 open as they were and post the same G-code.
 
+**A stepped pocket is cut in steps.** 2D Pocket and 2D Adaptive Clearing cut
+picked floors that touch each to its own height. They were all cut to the lowest
+of them, and the program failed its check.
+
+**Tabs stay whole.** A profile that went down a helix beside a tab could cut into
+it, and nothing said so. No helix, ramp, lead or link cuts a tab now, and the
+warning for a weak tab (CC259) reads the whole tab.
+
+**No core left standing in a narrow place.** Pocket clearing, a 2D pocket and flat
+finishing with a stepover wider than half the tool, as a new operation has, could
+leave a strip standing down the middle of a narrow place. They cut it now.
+
+**Ramp goes round walls.** On its way from a notch's floor to the ring round the
+outside below it, Ramp went straight through the walls, and the program failed its
+check. It also cuts the floor beside a wall that steps out over a ledge, which it
+left up to a stepdown high.
+
+**Whole floors in narrow channels.** Parallel, Spiral, Radial and Morphed Spiral
+left a ridge along a channel narrower than twice the tool. Scallop left out pieces
+of the floor in one little wider than the tool.
+
+**STL files are read whole.** Only the first solid of a text STL holding several
+was read, and nothing said so. A part written inside out is turned the right way
+out.
+
+**A quarter inch is a quarter inch.** `1/4in` typed into a length was taken as
+0.0098 mm, because it divides by four inches. It is now refused, in a field and in
+a formula, and says to write `1/4 * 1in`. In an inch job, `1in + 1/2` typed into a
+field is now an inch and a half.
+
+**Nothing is lost when a save fails.** A job that could not be saved says so over
+the window, and stays open where you were closing it or quitting. Opening a job
+that is open already goes to its tab.
+
+**Settings that do nothing say so.** An operation given a setting it does not use
+gets a warning that names it (CC266). A setup located on dowel pins warns of each
+operation that cuts over a pin, and says how low the pins must stand (CC265).
+
+**Less cutting air.** Pocket clearing no longer goes once round the outside of the
+stock at every level, and operations go straight down beside the stock where they
+went round a helix in air. Pocket clearing with a large ball or bull-nose tool is
+also much quicker to work out.
+
+Fixed in what is cut:
+
+- In a program in inches, a small arc could be written in a way a GRBL control
+  refuses (error 33) and stops at. Programs in inches you posted before show as
+  out of date once. Another program in inches could be refused as not reading back
+  to its path.
+- A program that writes only some of a setup's operations showed as up to date
+  after a later operation was changed that moved it.
+- The rings a Spiral or Morphed Spiral cuts round steep walls go the way its
+  direction asks. They always climbed.
+- 2D Chamfer is as wide at the ends of an open edge as between them, stops where
+  the tool runs out of room at a wall and says so (CC221), and no longer leads in
+  below a pass its clearance lifts.
+- 3D Spiral and Grain finish cut a strip of their area, or a neck between two wider
+  places, that is barely wider than the tool. It could be left out with nothing said.
+- Engrave runs smoothly from a straight side onto a round end.
+- A thread's lead-in stays inside the hole, and a 2D lead onto a ring hardly wider
+  than the tool no longer goes past it into the wall.
+- The warning of stock left in openings too narrow for the tool (CC258) no longer
+  counts all the waste round the parts on a large sheet cut with a very small bit.
+- A tapered tool with a flat tip no longer fails its job by a thousandth of a
+  millimetre on an edge.
+- An operation with a negative stock to leave no longer fails for a rapid move
+  beside a side it was asked to cut past (CC102).
+- A face, bore, circular, slot and trace may leave negative stock on the floor
+  deeper than a bull-nose's corner radius, as other 2D operations may.
+- A shaft or holder clearance, or a shortest ring, below zero is refused. So is a
+  Flat with direction `both-ways` in the job file, which was cut as climb.
+- `camcraft job --post` and `--out` write nothing when a chosen setup fails its
+  checks, also when no machine cuts that setup.
+- A job saved by an older version whose finishing passes or tabs had formulas
+  opens as it cut.
+
+Fixed in the app:
+
+- What you typed for one machine or tool could go to another clicked straight
+  after.
+- The floor's stock to leave followed the wall's over its own formula.
+- Opening Entry & travel, or Passes, could change the job.
+- Deleting a group of faces, or taking a layout out of a setup, moved later
+  formulas to the wrong one. Putting a group of settings back to its default left
+  its formulas behind.
+- A model renamed while it loaded never finished loading, and Browse on a model's
+  own file, exported again, did not read it again.
+- A sheet made a box, or a model taken off a sheet, left a job that would not run.
+  So did duplicating or moving the operation that bores a setup's pin holes.
+- Checks said "No problems found." of a run that was stopped or out of date, and
+  the red dot of a setup cut on two machines could open the wrong machine's checks.
+- With Group by tool, the wrong operation was marked as failed or waiting.
+- Hiding an operation's toolpaths stays with that operation when the order changes.
+- Searching the G-code while it is made again said "Not found".
+- Uneven scales are shown as three numbers after an undo.
+- A change to the shared preferences that could not be written is written later.
+- Enter on a variable's whole name put in a longer one.
+- A very large scene ended the app, and a folder with a comma in its name did not
+  open on Windows.
+
 ## 0.29.0 — 2026-12-30
 
 **NC programs, then machines, then programs.** *NC programs* in the tree now
