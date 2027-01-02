@@ -30,6 +30,7 @@ pub(super) fn pocket_clearing_paths(
         min_ring_length,
         kept_on_right: work.kept_on_right(),
         flats: work.flat_levels(Flats::with_tops_if(flat_areas)),
+        blocks: work.blocks.iter().map(|&(lo, hi, _)| (lo, hi)).collect(),
     };
     let (sweep_lo, sweep_hi) = work.sweep();
     let sweep = Region::rectangle(sweep_lo, sweep_hi);

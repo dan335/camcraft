@@ -619,6 +619,31 @@ fn no_ring_goes_round_the_stock_in_air() {
     }
 }
 
+/// A part whose walls are its stock's sides, all but one: the tool clears
+/// beside that one, and does not go round the part's far corners in air.
+#[test]
+fn no_ring_goes_round_a_corner_of_the_part_with_no_stock_by_it() {
+    let radius = 2.0;
+    let tool = flat(radius);
+    let mesh = synthetic::cuboid(LO.extend(0.0), DVec3::new(0.0, HI.y, 10.0));
+    let mut reach = LevelReach::new(&mesh, &tool, TOLERANCE).unwrap();
+    let out = DVec2::splat(radius);
+    // On a grid whose outermost columns stand past the stock's far sides.
+    let stock = Stock::block(LO, HI, 10.0, -1.0, 0.35).unwrap();
+    assert!(stock.top().position(0, 69).unwrap().y > HI.y + 0.1);
+    let p = ClearingParams {
+        blocks: vec![(LO, HI)],
+        ..params(10.0, 8.0)
+    };
+    let sweep = Region::rectangle(LO - out, HI + out);
+    let (path, _) = pocket_clearing(&mut reach, &sweep, None, &stock, tool.base(), &p).unwrap();
+    let passes = passes_of(&path);
+    assert!(!passes.is_empty());
+    for (_, pts) in &passes {
+        assert!(pts.iter().any(|q| q.x > 0.0), "{pts:?}");
+    }
+}
+
 /// Climbing, the material cut is on the tool's right: clockwise round the
 /// boss, which is kept, and anticlockwise along the stock's edge, where the
 /// material is outward.

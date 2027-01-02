@@ -98,6 +98,11 @@ pub struct ClearingParams {
     /// Extra levels, each on a flat face of the part, raised by the stock to
     /// leave down: cut after the level below each, over what it left.
     pub flats: Vec<f64>,
+    /// The stock's blocks, seen from above, least and greatest corner: the
+    /// outermost columns of the grid it is held on may stand up to a cell past
+    /// their sides. With none given, the stock is taken to reach as far as
+    /// those columns do.
+    pub blocks: Vec<(DVec2, DVec2)>,
     /// What it tells how far it has got, and asks whether to stop.
     pub watch: Watch,
 }
@@ -112,6 +117,7 @@ impl Default for ClearingParams {
             min_ring_length: 2.0,
             kept_on_right: true,
             flats: Vec::new(),
+            blocks: Vec::new(),
             watch: Watch::default(),
         }
     }
@@ -303,8 +309,14 @@ pub fn pocket_clearing(
                 // the outermost, which stand up to a cell past the stock's
                 // sides.
                 let touching = DVec2::splat((radius - tops.pitch()).max(0.0));
+                let cell = DVec2::splat(tops.pitch());
+                let cuts = blocks_within(&params.blocks, (lo - cell, hi + cell))
+                    .into_iter()
+                    .map(|(lo, hi)| Region::rectangle(lo, hi).offset(radius - tolerance, arc))
+                    .collect::<Vec<Region>>();
                 let air = Air {
                     touches: Region::rectangle(lo - touching, hi + touching),
+                    cuts: Region::union_all(&cuts)?,
                     past: slop,
                 };
                 clear_level(
@@ -399,6 +411,19 @@ fn columns_box(stock: &HeightMap, level: f64) -> Option<(DVec2, DVec2)> {
         })
 }
 
+/// What of each of `blocks` is within the box from `lo` to `hi`: the box
+/// itself where there are no blocks.
+fn blocks_within(blocks: &[(DVec2, DVec2)], (lo, hi): (DVec2, DVec2)) -> Vec<(DVec2, DVec2)> {
+    if blocks.is_empty() {
+        return vec![(lo, hi)];
+    }
+    blocks
+        .iter()
+        .map(|(a, b)| (a.max(lo), b.min(hi)))
+        .filter(|(a, b)| a.cmplt(*b).all())
+        .collect()
+}
+
 /// The levels, in the order they are cut, each with the level below it if it is
 /// a flat one: from the top down a stepdown apart, and each flat level after the
 /// one just below it, from the bottom up.
@@ -428,6 +453,9 @@ struct Level {
 struct Air {
     /// The box the tool is in where it touches any of the stock.
     touches: Region,
+    /// Where the tool is in the stock's blocks by more than the tolerance, as
+    /// far as any of them stands at the level.
+    cuts: Region,
     /// How far into the air a ring along the part goes on, so that it starts
     /// and ends there and not at the stock's side.
     past: f64,
@@ -452,6 +480,11 @@ fn clear_level(
         too_short: 0,
     };
     for piece in reachable.pieces() {
+        // Past the corners of a part as large as its stock the tool has room
+        // to go, and nothing to cut.
+        if piece.intersection(&air.cuts)?.is_empty() {
+            continue;
+        }
         // With anything kept beside it, from the middle out; with nothing, in
         // from the sweep's edge, where there is only air.
         let children_first = has_walls(&piece, sweep, params.stepover.max(1.0))?;
