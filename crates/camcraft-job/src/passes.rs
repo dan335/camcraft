@@ -418,7 +418,9 @@ impl Operation {
         let corner = tool.corner_radius();
         StockToLeave {
             radial: -tool.diameter / 2.0,
-            axial: if !self.strategy.uses().outline && corner > 0.0 {
+            // An operation with a machining boundary is a 3D one and grows
+            // its tool; a 2D one moves its floor.
+            axial: if self.strategy.uses().boundary && corner > 0.0 {
                 -corner
             } else {
                 f64::NEG_INFINITY

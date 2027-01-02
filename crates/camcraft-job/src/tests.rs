@@ -1128,10 +1128,21 @@ fn stock_to_leave_may_be_negative_within_the_tool() {
         axial: -5.0,
     };
     j.validate().unwrap();
-    j.setups[0].operations[1].strategy = StrategySpec::Pocket {
-        conventional: false,
-    };
-    leave(&mut j, 0.0, -5.0).unwrap();
+    // Whatever 2D operation: one that cuts an outline, or is given none.
+    let name = j.setups[0].operations[1].tool.clone().unwrap();
+    let finish = j.tools.get_mut(&name).unwrap();
+    (finish.kind, finish.corner) = (ToolKind::Bullnose, 0.5);
+    for name in [
+        "pocket", "profile", "face", "bore", "circular", "slot", "trace",
+    ] {
+        j.setups[0].operations[1].strategy = StrategySpec::named(name).unwrap();
+        leave(&mut j, 0.0, -5.0).unwrap_or_else(|e| panic!("{name}: {e}"));
+    }
+    j.setups[0].operations[1].strategy = StrategySpec::named("parallel").unwrap();
+    assert!(matches!(
+        leave(&mut j, 0.0, -0.6),
+        Err(JobError::WrongTool { .. })
+    ));
 }
 
 /// A stepover wider than the tool leaves ridges between passes, and is refused;
