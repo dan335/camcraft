@@ -1212,7 +1212,8 @@ fn transform(
     });
     let id = ui.id().with(("uniform-scale", name));
     let even = t.scale.iter().all(|&s| s.to_bits() == t.scale[0].to_bits());
-    let mut uniform = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(even);
+    // Uneven, as an undo may make it, is never shown as one number.
+    let mut uniform = even && ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(true);
     // Where its file puts it is where it is unless moved.
     let mut d = Form::of(&*t, &Transform::default()).formulas_kept(formulas, kept, "transform.");
     form(ui, "transform", |ui| {
@@ -1272,14 +1273,15 @@ fn transform(
             if choice::toggle(ui, &mut uniform, "uniform")
                 .help(&topics::UNIFORM)
                 .changed()
-                && uniform
             {
-                t.scale = [t.scale[0]; 3];
+                ui.data_mut(|d| d.insert_temp(id, uniform));
+                if uniform {
+                    t.scale = [t.scale[0]; 3];
+                }
             }
         });
     });
     d.apply_kept(t, kept);
-    ui.data_mut(|d| d.insert_temp(id, uniform));
 }
 
 /// Which setups use a part or stock, those `uses` holds for: "`some` A, B.", or

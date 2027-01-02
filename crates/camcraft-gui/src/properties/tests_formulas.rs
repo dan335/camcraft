@@ -1163,3 +1163,23 @@ fn the_floor_follows_the_walls_formula_but_keeps_its_own() {
     type_at(&mut h, WALL, "0.3");
     assert_eq!(left(&h, i), ((0.3, None), (0.3, None)));
 }
+
+/// Scales that differ, as an undo may make them again, show as three numbers,
+/// whatever was shown before.
+#[test]
+fn uneven_scales_never_show_as_one() {
+    let (mut doc, _) = owners_job(LengthUnit::Mm);
+    let layout = doc.job.layouts[0].name.clone();
+    doc.select(Selection::Part(layout, 0));
+    let mut h = panel(doc, Measure::Metric);
+    let scales = |h: &mut Harness<'_, Document>| {
+        let fields = drawn(h);
+        fields
+            .iter()
+            .filter(|f| f.setting.as_deref().is_some_and(|s| s.contains("scale")))
+            .count()
+    };
+    assert_eq!(scales(&mut h), 1);
+    h.state_mut().job.layouts[0].parts[0].transform.scale = [1.0, 2.0, 1.0];
+    assert_eq!(scales(&mut h), 3);
+}
