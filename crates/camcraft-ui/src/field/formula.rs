@@ -410,19 +410,21 @@ pub struct List {
 }
 
 /// What the list offers for `text` with the cursor at `cursor`: where the
-/// word typed starts, and the names; none where it is closed.
+/// word typed starts, and the names; none where it is closed, or where the
+/// word is a name typed whole, which Enter would otherwise make the longer
+/// one listed first.
 fn offered(text: &str, cursor: usize, list: &List, all: &[Name]) -> Option<(usize, Vec<Name>)> {
     let (start, word) = word_at(text, cursor)?;
     if list.closed_for.as_deref() == Some(word.as_str()) {
         return None;
     }
     let names = matching(all, &word);
-    match names.as_slice() {
-        [] => None,
-        // Typed whole already.
-        [one] if one.name == word => None,
-        _ => Some((start, names)),
-    }
+    let whole = match names.as_slice() {
+        [one] => one.name == word,
+        // A function typed whole still has its bracket to come.
+        _ => all.iter().any(|n| n.name == word && !n.function),
+    };
+    (!whole && !names.is_empty()).then_some((start, names))
 }
 
 /// Where the cursor is in the text edit named `id`, counting characters.
@@ -1307,6 +1309,14 @@ mod tests {
             offered("stock_width", 11, &list, &all).is_none(),
             "typed whole"
         );
+        // One name typed whole that others begin with is not made one of them.
+        let more = names(&Reads {
+            variables: vec![("stepover_1".into(), "2 mm".into())],
+            names: vec![("stepover".into(), "the stepover".into())],
+            unit: LengthUnit::Mm,
+        });
+        assert!(offered("stepove", 7, &list, &more).is_some());
+        assert!(offered("stepover", 8, &list, &more).is_none());
         let (_, functions) = offered("ro", 2, &list, &all).unwrap();
         assert!(functions.iter().any(|n| n.name == "round" && n.function));
         let closed = List {

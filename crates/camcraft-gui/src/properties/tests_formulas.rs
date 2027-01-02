@@ -607,12 +607,8 @@ fn a_variables_value_is_taken_when_entered() {
     h.key_press(egui::Key::Enter);
     h.run();
     assert_eq!(h.state().job.variables["a"], Variable::Number(10.25));
-    // The list offers `a` as it is typed; Escape closes it, and the rest is
-    // typed as it is.
-    value_of(&mut h, 3, "a");
-    h.key_press(egui::Key::Escape);
-    h.run();
-    keys(&mut h, " + 1");
+    // The list offers no name for `a`, one typed whole.
+    value_of(&mut h, 3, "a + 1");
     h.key_press(egui::Key::Enter);
     h.run();
     assert_eq!(
