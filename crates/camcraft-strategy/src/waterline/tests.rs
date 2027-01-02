@@ -433,6 +433,28 @@ fn a_slope_range_leaves_the_shallow_top() {
     assert!(steep.1.passes < all.passes);
 }
 
+/// Beside an outside wall there is nothing under the tool on one side: the
+/// wall is upright, so a range that stops short of upright leaves it out.
+#[test]
+fn a_slope_range_leaves_the_upright_outside() {
+    let mesh = boss();
+    for tool in [ball(1.0), flat(1.5)] {
+        let gentle = WaterlineParams {
+            slope_to: 60f64.to_radians(),
+            ..params(4.0, 0.0, 1.0)
+        };
+        let (path, report) = run(&mesh, &tool, &gentle);
+        assert_eq!(passes(&path), Vec::<Vec<DVec3>>::new(), "{report:?}");
+        assert!(report.outside_slope > 0, "{report:?}");
+        let steep = WaterlineParams {
+            slope_from: 60f64.to_radians(),
+            ..params(4.0, 0.0, 1.0)
+        };
+        let (path, report) = run(&mesh, &tool, &steep);
+        assert_eq!(passes(&path).len(), 4, "{report:?}");
+    }
+}
+
 #[test]
 fn by_area_cuts_each_boss_all_the_way_down_first() {
     let left = synthetic::cuboid(DVec3::new(-11.0, -3.0, 0.0), DVec3::new(-5.0, 3.0, 4.0));

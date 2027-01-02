@@ -52,13 +52,15 @@ for stock?
   points up to 70 nm into a sphere.
 - **Contour: slopes, order and direction.** The slope range works as scallop's
   and the pattern strategies' do: on the slope of the cutter-location surface,
-  measured by central differences of the drop-cutter. It leaves out shallow
-  stretches for a scallop or parallel pass: a scallop from 0° to 30° and a
-  contour from 30° to 90° finish the part between them. Each ring has the
-  part on its left, so climbing with a clockwise spindle cuts it against the
-  way it runs. By depth,
-  each level is cut before the next; by area, each piece of the lowest level's
-  footprint is cut all the way down before the next.
+  measured by central differences of the drop-cutter. Where the tool leaves the
+  part on a side, as beside an outside wall, it would fall there, and the slope
+  is upright: a range that stops short of 90° leaves the part's upright outside
+  out. It leaves out shallow stretches for a scallop or parallel pass: a scallop
+  from 0° to 30° and a contour from 30° to 90° finish the part between them.
+  Each ring has the part on its left, so climbing with a clockwise spindle cuts
+  it against the way it runs. By depth, each level is cut before the next; by
+  area, each piece of the lowest level's footprint is cut all the way down
+  before the next.
 - **Flat: between two of those regions.** At a flat's height `z`, the region at
   `z` keeps the tool off every wall standing on the flat, since a face lying
   exactly at a height does not block it. The region half a tolerance lower

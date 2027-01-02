@@ -293,13 +293,16 @@ fn below(corners: &[(DVec2, f64)], level: f64) -> Vec<DVec2> {
 const SPREAD_RATIO: f64 = PLUNGE_RATIO / 2.0;
 
 /// How steep the surface the tool's tip rides is at `p`, in radians from level:
-/// from the drop-cutter's heights `h` either side, across and along. `None` where
-/// the tool is off the part.
-fn cl_slope(seat: &Seat<'_>, p: DVec2, h: f64, scratch: &mut Vec<u32>) -> Option<f64> {
+/// from the drop-cutter's heights `h` either side, across and along. Where the
+/// tool leaves the part on a side, as beside an outside wall, it would fall
+/// there: ground as steep as any, as [`steep_band`] has it.
+fn cl_slope(seat: &Seat<'_>, p: DVec2, h: f64, scratch: &mut Vec<u32>) -> f64 {
     let mut z = |q: DVec2| seat.drop_at_in(q.x, q.y, scratch);
-    let dx = z(p + DVec2::X * h)? - z(p - DVec2::X * h)?;
-    let dy = z(p + DVec2::Y * h)? - z(p - DVec2::Y * h)?;
-    Some((dx.hypot(dy) / (2.0 * h)).atan())
+    let mut rise = |way: DVec2| Some(z(p + way * h)? - z(p - way * h)?);
+    match (rise(DVec2::X), rise(DVec2::Y)) {
+        (Some(dx), Some(dy)) => (dx.hypot(dy) / (2.0 * h)).atan(),
+        _ => std::f64::consts::FRAC_PI_2,
+    }
 }
 
 /// The stretches of `line`, closed back to its start if `closed`, whose slope
@@ -316,7 +319,7 @@ pub(crate) fn keep(
         return vec![(line, closed)];
     }
     Sloped::split(&line, closed, pitch, |a, b, scratch| {
-        cl_slope(seat, a.midpoint(*b), pitch / 2.0, scratch)
+        Some(cl_slope(seat, a.midpoint(*b), pitch / 2.0, scratch))
     })
     .within(from, ceiling, to, counts)
 }
