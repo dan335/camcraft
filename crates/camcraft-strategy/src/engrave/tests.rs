@@ -233,6 +233,46 @@ fn a_round_shape_is_cut_round_an_arc() {
     }
 }
 
+/// A slot wider than the V reaches, its round ends running smoothly on from
+/// its sides, is cut round at the Bottom all the way: where a side meets an
+/// end nothing is nearer than along either, and the tool neither rises nor
+/// leaves the outline's offset.
+#[test]
+fn a_slots_round_ends_are_cut_at_the_bottom() {
+    let (r, off) = (4.0, 2.85);
+    // Slots at several turns and places, so that rounding falls every way.
+    for k in 0..24 {
+        let u = DVec2::from_angle(f64::from(k) * PI / 12.0);
+        let (a, b) = (DVec2::new(25.0, 35.0), DVec2::new(25.0, 35.0) + u * 30.0);
+        let side = u.perp() * r;
+        let at = |p: DVec2| p.extend(10.0);
+        let arc = |to: DVec2, centre: DVec2| Piece::Arc {
+            to: at(to),
+            centre,
+            sweep: PI,
+        };
+        let slot = Curve {
+            start: at(a - side),
+            pieces: vec![
+                Piece::Line { to: at(b - side) },
+                arc(b + side, b),
+                Piece::Line { to: at(a + side) },
+                arc(a - side, a),
+            ],
+        };
+        let (path, _) = engraved(&[slot], &vee());
+        for m in cuts(&path) {
+            let p = m.to.truncate();
+            let middle = a + u * (p - a).dot(u).clamp(0.0, 30.0);
+            assert!((m.to.z - 7.15).abs() < 1e-6, "slot {k}: {m:?}");
+            assert!(
+                (p.distance(middle) - (r - off)).abs() < 1e-6,
+                "slot {k}: {m:?}"
+            );
+        }
+    }
+}
+
 /// A corner blunter than the sharp corner angle is gone round, not run into.
 #[test]
 fn a_blunt_corner_is_not_run_into() {

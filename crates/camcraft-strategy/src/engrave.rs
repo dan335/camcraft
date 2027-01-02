@@ -455,9 +455,30 @@ impl Outline {
         self.rings.get(ring).and_then(|r| r.get(i)).copied()
     }
 
-    /// The largest circle at `p`, its centre along `n`, no larger than the
-    /// cap, the pieces in `skip` aside: its radius and what limits it.
-    fn largest(&self, p: DVec2, n: DVec2, skip: &[(usize, usize)]) -> (f64, Who) {
+    /// The largest circle at `p` on `track`, its centre along `n`, no larger
+    /// than the cap: its radius and what limits it. A line, or a corner turned
+    /// round, limits nothing on itself; an arc does, but its ends, which lie
+    /// on it, no more than it does: measured from close by them, where the
+    /// walk starts and ends, they would be all rounding.
+    fn largest(&self, p: DVec2, n: DVec2, track: Track) -> (f64, Who) {
+        let own_end = |ri: usize, ei: usize| match track {
+            Track::Along { ring, elem } => {
+                let count = self.rings.get(ring).map_or(1, Vec::len);
+                ri == ring && (ei == elem || ei == (elem + 1) % count)
+            }
+            Track::Fan { .. } => false,
+        };
+        let own = |ri: usize, ei: usize, e: &Elem| match track {
+            Track::Along { ring, elem } => {
+                (ri, ei) == (ring, elem) && matches!(e, Elem::Line { .. })
+            }
+            Track::Fan {
+                ring,
+                before,
+                after,
+                ..
+            } => ri == ring && (ei == before || ei == after),
+        };
         let mut best = (self.cap, Who::Cap);
         let mut take = |r: f64, who: Who| {
             if r.is_finite() && r >= 0.0 && r < best.0 {
@@ -473,14 +494,16 @@ impl Outline {
                     continue;
                 }
                 // Its corner where it starts.
-                if let Some(&q) = self.corners.get(ri).and_then(|c| c.get(ei)) {
+                if !own_end(ri, ei)
+                    && let Some(&q) = self.corners.get(ri).and_then(|c| c.get(ei))
+                {
                     let d = q - p;
                     let dn = d.dot(n);
                     if d.length() > 1e-9 && dn > 1e-12 * d.length() {
                         take(d.length_squared() / (2.0 * dn), Who::Corner(ri, ei));
                     }
                 }
-                if skip.contains(&(ri, ei)) {
+                if own(ri, ei, e) {
                     continue;
                 }
                 match *e {
@@ -561,45 +584,28 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
-    /// The point of the outline and its normal a fraction `t` along `track`,
-    /// and the pieces whose own circles are not measured there.
-    fn point(&self, track: Track, t: f64) -> (DVec2, DVec2, [(usize, usize); 2]) {
+    /// The point of the outline and its normal a fraction `t` along `track`.
+    fn point(&self, track: Track, t: f64) -> (DVec2, DVec2) {
         match track {
             Track::Along { ring, elem } => {
                 let Some(e) = self.outline.elem(ring, elem) else {
-                    return (DVec2::ZERO, DVec2::Y, [(ring, elem); 2]);
+                    return (DVec2::ZERO, DVec2::Y);
                 };
                 // Never quite at a corner, where the piece beyond would read
                 // as touched there.
                 let edge = (1e-7 / e.length()).min(1e-3);
                 let t = t.clamp(edge, 1.0 - edge);
-                // A line is its own; an arc limits the circle on it.
-                let own = match e {
-                    Elem::Line { .. } => (ring, elem),
-                    Elem::Arc { .. } => (usize::MAX, usize::MAX),
-                };
-                (e.at(t), e.normal(t), [own; 2])
+                (e.at(t), e.normal(t))
             }
-            Track::Fan {
-                ring,
-                at,
-                n0,
-                turn,
-                before,
-                after,
-            } => (
-                at,
-                DVec2::from_angle(turn * t).rotate(n0),
-                [(ring, before), (ring, after)],
-            ),
+            Track::Fan { at, n0, turn, .. } => (at, DVec2::from_angle(turn * t).rotate(n0)),
         }
     }
 
     /// Where the tool's tip is a fraction `t` along `track`, and what puts it
     /// there.
     fn centre(&self, track: Track, t: f64) -> (DVec3, Key) {
-        let (q, n, skip) = self.point(track, t);
-        let (r, who) = self.outline.largest(q, n, &skip);
+        let (q, n) = self.point(track, t);
+        let (r, who) = self.outline.largest(q, n, track);
         let deep = ((r - self.p.tip) * self.p.rise).clamp(0.0, self.p.depth);
         ((q + n * r).extend(self.top - deep), (who, r < self.p.tip))
     }
