@@ -13,6 +13,15 @@ pub trait Material {
     /// simulator counts them, not the material standing beside it.
     fn highest(&self, from: DVec2, to: DVec2, radius: f64) -> Option<f64>;
 
+    /// Whether the tool, of `radius`, at `p` is beside the stock as it was
+    /// laid, outside all its blocks or touching their sides at most, whatever
+    /// the grid the material is held on has there: its outermost columns may
+    /// stand up to a cell past the blocks. Never, unless the material knows
+    /// its blocks.
+    fn beside_the_stock(&self, _p: DVec2, _radius: f64) -> bool {
+        false
+    }
+
     /// Whether the tool, of `radius`, going level from `from` to `to` with its
     /// tip at `z`, would cut more than `depth` into the material anywhere: the
     /// material standing that far into the tool's own shape, as it is above

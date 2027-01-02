@@ -66,6 +66,10 @@ pub(super) fn link_params(work: &Work<'_>, clearance_z: f64) -> LinkParams {
 pub(super) struct Cutting<'a> {
     pub(super) stock: &'a mut Stock,
     pub(super) tool: &'a EffectiveTool,
+    /// The blocks the stock was laid as, and how near one the tool may come
+    /// and only touch it.
+    blocks: &'a [(DVec2, DVec2, f64)],
+    tolerance: f64,
     pub(super) rapid_contacts: u64,
     pub(super) deepest: f64,
     /// The rest of the tool, watched for meeting the material as it cuts.
@@ -84,12 +88,12 @@ pub(super) struct Cutting<'a> {
 }
 
 impl<'a> Cutting<'a> {
-    /// Cutting into `stock` with `tool`, of `flutes` flutes, watching `body`,
-    /// the rest of the tool, where it has one, to the job's `tolerance`, and,
-    /// where `chips`, reading what the tool meets as it goes; and, with
-    /// `plunges`, where it goes straight down into material.
+    /// Cutting into `stock`, laid as `blocks`, with `tool`, of `flutes`
+    /// flutes, watching `body`, the rest of the tool, where it has one, to the
+    /// job's `tolerance`, and, where `chips`, reading what the tool meets as it
+    /// goes; and, with `plunges`, where it goes straight down into material.
     pub(super) fn new(
-        stock: &'a mut Stock,
+        (stock, blocks): (&'a mut Stock, &'a [(DVec2, DVec2, f64)]),
         (tool, flutes, plunges): (&'a EffectiveTool, Option<u32>, Option<PlungeWatch>),
         body: Option<&'a Body>,
         tolerance: f64,
@@ -100,6 +104,8 @@ impl<'a> Cutting<'a> {
         Self {
             stock,
             tool,
+            blocks,
+            tolerance,
             rapid_contacts: 0,
             deepest: 0.0,
             guard,
@@ -116,6 +122,13 @@ impl Material for Cutting<'_> {
         // The simulator's own disc, down to its margin, so a rapid stopped above
         // this is one the simulator agrees touches nothing.
         highest_under(self.stock.top(), from, to, radius * (1.0 + 1e-9)).top
+    }
+
+    fn beside_the_stock(&self, p: DVec2, radius: f64) -> bool {
+        let reach = radius - self.tolerance;
+        self.blocks
+            .iter()
+            .all(|(lo, hi, _)| p.distance(p.clamp(*lo, *hi)) >= reach)
     }
 
     fn cuts_deeper(&self, from: DVec2, to: DVec2, radius: f64, z: f64, depth: f64) -> bool {
@@ -240,5 +253,44 @@ impl Surface for OnPart<'_> {
 
     fn keeps_out<F: FeedKind>(&self, from: DVec3, m: &Move<F>) -> Option<bool> {
         Some(self.keep.keeps_out(from, m))
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use camcraft_job::tool_shape::Flat;
+    use camcraft_toolpath::cutter::allowance::Allowance;
+    use glam::dvec2;
+
+    use super::*;
+
+    /// Beside the stock is clear of its blocks' own sides, not of the grid's
+    /// outermost columns, and not by a film on a wall within them.
+    #[test]
+    fn a_tool_beside_the_stock_is_outside_its_blocks() {
+        let blocks = [
+            (dvec2(0.0, 0.0), dvec2(20.0, 10.0), 5.0),
+            (dvec2(40.0, 0.0), dvec2(60.0, 10.0), 5.0),
+        ];
+        let mut stock = Stock::from_boxes(&blocks, 0.0, 0.7).unwrap();
+        let tool = EffectiveTool::new(&Flat::new(3.0).unwrap(), Allowance::none()).unwrap();
+        let cutting = Cutting::new(
+            (&mut stock, &blocks),
+            (&tool, None, None),
+            None,
+            0.05,
+            false,
+        );
+        let at = |x: f64, y: f64| cutting.beside_the_stock(dvec2(x, y), 3.0);
+        // Touching the far side, past which the grid has a column.
+        assert!(
+            cutting
+                .highest(dvec2(10.0, 13.0), dvec2(10.0, 13.0), 3.0)
+                .is_some()
+        );
+        assert!(at(10.0, 13.0) && at(30.0, 5.0) && at(-2.2, 12.2));
+        // In it by 0.2 mm, less than a cell; and well in.
+        assert!(!at(10.0, 12.8) && !at(42.0, -2.8) && !at(10.0, 5.0));
     }
 }

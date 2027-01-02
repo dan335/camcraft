@@ -282,6 +282,39 @@ fn no_helix_goes_round_in_air_beside_the_material() {
     assert_eq!(report.helixes, 1);
 }
 
+/// Where the tool only touches the stock's side, as where a pass comes in from
+/// beside it, it goes straight down, though the grid has material there; but
+/// not where as little is left on a wall within the stock, which it would go
+/// down through all along itself.
+#[test]
+fn a_helix_is_gone_down_through_a_film_but_not_beside_the_stock() {
+    /// A film within reach of the tool, all along X, and where the stock is.
+    struct Film {
+        tops: Unchanging,
+        beside: bool,
+    }
+    impl Material for Film {
+        fn highest(&self, from: DVec2, to: DVec2, radius: f64) -> Option<f64> {
+            self.tops.highest(from, to, radius)
+        }
+        fn beside_the_stock(&self, _: DVec2, _: f64) -> bool {
+            self.beside
+        }
+        fn cut<F: FeedKind>(&mut self, _: &[Move<F>]) {}
+    }
+    let plane = ClearancePlane::new(10.0).unwrap();
+    let p = entering(EntryKind::Helix);
+    for (beside, helixes) in [(true, 0), (false, 1)] {
+        let tops = HeightMap::filled(dvec2(-20.0, 2.9), 0.5, 81, 35, 0.0).unwrap();
+        let mut film = Film {
+            tops: Unchanging(tops),
+            beside,
+        };
+        let (_, report) = link(&ring(), &plane, &mut film, &NoPart, &p).unwrap();
+        assert_eq!(report.helixes, helixes, "beside the stock: {beside}");
+    }
+}
+
 /// Where the part leaves no room for a helix beside the pass, even a quarter
 /// the size, the tool goes straight down instead.
 #[test]

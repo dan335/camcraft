@@ -329,9 +329,14 @@ impl<C: Clearance, M: Material, S: Surface, F: FeedKind> Linker<'_, C, M, S, F> 
             .map(|(start, moves)| Way::Ramp { start, moves, skip })
     }
 
-    /// Whether a pass starting at `to` starts in material, so is ramped into.
+    /// Whether a pass starting at `to` starts in material, so is ramped into:
+    /// some stands above it under the tool. Not where the tool only touches
+    /// the stock's side, as at the end of a pass that runs out past it: it goes
+    /// down in air there, and a helix would go round in it.
     fn starts_in_material(&self, to: DVec3) -> bool {
-        self.top_at(to.truncate()).is_some_and(|t| t > to.z + 1e-6)
+        let p = to.truncate();
+        self.top_at(p).is_some_and(|t| t > to.z + 1e-6)
+            && !self.material.beside_the_stock(p, self.p.tool_radius)
     }
 
     /// Whether a helix of `radius` off to `aside` of `end` keeps clear of the

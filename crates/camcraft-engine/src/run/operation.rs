@@ -1628,6 +1628,7 @@ pub(super) fn cut_operation(
         fixtures: (work.fixtures, work.fixture_body()),
         tabs: work.leaves_tabs().then_some(work.tabs),
         heights: (clearance_z, retract_z),
+        blocks: work.blocks,
         retraction: work.resolved.linking.retraction,
         apart: blocks_apart(work),
         links: numbers.marked(),

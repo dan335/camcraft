@@ -50,6 +50,8 @@ pub(super) struct Cuts<'a> {
     pub(super) heights: (f64, f64),
     /// How the tool goes from one part of the setup to another.
     pub(super) retraction: Retraction,
+    /// The setup's blocks, as they are laid.
+    pub(super) blocks: &'a [(DVec2, DVec2, f64)],
     /// The box round each group of the setup's blocks machined apart: none
     /// where they all meet.
     pub(super) apart: Vec<(DVec2, DVec2)>,
@@ -121,6 +123,7 @@ impl Cuts<'_> {
             tabs,
             heights: (clearance, retract),
             retraction,
+            blocks,
             apart,
             links,
             tolerance,
@@ -139,6 +142,7 @@ impl Cuts<'_> {
             .number(*clearance)
             .number(*retract)
             .shown(retraction)
+            .shown(blocks)
             .shown(apart)
             .shown(links)
             .number(*tolerance)
@@ -227,7 +231,7 @@ impl Cuts<'_> {
             held: tabs_held.as_ref(),
         };
         let mut cutting = Cutting::new(
-            stock,
+            (stock, self.blocks),
             (self.tool, self.flutes, self.plunges.clone()),
             self.watched.as_ref(),
             tolerance,
