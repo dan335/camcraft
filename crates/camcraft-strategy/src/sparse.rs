@@ -233,9 +233,10 @@ const EDGE_HALVINGS: u32 = 12;
 /// anticlockwise.
 const RING: [usize; 8] = [0, 1, 2, 5, 8, 7, 6, 3];
 
-/// Whether `points`, seen from above, lie on one straight line to `within`:
-/// each no further than that from the line through the two furthest apart.
-fn in_line(points: &[DVec2], within: f64) -> bool {
+/// The line through the two of `points` furthest apart, seen from above: a
+/// point of it and the way it runs. `None` where they are all in one place,
+/// or there are none.
+fn line_through(points: &[DVec2]) -> Option<(DVec2, DVec2)> {
     let mut ends = None;
     let mut far = 0.0;
     for (i, &p) in points.iter().enumerate() {
@@ -246,15 +247,18 @@ fn in_line(points: &[DVec2], within: f64) -> bool {
             }
         }
     }
-    let Some((a, b)) = ends else {
-        return true;
-    };
-    let Some(along) = (b - a).try_normalize() else {
-        return true;
-    };
-    points
-        .iter()
-        .all(|&p| (p - a).perp_dot(along).abs() <= within)
+    let (a, b): (DVec2, DVec2) = ends?;
+    Some((a, (b - a).try_normalize()?))
+}
+
+/// Whether `points`, seen from above, lie on one straight line to `within`:
+/// each no further than that from the line through the two furthest apart.
+fn in_line(points: &[DVec2], within: f64) -> bool {
+    line_through(points).is_none_or(|(a, along)| {
+        points
+            .iter()
+            .all(|&p| (p - a).perp_dot(along).abs() <= within)
+    })
 }
 
 /// Of the moves `wanted` of a square, the few it is judged by first: its
@@ -541,9 +545,12 @@ impl<S: Fn(u32, u32, &mut Vec<u32>) -> Option<(f64, u32)> + Sync> Tree<'_, S> {
     /// Whether the area's edge runs straight across the square at cell `at`
     /// of level `level`, some of its nodes inside the area: where the sides
     /// of the eight triangles its nine nodes make go from inside to outside,
-    /// found by halving, lies on one straight line to the error. Such a
-    /// square is judged as one wholly inside: the ground is cut at the
-    /// area's edge along its triangles' sides, straight between them.
+    /// found by halving, lies on one straight line to the error, and every
+    /// lattice node of it is on the side of that line it should be. The nodes
+    /// are asked as well because the sides alone do not meet a strip of the
+    /// area, or of what is not it, that runs between the nine. Such a square
+    /// is judged as one wholly inside: the ground is cut at the area's edge
+    /// along its triangles' sides, straight between them.
     fn edge_straight(&self, at: (usize, usize), level: u32) -> bool {
         let Some(walls) = self.walls.as_ref() else {
             return false;
@@ -578,7 +585,25 @@ impl<S: Fn(u32, u32, &mut Vec<u32>) -> Option<(f64, u32)> + Sync> Tree<'_, S> {
                 crossings.push(0.5 * (within + beyond));
             }
         }
-        in_line(&crossings, self.coarse.error)
+        let error = self.coarse.error;
+        let Some((on, along)) = line_through(&crossings) else {
+            return false;
+        };
+        if !in_line(&crossings, error) {
+            return false;
+        }
+        // The side of the line the area is on is the one the first node clear
+        // of it says, and every other must say the same.
+        let (x0, y0) = at;
+        let mut side = None;
+        (y0..=y0 + (1 << level)).all(|y| {
+            (x0..=x0 + (1 << level)).all(|x| {
+                let n = y * self.nx + x;
+                let off = (self.place(n, walls.origin) - on).perp_dot(along);
+                let says = (off > 0.0) == is_inside(n);
+                off.abs() <= error || *side.get_or_insert(says) == says
+            })
+        })
     }
 
     /// The nine nodes of the square at cell `(x0, y0)` of level `level`:
@@ -1415,7 +1440,7 @@ mod tests {
     use super::*;
     use camcraft_geom::cut::UNKNOWN;
     use camcraft_geom::heightmap::narrow;
-    use std::collections::HashMap;
+    use std::collections::{HashMap, HashSet};
 
     const PITCH: f64 = 0.2;
 
@@ -1836,6 +1861,27 @@ mod tests {
         assert!(found.counts.leaves.iter().sum::<u64>() > 0);
     }
 
+    /// A strip of the area narrower than a square's nine nodes are apart,
+    /// between them, is meshed on the lattice's own cells, where its squares
+    /// were kept whole, no node of them inside, and the strip was lost; and a
+    /// slot through the area as narrow is not meshed over.
+    #[test]
+    fn a_strip_or_a_slot_between_a_squares_nodes_is_followed() {
+        let n = 65;
+        // Columns 10 and 11, between the nodes at 8, 12 and 16.
+        let between = |p: DVec2| p.x > 1.9 && p.x < 2.3;
+        let (found, triangles, within) = over_area(n, between);
+        let meshed: HashSet<u32> = triangles.iter().flat_map(|(_, c)| *c).collect();
+        let lost = (0..n * n).filter(|&i| within[i as usize] && !meshed.contains(&i));
+        assert_eq!(lost.count(), 0);
+        assert_eq!(found.level_at(10, 20), Some(0));
+        let (found, _, _) = over_area(n, |p| !between(p));
+        assert_eq!(found.level_at(10, 20), Some(0));
+        // Beside a straight edge, which the nine nodes do meet.
+        let (found, _, _) = over_area(n, |p| between(p) || p.x > 2.9);
+        assert_eq!(found.level_at(10, 20), Some(0));
+    }
+
     /// Where the area's edge is round, a square of the least level can lie
     /// beside two lattice cells across half its side, one with a triangle
     /// and one with none. The middle node on that half is a corner of the
@@ -1858,8 +1904,7 @@ mod tests {
             let k = f64::from(k);
             let (centre, radius) = (DVec2::new(6.4 + 0.037 * k, 6.4 - 0.023 * k), 3.5 + 0.13 * k);
             let (_, triangles, _) = over_area(n, |p| p.distance(centre) < radius);
-            let used: std::collections::HashSet<u32> =
-                triangles.iter().flat_map(|(_, c)| *c).collect();
+            let used: HashSet<u32> = triangles.iter().flat_map(|(_, c)| *c).collect();
             for (_, c) in &triangles {
                 for (a, b) in [(c[0], c[1]), (c[1], c[2]), (c[2], c[0])] {
                     let ((ax, ay), (bx, by)) = (at(a), at(b));
