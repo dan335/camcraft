@@ -80,6 +80,12 @@ also much quicker to work out.
 
 Fixed in what is cut:
 
+- Bore and Circular cut down through stock standing over their hole. They were fed
+  straight down through all of it, and no check said so.
+- The rapid down to a ramp stops above stock standing at the tool's very edge. It
+  could run down beside it, and the job then failed CC106.
+- A hole that starts the rapid clearance above the stock no longer fails CC202 over
+  a rounding of a millionth of a millimetre.
 - In a program in inches, a small arc could be written in a way a GRBL control
   refuses (error 33) and stops at. Programs in inches you posted before show as
   out of date once. Another program in inches could be refused as not reading back
