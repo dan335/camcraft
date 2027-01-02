@@ -56,6 +56,7 @@ pub mod sense;
 pub(crate) mod spindle;
 pub mod timing;
 pub(crate) mod tool_table;
+mod unread;
 pub(crate) mod workholding;
 
 use self::chips::Worked;
@@ -312,6 +313,8 @@ pub fn check(
                 job.tolerance,
                 u,
             ));
+            // CC266, what it was given and does not use.
+            findings.extend(spec.and_then(unread::finding));
             // CC112, and CC226 where it was to leave stock.
             if let Some(spec) = spec {
                 findings.extend(cc112.time(|| part_kept(&world, spec, op, meant.as_ref())));

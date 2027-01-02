@@ -334,6 +334,14 @@ impl Operation {
         None
     }
 
+    /// Whether a drilling goes past the far face of a hole through the part
+    /// by its `break_through`: one that only spots drills no hole through,
+    /// and one given a Bottom goes down to that and no further.
+    pub fn breaks_through(&self) -> bool {
+        matches!(self.strategy, StrategySpec::Drill { spot: None, .. })
+            && self.heights.bottom.is_none()
+    }
+
     /// A new operation called `name` of `strategy`, cutting with the job's tool
     /// `tool`, described by `spec`, and its preset `preset`: as
     /// [`Operation::new`] starts one, with the preset's values, on the part's

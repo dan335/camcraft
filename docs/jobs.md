@@ -1098,7 +1098,8 @@ down from where it starts. Its keys
   is drilled to its far face, as before. A new drilling has it at 1 mm. Where
   a drill so goes below the stock's bottom, the run says how far, as a
   warning: stand the stock on a spoilboard or on parallels clear of the
-  holes.
+  holes. It is not read where the drilling has a Bottom, which says itself
+  how deep the holes go, and CC266 says so.
 - `spot` (millimetres): only spot each hole, down until the drill's point is
   this wide at the hole's top, `(spot / 2) / tan(point / 2)` deep, to start a
   drill true; wider than the hole it chamfers it, which the checks find cut
@@ -2685,15 +2686,17 @@ again ([decision 0002](decisions/0002-feature-references.md)).
 The table below lists an operation's settings, each once for every strategy
 that means the same by it: its place in the operation, which strategies have
 it, what it takes, what leaving it out means, and the words the app shows it
-by, with the tab it is on. A strategy still to be listed has its own settings
-described with it above. The table is written from the one description each
+by, with the tab it is on. Where a setting is named in every operation of a
+file but only some read it, *Read by* lists those that do. One given to an
+operation that does not read it changes none of its cuts, and CC266 warns of it. A
+strategy still to be listed has its own settings described with it above. The table is written from the one description each
 setting has in camcraft (`camcraft_job::entries`), which the job is
 checked by and the app's panel and help are held to; a test holds this table
 to it ([decision 0085](decisions/0085-an-operation-resolved.md)).
 
 <!-- The table below is written from the settings' entries (crates/camcraft-job/src/entries/): write it anew with CAMCRAFT_RECORD_SETTINGS=1 cargo test -p camcraft-job --lib entries -->
 
-| Setting | Of | Value | Left out | Shown as |
+| Setting | Read by | Value | Left out | Shown as |
 |---|---|---|---|---|
 | `name` | every strategy | a name | must be given |  |
 | `strategy` | every strategy | `"parallel"`, `"scallop"`, `"3d-spiral"`, `"grain-finish"`, `"contour"`, `"ramp"`, `"pencil"`, `"project"`, `"morph"`, `"flat"`, `"spiral"`, `"radial"`, `"morphed-spiral"`, `"pocket-clearing"`, `"adaptive"`, `"profile"`, `"pocket"`, `"face"`, `"drill"`, `"bore"`, `"circular"`, `"thread"`, `"slot"`, `"trace"`, `"chamfer-2d"`, `"engrave"`, `"adaptive-2d"` | must be given |  |
@@ -2705,19 +2708,19 @@ to it ([decision 0085](decisions/0085-an-operation-resolved.md)).
 | `selection` | every strategy | a table | given, each of its settings as left out | (Geometry) |
 | `selection.faces` | every strategy | faces or edges picked | none | (Geometry) |
 | `selection.edges` | every strategy | faces or edges picked | none | (Geometry) |
-| `surfaces` | every strategy | a table | given, each of its settings as left out | (Geometry) |
-| `surfaces.model` | every strategy | a table | given, each of its settings as left out | (Geometry) |
-| `surfaces.model.action` | every strategy | `"machine"`, `"avoid"` | `"machine"` | Model (Geometry) |
-| `surfaces.group` | every strategy | a list of tables | none | (Geometry) |
-| `surfaces.group.action` | every strategy | `"machine"`, `"avoid"` | must be given | Action (Geometry) |
-| `surfaces.group.radial` | every strategy | a length, mm; finite and at least zero | 0 | Extra on walls or Clearance beside (Geometry) |
-| `surfaces.group.axial` | every strategy | a length, mm; finite and at least zero | 0 | Extra on floors or Clearance above (Geometry) |
-| `surfaces.group.faces` | every strategy | faces or edges picked | none | (Geometry) |
-| `boundary` | every strategy | a table | given, each of its settings as left out | (Geometry) |
-| `boundary.kind` | every strategy | `"stock"`, `"bounding-box"`, `"silhouette"`, `"selection"` | `"stock"` | Boundary (Geometry) |
-| `boundary.containment` | every strategy | `"center"`, `"inside"`, `"outside"` | `"center"` | Tool position (Geometry) |
-| `boundary.margin` | every strategy | a length, mm; finite | 0 | Additional offset (Geometry) |
-| `outline` | every strategy | `"silhouette"`, `"selection"` | `"silhouette"` | Contour or Pocket (Geometry) |
+| `surfaces` | parallel, scallop, contour, ramp, pencil, project, morph, flat, spiral, radial, morphed-spiral | a table | given, each of its settings as left out | (Geometry) |
+| `surfaces.model` | parallel, scallop, contour, ramp, pencil, project, morph, flat, spiral, radial, morphed-spiral | a table | given, each of its settings as left out | (Geometry) |
+| `surfaces.model.action` | parallel, scallop, contour, ramp, pencil, project, morph, flat, spiral, radial, morphed-spiral | `"machine"`, `"avoid"` | `"machine"` | Model (Geometry) |
+| `surfaces.group` | parallel, scallop, contour, ramp, pencil, project, morph, flat, spiral, radial, morphed-spiral | a list of tables | none | (Geometry) |
+| `surfaces.group.action` | parallel, scallop, contour, ramp, pencil, project, morph, flat, spiral, radial, morphed-spiral | `"machine"`, `"avoid"` | must be given | Action (Geometry) |
+| `surfaces.group.radial` | parallel, scallop, contour, ramp, pencil, project, morph, flat, spiral, radial, morphed-spiral | a length, mm; finite and at least zero | 0 | Extra on walls or Clearance beside (Geometry) |
+| `surfaces.group.axial` | parallel, scallop, contour, ramp, pencil, project, morph, flat, spiral, radial, morphed-spiral | a length, mm; finite and at least zero | 0 | Extra on floors or Clearance above (Geometry) |
+| `surfaces.group.faces` | parallel, scallop, contour, ramp, pencil, project, morph, flat, spiral, radial, morphed-spiral | faces or edges picked | none | (Geometry) |
+| `boundary` | all but profile, pocket, face, drill, bore, circular, thread, slot, trace, chamfer-2d, engrave, adaptive-2d | a table | given, each of its settings as left out | (Geometry) |
+| `boundary.kind` | all but profile, pocket, face, drill, bore, circular, thread, slot, trace, chamfer-2d, engrave, adaptive-2d | `"stock"`, `"bounding-box"`, `"silhouette"`, `"selection"` | `"stock"` | Boundary (Geometry) |
+| `boundary.containment` | all but profile, pocket, face, drill, bore, circular, thread, slot, trace, chamfer-2d, engrave, adaptive-2d | `"center"`, `"inside"`, `"outside"` | `"center"` | Tool position (Geometry) |
+| `boundary.margin` | all but profile, pocket, face, drill, bore, circular, thread, slot, trace, chamfer-2d, engrave, adaptive-2d | a length, mm; finite | 0 | Additional offset (Geometry) |
+| `outline` | profile, pocket, adaptive-2d | `"silhouette"`, `"selection"` | `"silhouette"` | Contour or Pocket (Geometry) |
 | `heights` | every strategy | a table | given, each of its settings as left out | (Heights) |
 | `heights.clearance` | every strategy | a table | `"stock-top"` + 10 | Clearance (Heights) |
 | `heights.clearance.ref` | every strategy | `"stock-top"`, `"stock-bottom"`, `"model-top"`, `"model-bottom"`, `"absolute"`, `"selection"` | `"stock-top"` | (Heights) |
@@ -2725,68 +2728,68 @@ to it ([decision 0085](decisions/0085-an-operation-resolved.md)).
 | `heights.retract` | every strategy | a table | `"stock-top"` + 5 | Retract (Heights) |
 | `heights.retract.ref` | every strategy | `"stock-top"`, `"stock-bottom"`, `"model-top"`, `"model-bottom"`, `"absolute"`, `"selection"` | `"stock-top"` | (Heights) |
 | `heights.retract.offset` | every strategy | a length, mm; finite | 0 | (Heights) |
-| `heights.top` | every strategy | a table | the strategy's own | Top (Heights) |
-| `heights.top.ref` | every strategy | `"stock-top"`, `"stock-bottom"`, `"model-top"`, `"model-bottom"`, `"absolute"`, `"selection"` | `"stock-top"` | (Heights) |
-| `heights.top.offset` | every strategy | a length, mm; finite | 0 | (Heights) |
-| `heights.bottom` | every strategy | a table | the strategy's own | Bottom (Heights) |
-| `heights.bottom.ref` | every strategy | `"stock-top"`, `"stock-bottom"`, `"model-top"`, `"model-bottom"`, `"absolute"`, `"selection"` | `"stock-top"` | (Heights) |
-| `heights.bottom.offset` | every strategy | a length, mm; finite | 0 | (Heights) |
+| `heights.top` | all but drill, trace, chamfer-2d, engrave | a table | the strategy's own | Top (Heights) |
+| `heights.top.ref` | all but drill, trace, chamfer-2d, engrave | `"stock-top"`, `"stock-bottom"`, `"model-top"`, `"model-bottom"`, `"absolute"`, `"selection"` | `"stock-top"` | (Heights) |
+| `heights.top.offset` | all but drill, trace, chamfer-2d, engrave | a length, mm; finite | 0 | (Heights) |
+| `heights.bottom` | all but trace, chamfer-2d, engrave | a table | the strategy's own | Bottom (Heights) |
+| `heights.bottom.ref` | all but trace, chamfer-2d, engrave | `"stock-top"`, `"stock-bottom"`, `"model-top"`, `"model-bottom"`, `"absolute"`, `"selection"` | `"stock-top"` | (Heights) |
+| `heights.bottom.offset` | all but trace, chamfer-2d, engrave | a length, mm; finite | 0 | (Heights) |
 | `passes` | every strategy | a table | given, each of its settings as left out | (Passes) |
-| `passes.stepover` | all but adaptive, adaptive-2d, 3d-spiral, grain-finish | a length, mm; finite and greater than zero | 1 | Stepover (Passes) |
+| `passes.stepover` | all but 3d-spiral, grain-finish, contour, ramp, project, adaptive, profile, drill, slot, trace, chamfer-2d, engrave, adaptive-2d | a length, mm; finite and greater than zero | 1 | Stepover (Passes) |
 | `passes.stepover` | adaptive, adaptive-2d | a length, mm; finite and greater than zero | 1 | Width of cut (Passes) |
 | `passes.stepover` | 3d-spiral, grain-finish | a length, mm; finite and greater than zero | 1 | Maximum stepover (Passes) |
-| `passes.stepdown` | every strategy | a length, mm; finite and greater than zero | none: the whole depth in one level | Stepdown (Passes) |
-| `passes.fine_stepdown` | every strategy | a length, mm; finite and greater than zero | none | Fine stepdown (Passes) |
-| `passes.feed` | every strategy | a feed, mm/min; finite and greater than zero | 1200 | Cutting feed or Chip load (Tool) |
-| `passes.stock_to_leave` | every strategy | a table | given, each of its settings as left out | (Passes) |
-| `passes.stock_to_leave.radial` | every strategy | a length, mm; finite | 0 | Walls (Passes) |
-| `passes.stock_to_leave.axial` | every strategy | a length, mm; finite | 0 | Floors (Passes) |
-| `passes.max_cut_step` | every strategy | a length, mm; finite and greater than zero | 0.5 | Largest drop while cutting (Passes) |
+| `passes.stepdown` | contour, ramp, pocket-clearing, adaptive, profile, pocket, face, circular, slot, trace, engrave, adaptive-2d | a length, mm; finite and greater than zero | none: the whole depth in one level | Stepdown (Passes) |
+| `passes.fine_stepdown` | adaptive | a length, mm; finite and greater than zero | none | Fine stepdown (Passes) |
+| `passes.feed` | all but drill | a feed, mm/min; finite and greater than zero | 1200 | Cutting feed or Chip load (Tool) |
+| `passes.stock_to_leave` | all but drill, thread, chamfer-2d, engrave | a table | given, each of its settings as left out | (Passes) |
+| `passes.stock_to_leave.radial` | all but face, drill, thread, slot, chamfer-2d, engrave | a length, mm; finite | 0 | Walls (Passes) |
+| `passes.stock_to_leave.axial` | all but drill, thread, chamfer-2d, engrave | a length, mm; finite | 0 | Floors (Passes) |
+| `passes.max_cut_step` | all but adaptive, drill, bore, circular, thread, slot, trace, chamfer-2d, engrave, adaptive-2d | a length, mm; finite and greater than zero | 0.5 | Largest drop while cutting (Passes) |
 | `passes.rpm` | every strategy | a speed, rev/min; greater than zero | the tool's | Spindle or Surface speed (Tool) |
-| `passes.finishing` | every strategy | a table | none | Finishing passes (Passes) |
-| `passes.finishing.passes` | every strategy | a count; at least one | one | Number of passes (Passes) |
-| `passes.finishing.stepover` | every strategy | a length, mm; finite and greater than zero | a tenth of the tool | Stepover (Passes) |
-| `passes.finishing.feed` | every strategy | a feed, mm/min; finite and greater than zero | the cutting feed | Finishing feed (Passes) |
-| `passes.finishing.repeat` | every strategy | `true` or `false` | `false` | Repeat last pass (Passes) |
-| `passes.smoothing` | every strategy | `true` or `false` | `false` | Smoothing (Passes) |
-| `passes.smoothing_tolerance` | every strategy | a length, mm; finite and greater than zero | the job's tolerance | Smoothing tolerance (Passes) |
-| `passes.feed_optimization` | every strategy | a table | none | Slow down in corners (Tool) |
-| `passes.feed_optimization.max_directional_change` | every strategy | an angle, degrees; between 0 and 180 degrees | 25 | Slow at turns over (Tool) |
-| `passes.feed_optimization.reduced_feed_radius` | every strategy | a length, mm; finite and at least zero | a twentieth of the tool | Slow on arcs under (Tool) |
-| `passes.feed_optimization.reduced_feed_distance` | every strategy | a length, mm; finite and at least zero | a fifth of the tool | Slow-down distance (Tool) |
-| `passes.feed_optimization.reduced_feed` | every strategy | a feed, mm/min; finite and greater than zero | half the cutting feed | Corner feed (Tool) |
-| `passes.feed_optimization.only_inner_corners` | every strategy | `true` or `false` | `true` | Only inner corners (Tool) |
-| `passes.use_grain` | every strategy | `true` or `false` | `false` | Use grain direction (Passes) |
-| `passes.against_grain_feed` | every strategy | a percentage; a percentage above 0, up to 100 | 50 | Feed against the grain (Passes) |
-| `passes.holder` | every strategy | a table | given, each of its settings as left out | (Tool) |
+| `passes.finishing` | contour, profile, pocket, bore | a table | none | Finishing passes (Passes) |
+| `passes.finishing.passes` | contour, profile, pocket, bore | a count; at least one | one | Number of passes (Passes) |
+| `passes.finishing.stepover` | contour, profile, pocket, bore | a length, mm; finite and greater than zero | a tenth of the tool | Stepover (Passes) |
+| `passes.finishing.feed` | contour, profile, pocket, bore | a feed, mm/min; finite and greater than zero | the cutting feed | Finishing feed (Passes) |
+| `passes.finishing.repeat` | contour, profile, pocket, bore | `true` or `false` | `false` | Repeat last pass (Passes) |
+| `passes.smoothing` | all but drill, bore, circular, thread | `true` or `false` | `false` | Smoothing (Passes) |
+| `passes.smoothing_tolerance` | all but drill, bore, circular, thread | a length, mm; finite and greater than zero | the job's tolerance | Smoothing tolerance (Passes) |
+| `passes.feed_optimization` | all but 3d-spiral, grain-finish, adaptive, drill, bore, circular, thread, engrave, adaptive-2d | a table | none | Slow down in corners (Tool) |
+| `passes.feed_optimization.max_directional_change` | all but 3d-spiral, grain-finish, adaptive, drill, bore, circular, thread, engrave, adaptive-2d | an angle, degrees; between 0 and 180 degrees | 25 | Slow at turns over (Tool) |
+| `passes.feed_optimization.reduced_feed_radius` | all but 3d-spiral, grain-finish, adaptive, drill, bore, circular, thread, engrave, adaptive-2d | a length, mm; finite and at least zero | a twentieth of the tool | Slow on arcs under (Tool) |
+| `passes.feed_optimization.reduced_feed_distance` | all but 3d-spiral, grain-finish, adaptive, drill, bore, circular, thread, engrave, adaptive-2d | a length, mm; finite and at least zero | a fifth of the tool | Slow-down distance (Tool) |
+| `passes.feed_optimization.reduced_feed` | all but 3d-spiral, grain-finish, adaptive, drill, bore, circular, thread, engrave, adaptive-2d | a feed, mm/min; finite and greater than zero | half the cutting feed | Corner feed (Tool) |
+| `passes.feed_optimization.only_inner_corners` | all but 3d-spiral, grain-finish, adaptive, drill, bore, circular, thread, engrave, adaptive-2d | `true` or `false` | `true` | Only inner corners (Tool) |
+| `passes.use_grain` | all but pocket-clearing, adaptive, pocket, face, drill, thread, slot, engrave, adaptive-2d | `true` or `false` | `false` | Use grain direction (Passes) |
+| `passes.against_grain_feed` | all but pocket-clearing, adaptive, pocket, face, drill, thread, slot, engrave, adaptive-2d | a percentage; a percentage above 0, up to 100 | 50 | Feed against the grain (Passes) |
+| `passes.holder` | all but thread, slot, trace, engrave, adaptive-2d | a table | given, each of its settings as left out | (Tool) |
 | `passes.holder.mode` | every strategy | `"off"`, `"pull-away"`, `"trim"`, `"fail"` | `"off"` | Shaft and holder (Tool) |
-| `passes.holder.shank_clearance` | every strategy | a length, mm; finite and at least zero | 1 | Shaft clearance (Tool) |
-| `passes.holder.holder_clearance` | every strategy | a length, mm; finite and at least zero | 5 | Holder clearance (Tool) |
+| `passes.holder.shank_clearance` | all but thread, slot, trace, engrave, adaptive-2d | a length, mm; finite and at least zero | 1 | Shaft clearance (Tool) |
+| `passes.holder.holder_clearance` | all but thread, slot, trace, engrave, adaptive-2d | a length, mm; finite and at least zero | 5 | Holder clearance (Tool) |
 | `linking` | every strategy | a table | given, each of its settings as left out | (Entry & travel) |
 | `linking.retract_feed` | every strategy | a feed, mm/min; finite and greater than zero | 1500 | Retract feed (Tool) |
 | `linking.plunge_feed` | every strategy | a feed, mm/min; finite and greater than zero | 300 | Plunge feed or Feed a revolution (Tool) |
-| `linking.reorder` | every strategy | `true` or `false` | `true` | Reorder passes (Passes) |
-| `linking.allow_reverse` | every strategy | `true` or `false` | `false` | Allow reversing (Passes) |
+| `linking.reorder` | parallel, spiral, radial, morphed-spiral | `true` or `false` | `true` | Reorder passes (Passes) |
+| `linking.allow_reverse` | parallel, scallop, spiral, radial, morphed-spiral | `true` or `false` | `false` | Allow reversing (Passes) |
 | `linking.safe_distance` | every strategy | a length, mm; finite and at least zero | 2 | Rapid clearance (Entry & travel) |
-| `linking.stay_down` | every strategy | a length, mm; finite and at least zero | the strategy's own | Stay-down distance (Entry & travel) |
-| `linking.lead_radius` | every strategy | a length, mm; finite and at least zero | a tenth of the tool | Vertical lead radius (Entry & travel) |
-| `linking.ramp_angle` | every strategy | an angle, degrees; greater than 0 and less than 90 degrees | 2 | Ramp angle (Entry & travel) |
-| `linking.ramp_feed` | every strategy | a feed, mm/min; finite and greater than zero | 60% of the cutting feed | Ramp feed (Tool) |
-| `linking.leads` | every strategy | a table | given, each of its settings as left out | Leads (Entry & travel) |
-| `linking.leads.radius` | every strategy | a length, mm; finite and greater than zero | a tenth of the tool | Arc radius (Entry & travel) |
-| `linking.leads.sweep` | every strategy | an angle, degrees; greater than 0 and at most 180 degrees | 90 | Arc sweep (Entry & travel) |
-| `linking.leads.straight` | every strategy | a length, mm; finite and at least zero | a tenth of the tool | Straight length (Entry & travel) |
-| `linking.leads.vertical` | every strategy | a length, mm; finite and at least zero | a tenth of the tool | Vertical radius (Entry & travel) |
+| `linking.stay_down` | all but ramp, project, drill, bore, circular, thread, chamfer-2d, engrave | a length, mm; finite and at least zero | the strategy's own | Stay-down distance (Entry & travel) |
+| `linking.lead_radius` | parallel, scallop, 3d-spiral, grain-finish, contour, ramp, pencil, project, morph, spiral, radial, morphed-spiral, trace | a length, mm; finite and at least zero | a tenth of the tool | Vertical lead radius (Entry & travel) |
+| `linking.ramp_angle` | contour, ramp, flat, pocket-clearing, adaptive, profile, pocket, face, slot, adaptive-2d | an angle, degrees; greater than 0 and less than 90 degrees | 2 | Ramp angle (Entry & travel) |
+| `linking.ramp_feed` | contour, ramp, flat, pocket-clearing, adaptive, profile, pocket, face, slot, adaptive-2d | a feed, mm/min; finite and greater than zero | 60% of the cutting feed | Ramp feed (Tool) |
+| `linking.leads` | profile, pocket, bore, circular, thread | a table | given, each of its settings as left out | Leads (Entry & travel) |
+| `linking.leads.radius` | profile, pocket, bore, circular, thread | a length, mm; finite and greater than zero | a tenth of the tool | Arc radius (Entry & travel) |
+| `linking.leads.sweep` | profile, pocket, bore, circular, thread | an angle, degrees; greater than 0 and at most 180 degrees | 90 | Arc sweep (Entry & travel) |
+| `linking.leads.straight` | profile, pocket, bore, circular, thread | a length, mm; finite and at least zero | a tenth of the tool | Straight length (Entry & travel) |
+| `linking.leads.vertical` | profile, bore, circular, thread | a length, mm; finite and at least zero | a tenth of the tool | Vertical radius (Entry & travel) |
 | `linking.retraction` | every strategy | `"minimum"`, `"full"` | `"minimum"` | Lift to (Entry & travel) |
-| `linking.entry` | every strategy | `"helix"`, `"plunge"`, `"ramp"` | the strategy's first | Entry (Entry & travel) |
-| `linking.helix_diameter` | every strategy | a length, mm; finite and greater than zero | the strategy's own for the tool | Helix diameter (Entry & travel) |
-| `linking.ramp_stepdown` | all but slot | a length, mm; finite and greater than zero | the stepdown, else the tool's diameter | Maximum depth per lap (Entry & travel) |
+| `linking.entry` | flat, pocket-clearing, adaptive, profile, pocket, adaptive-2d | `"helix"`, `"plunge"`, `"ramp"` | the strategy's first | Entry (Entry & travel) |
+| `linking.helix_diameter` | pocket-clearing, adaptive, profile, pocket, adaptive-2d | a length, mm; finite and greater than zero | the strategy's own for the tool | Helix diameter (Entry & travel) |
+| `linking.ramp_stepdown` | contour, ramp, flat, pocket-clearing, adaptive, profile, pocket, face, adaptive-2d | a length, mm; finite and greater than zero | the stepdown, else the tool's diameter | Maximum depth per lap (Entry & travel) |
 | `linking.ramp_stepdown` | slot | a length, mm; finite and greater than zero | the stepdown, else a tenth of the tool or 0.75 of its flutes if less | Maximum ramp depth (Entry & travel) |
 | `angle` | face | an angle, degrees; finite | 0 | Pass angle (Passes) |
 | `slope_from` | scallop, contour, ramp, project, morph, spiral, radial, morphed-spiral | an angle, degrees; at least 0 and less than 90 degrees | 0 | Slopes (Geometry) |
 | `slope_to` | scallop, contour, ramp, project, morph, spiral, radial, morphed-spiral | an angle, degrees; greater than slope_from and at most 90 degrees | 90 | Slopes (Geometry) |
 | `direction` | adaptive, adaptive-2d | `"both-ways"`, `"climb"`, `"conventional"` | `"climb"` | Direction (Passes) |
-| `flat_areas` | adaptive, pocket-clearing | `true` or `false` | `true` | Levels at flats (Passes) |
+| `flat_areas` | pocket-clearing, adaptive | `true` or `false` | `true` | Levels at flats (Passes) |
 | `machine_cavities` | adaptive | `true` or `false` | `true` | Enter closed pockets (Entry & travel) |
 | `min_cutting_radius` | adaptive, adaptive-2d | a length, mm; finite and at least zero | 0: none: into every corner | Minimum corner radius (Passes) |
 | `order` | adaptive, adaptive-2d | `"by-depth"`, `"by-area"` | `"by-depth"` | Order (Passes) |
@@ -2819,7 +2822,7 @@ to it ([decision 0085](decisions/0085-an-operation-resolved.md)).
 | `angle` | parallel | an angle, degrees; any | 0 | Pass angle (Passes) |
 | `direction` | scallop | `"both-ways"`, `"climb"`, `"conventional"` | `"climb"` | Direction (Passes) |
 | `order` | scallop, flat | `"outside-in"`, `"inside-out"` | `"outside-in"` | Order (Passes) |
-| `direction` | flat, ramp | `"both-ways"`, `"climb"`, `"conventional"` | `"climb"` | Direction (Passes) |
+| `direction` | ramp, flat | `"both-ways"`, `"climb"`, `"conventional"` | `"climb"` | Direction (Passes) |
 | `flat_areas` | ramp | `true` or `false` | `true` | Levels at flats (Passes) |
 | `direction` | pencil | `"both-ways"`, `"climb"`, `"conventional"` | `"both-ways"` | Direction (Passes) |
 | `bitangency_angle` | pencil | an angle, degrees; greater than 0 and less than 180 degrees | 20 | Bitangency angle (Passes) |
@@ -3055,15 +3058,20 @@ passes = { holder = { mode = "trim", shank_clearance = 1.0, holder_clearance = 5
 
 `mode` is `off` (the default: the check says where),
 `pull-away`, `trim` or `fail`; the clearances are how near the shank and the
-holder may come (1 and 5 mm). A finish over the part (parallel,
-scallop, spiral, radial, morphed spiral) drops the rest of the tool onto the
-part and the stock as one tool, and lifts the pass clear or cuts it out
-there. Contour and flat, at fixed heights, trim. Adaptive and pocket clearing
+holder may come (1 and 5 mm), nothing or more. A finish over the part (parallel,
+scallop, 3D spiral, grain finish, spiral, radial, morphed spiral, pencil,
+project, morph) and a 2D chamfer drop the rest of the tool onto the
+part and the stock as one tool, and lift the pass clear or cut it out
+there. Contour, ramp and flat, at fixed heights, trim. Adaptive and pocket clearing
 shrink what each level may clear by where the rest of the tool would meet the
 part above it, and trim where the levels above left stock it would meet.
-Drilling skips a hole it cannot reach. Links lift over the stock by the rest
-of the tool too, and stay down between passes only where it keeps clear. `fail` stops the operation at the first place it would meet
-anything.
+Drilling skips a hole it cannot reach. `fail` stops the operation at the
+first place it would meet anything. A face, a profile, a 2D pocket, a bore and
+a circular take only `fail`; a thread, a slot, a trace, an engraving and 2D
+adaptive take none of them. Their cuts are then as with `off`, and
+CC266 says so. Whatever the strategy, with any mode but `off` the links lift
+over the stock by the rest of the tool too, and stay down between passes only
+where it keeps clear.
 
 ### How a machine moves
 
@@ -3607,6 +3615,7 @@ ft/min. An operation's own warnings are said the same way.
 | CC263 | warn | A pin hole, or a pin a setup turned over is located on, would meet a fixture: where |
 | CC264 | warn | The machine's tool table does not have a tool of the program under the number the program uses: it holds another cutter there, or does not have the tool |
 | CC265 | warn | An operation of a setup located on pins cuts over a pin: the lowest Z it goes to there, below which every pin must stand |
+| CC266 | warn | An operation was given settings it does not use: each, by its name in the app and in the job file |
 | CC299 | warn | A warning from reading a model file |
 
 **CC206** is the setup's: what stock stands more than 1 mm over the part
@@ -3794,6 +3803,15 @@ the stock there, no pin can stand: keep it away with its boundary or its
 heights. It is said once for each operation, and not of one that stays above
 the stock or clear of the pins, nor in the setup that bores the holes.
 
+**CC266** warns of settings an operation was given that its strategy does
+not read, such as a fine stepdown for a contour
+([decision 0144](decisions/0144-what-a-job-is-told-it-does-not-do.md)). Its
+cuts are the same without them. *Read by* in
+[Every operation setting](#every-operation-setting) says which operations
+read each. Only what a person gave is named: not a value the app or a file's
+default gives a new operation, and not a setting a tool's preset can write
+(the feed, ramp feed, ramp angle, stepover and stock to leave), since
+nothing in the job says which of the two wrote it.
 
 **CC257** warns of a setup posted on its machine as one program for each
 operation or each tool, where a later program is zeroed on the top of the

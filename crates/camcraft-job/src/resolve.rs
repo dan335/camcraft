@@ -1031,7 +1031,7 @@ impl Operation {
                     peck_given: peck,
                     dwell,
                     past_far_face: break_through
-                        .filter(|_| spot.is_none())
+                        .filter(|_| self.breaks_through())
                         .map(|margin| break_through_depth(diameter, tool.point_angle(), margin)),
                     spot,
                 }

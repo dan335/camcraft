@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 use super::*;
 use crate::defaults::{expected, strategy_names};
 use crate::quantity::Quantity;
-use crate::{JOB_VERSION, StandIn, StrategySpec};
+use crate::{Compensation, JOB_VERSION, StandIn, StrategySpec};
 
 /// A probe of the record of this build's format's defaults: the keys its
 /// file gives, every key it may have, and what it reads as.
@@ -376,16 +376,41 @@ fn written(v: Value) -> String {
     }
 }
 
+/// The strategies whose operations read `e`, as the reference says them: by
+/// what each uses, whichever way it is set, so a setting that some take and
+/// do not read names only those that do.
+fn read_by(e: &Entry) -> String {
+    let strategies = strategy_names();
+    let reads = |name: &String| {
+        let Some(strategy) = StrategySpec::named(name) else {
+            return false;
+        };
+        // Beside its curve, and not along it, a trace has a side to leave
+        // stock on.
+        let mut beside = strategy.fresh();
+        if let StrategySpec::Trace { compensation, .. } = &mut beside {
+            *compensation = Compensation::Left;
+        }
+        e.of.has(name)
+            && [strategy.fresh(), beside]
+                .into_iter()
+                .any(|s| e.reads(&Operation::new(String::new(), s)))
+    };
+    let (read, not): (Vec<String>, Vec<String>) = strategies.into_iter().partition(reads);
+    match (read.len(), not.len()) {
+        (_, 0) => "every strategy".to_string(),
+        (r, n) if r <= n => read.join(", "),
+        _ => format!("all but {}", not.join(", ")),
+    }
+}
+
 /// The reference table of every setting declared, as docs/jobs.md has it.
 fn reference() -> String {
-    let mut t =
-        String::from("| Setting | Of | Value | Left out | Shown as |\n|---|---|---|---|---|\n");
+    let mut t = String::from(
+        "| Setting | Read by | Value | Left out | Shown as |\n|---|---|---|---|---|\n",
+    );
     for e in all() {
-        let of = match e.of {
-            Of::Every => "every strategy".to_string(),
-            Of::Only(s) => s.join(", "),
-            Of::Except(s) => format!("all but {}", s.join(", ")),
-        };
+        let of = read_by(e);
         let value = match e.kind {
             Kind::Number(q, Some(r)) => format!("{}; {}", measures(q), r.words),
             Kind::Number(q, None) => format!("{}; any", measures(q)),

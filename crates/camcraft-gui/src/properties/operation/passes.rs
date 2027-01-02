@@ -423,7 +423,8 @@ fn strategy_rows(
         }
         trace @ StrategySpec::Trace { .. } => trace_rows(ui, d, m, trace),
         drill @ StrategySpec::Drill { .. } => {
-            drill_rows(ui, d, m, drill, (r.tool.diameter, &peck));
+            let bottom = op.heights.bottom.is_some();
+            drill_rows(ui, d, m, drill, (r.tool.diameter, &peck), bottom);
         }
     }
 }
@@ -515,13 +516,15 @@ fn trace_rows(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, strategy: 
 /// A drilling's own rows, `strategy` being one: its pecks, `peck` saying
 /// what one left out is, how far through a hole is drilled, a spot in place
 /// of a hole, from half the tool's `diameter` (or its stand-in's), and a
-/// dwell at the bottom.
+/// dwell at the bottom. `bottom_given` is whether the operation has a Bottom,
+/// which every hole then goes down to.
 fn drill_rows(
     ui: &mut egui::Ui,
     d: &mut Form<Operation>,
     m: Measure,
     strategy: &mut StrategySpec,
     (diameter, peck_said): (f64, &str),
+    bottom_given: bool,
 ) {
     let StrategySpec::Drill {
         peck,
@@ -549,10 +552,16 @@ fn drill_rows(
         });
     });
     // A spot goes down only as far as its width: no hole is drilled
-    // through, so none breaks through.
-    let spotting = spot.is_some();
+    // through, so none breaks through; nor where a Bottom says how deep every
+    // hole goes.
+    let says = if spot.is_some() {
+        "Spotting goes down only as far as the spot's width."
+    } else {
+        "Every hole goes down to the Bottom on the Heights tab, and no further."
+    };
+    let breaks_through = spot.is_none() && !bottom_given;
     d.row(ui, &pass::BREAK_THROUGH, "break_through", |ui| {
-        ui.add_enabled_ui(!spotting, |ui| {
+        ui.add_enabled_ui(breaks_through, |ui| {
             choice::optional(
                 ui,
                 break_through,
@@ -564,7 +573,7 @@ fn drill_rows(
             );
         })
         .response
-        .on_disabled_hover_text("Spotting goes down only as far as the spot's width.");
+        .on_disabled_hover_text(says);
     });
     d.row(ui, &pass::SPOT, "spot", |ui| {
         let start = (diameter / 2.0).max(0.1);
@@ -1611,14 +1620,20 @@ mod field_tests {
     }
 
     /// A drilling's break-through is dimmed while it spots, which drills no
-    /// hole through, and given while it drills.
+    /// hole through, and while a Bottom says how deep its holes go, and given
+    /// while it drills each to its own.
     #[test]
-    fn break_through_is_dimmed_while_spotting() {
-        for spot in [None, Some(3.0)] {
+    fn break_through_is_dimmed_where_it_does_nothing() {
+        let bottom = Height {
+            reference: HeightRef::ModelBottom,
+            offset: 0.0,
+        };
+        for (spot, bottom) in [(None, None), (Some(3.0), None), (None, Some(bottom))] {
             let mut op = Operation::new("drill", StrategySpec::named("drill").unwrap());
             if let StrategySpec::Drill { spot: s, .. } = &mut op.strategy {
                 *s = spot;
             }
+            op.heights.bottom = bottom;
             let def = op.clone();
             let mut h = Harness::new_ui_state(
                 move |ui, op: &mut Operation| {
@@ -1647,8 +1662,8 @@ mod field_tests {
             for n in [clear, field] {
                 assert_eq!(
                     n.accesskit_node().is_disabled(),
-                    spot.is_some(),
-                    "spot {spot:?}"
+                    spot.is_some() || bottom.is_some(),
+                    "spot {spot:?}, bottom {bottom:?}"
                 );
             }
         }

@@ -972,6 +972,20 @@ pub enum HeldClear {
     Skipped,
 }
 
+impl HeldClear {
+    /// Whether the strategy's passes are kept clear as `mode` asks, off
+    /// asking nothing. Where they are not, only the links between them are,
+    /// which are lifted by the whole tool whatever the strategy.
+    pub fn takes(self, mode: HolderMode) -> bool {
+        match (self, mode) {
+            (_, HolderMode::Off) => true,
+            (HeldClear::Never, _) => false,
+            (HeldClear::Failing, _) => mode == HolderMode::Fail,
+            _ => true,
+        }
+    }
+}
+
 /// How a strategy keeps the tool clear of a setup's fixtures
 /// ([decision 0080], "Stage 5, as built"). Whichever way, the check of a
 /// program (CC117) holds every move to every clearance.

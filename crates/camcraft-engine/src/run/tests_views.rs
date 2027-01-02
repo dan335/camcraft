@@ -25,8 +25,13 @@
 use camcraft_geom::topology::Body;
 
 use super::*;
+use camcraft_job::HolderMode;
+use camcraft_job::entries::{self, Entry, Kind, LeftOut};
+use camcraft_job::settings::{at, put};
 use camcraft_toolpath::keep::{Keep, Writer};
 use camcraft_toolpath::path::toolpath::MoveRole;
+use toml::{Table, Value};
+
 use cases::{FED_ON, FEEDS, LATER, STRATEGIES, case, offered, with_feeds_read};
 
 /// The cases, which camcraft-session's tests of what is kept read too.
@@ -474,6 +479,102 @@ fn every_setting_moves_some_program() {
             MOVES.iter().any(|(n, s)| *n == name && !s.is_empty()),
             "{name} moves no strategy's program"
         );
+    }
+}
+
+/// A value for the setting of `entry` that `now`, what an operation has
+/// there, is not: none for a group, whose settings are each given.
+fn another(entry: &Entry, now: Option<&Value>) -> Option<Value> {
+    Some(match entry.kind {
+        Kind::Number(..) => match now.and_then(Value::as_float) {
+            Some(x) => Value::Float(1.5 * x + 0.3),
+            None if entry.path == "passes.finishing.passes" => Value::Integer(2),
+            None => Value::Float(0.3),
+        },
+        Kind::Choice(names) => {
+            let left_out = match entry.left_out {
+                LeftOut::Is(entries::Value::Name(n)) => Some(n),
+                _ => None,
+            };
+            let now = now.and_then(Value::as_str).or(left_out);
+            Value::String(names.iter().find(|n| now != Some(**n))?.to_string())
+        }
+        Kind::Switch => Value::Boolean(!now.and_then(Value::as_bool).unwrap_or(false)),
+        _ => return None,
+    })
+}
+
+/// What the entries say an operation does not read ([`Operation::unread`],
+/// decision 0144) it does not: each strategy's program is the same, move for
+/// move, with every such setting given at once. How the shaft and the holder
+/// are kept clear is given by itself, as the links between the cuts are made
+/// by it whatever the strategy: the cuts are the same. Every strategy has
+/// something it does not read.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn what_is_told_unread_changes_nothing() {
+    for strategy in STRATEGIES {
+        let (on, job) = case(strategy);
+        let made = on.body();
+        let made_with = |job: &Job, what: &str| {
+            programs(job, (on.model(), &made), None).unwrap_or_else(|e| panic!("{what}: {e}"))
+        };
+        let base = made_with(&job, strategy);
+        let op = &job.setups[0].operations[0];
+        let had = Table::try_from(op).unwrap();
+        let (mut given, mut holding) = (had.clone(), None);
+        for e in entries::all().filter(|e| e.of.has(strategy) && e.path != "passes.holder.mode") {
+            // Faces to machine are refused, not read past.
+            if e.reads(op) || e.path.starts_with("surfaces") {
+                continue;
+            }
+            if let Some(v) = another(e, at(&had, e.path)) {
+                put(&mut given, e.path, Some(v));
+            }
+        }
+        for mode in [HolderMode::Trim, HolderMode::PullAway, HolderMode::Fail] {
+            let mut held = op.clone();
+            held.passes.holder.mode = mode;
+            if held
+                .unread()
+                .iter()
+                .any(|e| e.path.starts_with("passes.holder"))
+            {
+                holding = Some(held);
+                break;
+            }
+        }
+        // Each told group is read as a whole.
+        let with = |op: Operation, what: &str| {
+            let mut job = job.clone();
+            job.setups[0].operations[0] = op;
+            made_with(&job, what)
+        };
+        let given: Operation =
+            (Value::Table(given).try_into()).unwrap_or_else(|e| panic!("{strategy}: {e}"));
+        assert!(!given.unread().is_empty(), "{strategy} reads everything");
+        let told: Vec<&str> = given.unread().iter().map(|e| e.path).collect();
+        eprintln!("{strategy} does not read: {}", told.join(", "));
+        let same = with(given, &format!("{strategy} given {told:?}"));
+        assert!(
+            same_moves(&same, &base),
+            "{strategy} moved by one of {told:?}"
+        );
+        if let Some(held) = holding {
+            let same = with(held, &format!("{strategy} held clear"));
+            let cuts = |p: &Programs| -> Vec<Vec<String>> {
+                p.iter()
+                    .map(|p| {
+                        let moves = p.moves.split("Move {");
+                        moves
+                            .filter(|m| m.contains("role: Cut"))
+                            .map(Into::into)
+                            .collect()
+                    })
+                    .collect()
+            };
+            assert!(cuts(&same) == cuts(&base), "{strategy}'s cuts held clear");
+        }
     }
 }
 

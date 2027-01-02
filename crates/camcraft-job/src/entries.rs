@@ -48,6 +48,11 @@ pub struct Entry {
     pub path: &'static str,
     /// Which strategies' operations have it.
     pub of: Of,
+    /// Whether an operation that has it reads it, where its strategy or
+    /// another of its settings decides that: one that does not reads the
+    /// file that gives it and cuts as if it were left out. None where every
+    /// one that has it does.
+    read: Option<fn(&Operation) -> bool>,
     /// What kind of value it is.
     pub kind: Kind,
     /// What a job file that leaves it out means.
@@ -282,6 +287,7 @@ impl Entry {
         Self {
             path,
             of: Of::Every,
+            read: None,
             kind,
             left_out,
             shown: [None; 3],
@@ -331,6 +337,12 @@ impl Entry {
     /// Of every strategy but these.
     pub(super) const fn except(mut self, strategies: &'static [&'static str]) -> Self {
         self.of = Of::Except(strategies);
+        self
+    }
+
+    /// Read only by an operation `read` says reads it.
+    pub(super) const fn read_where(mut self, read: fn(&Operation) -> bool) -> Self {
+        self.read = Some(read);
         self
     }
 
@@ -420,6 +432,11 @@ impl Entry {
     /// (`passes.stepover`), or one of an operation's own (`name`).
     pub fn of_every_operation(&self) -> bool {
         shared::ALL.iter().any(|e| e.path == self.path)
+    }
+
+    /// Whether `op`, which has it, reads it ([`Operation::unread`]).
+    pub fn reads(&self, op: &Operation) -> bool {
+        self.read.is_none_or(|read| read(op))
     }
 
     /// The ways a panel shows it.

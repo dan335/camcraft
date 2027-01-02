@@ -21,8 +21,7 @@
 
 use camcraft_job::settings::{at, put};
 use camcraft_job::{
-    Job, NumberFrom, Operation, Preset, StockToLeave, StrategySpec, ToolNumber, ToolSpec,
-    cannot_bore,
+    Job, NumberFrom, Operation, Preset, StrategySpec, ToolNumber, ToolSpec, cannot_bore,
 };
 use camcraft_session::library::presets::{self, Why};
 use toml::{Table, Value};
@@ -406,22 +405,7 @@ fn set_by_hand(op: &Operation, defaults: &Operation) -> Vec<String> {
 /// `op` with a preset that gives every setting a preset can, each `value`.
 pub(super) fn given_every(op: &Operation, value: f64) -> Operation {
     let mut op = op.clone();
-    op.apply_preset(&Preset {
-        // Small and whole.
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        rpm: Some(value as u32),
-        feed: Some(value),
-        plunge_feed: Some(value),
-        ramp_feed: Some(value),
-        ramp_angle: Some(value),
-        stepdown: Some(value),
-        stepover: Some(value),
-        stock_to_leave: Some(StockToLeave {
-            radial: value,
-            axial: value,
-        }),
-        ..Preset::default()
-    });
+    op.apply_preset(&Preset::of_every(value));
     op
 }
 

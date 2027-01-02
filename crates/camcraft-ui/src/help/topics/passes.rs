@@ -114,7 +114,7 @@ topics! {
         "How deep each peck goes, where a hole is pecked. If it is empty, one tool diameter is used.",
         Figure::Peck;
     BREAK_THROUGH: "Break through",
-        "A hole through the part is drilled past its far face by the drill's point plus this much, so the full diameter comes out. If it is empty, it stops at the face.";
+        "How far past the part a hole through it is drilled, more than the drill's point. Empty stops at the part's far face. It is not used when a Bottom is set.";
     SPOT: "Spot",
         "Only spots each hole until the point is this wide, so a drill starts true. A spot wider than the hole chamfers it. If it is empty, holes are drilled.";
     STEPOVER: "Stepover",

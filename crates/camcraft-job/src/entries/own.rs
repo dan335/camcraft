@@ -439,6 +439,7 @@ entries! {
     BREAK_THROUGH = Entry::number("break_through", Length, Range::AT_LEAST_ZERO)
         .off("to the far face")
         .only(&["drill"])
+        .read_where(Operation::breaks_through)
         .label("Break through", "passes::BREAK_THROUGH", Tab::Passes);
     /// Only a spot this wide.
     SPOT = Entry::number("spot", Length, Range::POSITIVE)
