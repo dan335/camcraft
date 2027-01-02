@@ -10,11 +10,15 @@
 //!   caller must say what the numbers mean. Defaulting to millimetres would be the
 //!   failure that destroys a part: the same part exported from a design in
 //!   inches is 25.4 times too small, and nothing in the data would say so.
+//! - **A part written inside out is turned out.** Which way a triangle faces is
+//!   the order of its corners, and a part mirrored before it was exported often
+//!   has every one facing into it. Read so, its level tops are the undersides
+//!   of something and are left uncut ([`outward`]).
 //!
 //! Its triangles are read by [`faces`].
 
 use camcraft_geom::mesh::{MeshError, TriMesh};
-use glam::dvec3;
+use glam::{DVec3, dvec3};
 use std::path::Path;
 
 use crate::weld::Welder;
@@ -133,8 +137,37 @@ pub fn read_stl(
 
     let mesh = weld
         .finish()
+        .and_then(outward)
         .map_err(|source| ImportError::Mesh { path: name, source })?;
     Ok((mesh, report))
+}
+
+/// `mesh` with its triangles turned round where it is inside out: where the
+/// volume they enclose, taken with its sign, is less than nothing.
+///
+/// Where the mesh does not close, that volume depends on the point it is
+/// measured from, so it is taken from the point of the mesh's box that makes
+/// the most of it. A part missing a few triangles, or its underside, is then
+/// told as a whole one is, and an open surface, which encloses nothing, is
+/// left as it is.
+fn outward(mesh: TriMesh) -> Result<TriMesh, MeshError> {
+    let Some(bounds) = mesh.bounds() else {
+        return Ok(mesh);
+    };
+    let middle = bounds.center();
+    // Six times the volume measured from the middle, and twice the area the
+    // triangles leave open, as a vector: nothing where the mesh closes.
+    let (mut volume, mut open) = (0.0, DVec3::ZERO);
+    for [a, b, c] in (0..mesh.len()).filter_map(|i| mesh.triangle(i)) {
+        let facing = (b - a).cross(c - a);
+        volume += (a - middle).dot(facing);
+        open += facing;
+    }
+    if volume + open.abs().dot(bounds.extent() * 0.5) >= 0.0 {
+        return Ok(mesh);
+    }
+    let turned = mesh.triangles().iter().map(|&[a, b, c]| [a, c, b]);
+    TriMesh::new(mesh.vertices().to_vec(), turned.collect())
 }
 
 #[cfg(test)]

@@ -215,3 +215,46 @@ fn an_empty_solid_is_rejected() {
         Err(ImportError::Empty { .. })
     ));
 }
+
+/// A part written inside out, as one mirrored before it was exported often is,
+/// is read facing out, whole or without its underside; one that faces out
+/// already is read as written, and so is an open surface facing either way,
+/// which has no inside.
+#[test]
+fn a_part_written_inside_out_is_turned_out() {
+    // A plate's corners, and its sides, each seen from outside: top first,
+    // underside last.
+    let corner = |i: usize| [i & 1, i >> 1 & 1, i >> 2].map(|on| if on == 1 { 20.0 } else { 0.0 });
+    let sides = [
+        [4, 5, 7, 6],
+        [0, 1, 5, 4],
+        [1, 3, 7, 5],
+        [3, 2, 6, 7],
+        [2, 0, 4, 6],
+        [0, 2, 3, 1],
+    ];
+    let read = |sides: &[[usize; 4]], inside_out: bool| {
+        let mut text = String::from("solid\n");
+        for &[a, b, c, d] in sides {
+            for [a, b, c] in [[a, b, c], [a, c, d]] {
+                text.push_str("facet normal 0 0 0\nouter loop\n");
+                for i in if inside_out { [a, c, b] } else { [a, b, c] } {
+                    let [x, y, z] = corner(i);
+                    text.push_str(&format!("vertex {x} {y} {z}\n"));
+                }
+                text.push_str("endloop\nendfacet\n");
+            }
+        }
+        text.push_str("endsolid\n");
+        let (mesh, _) = read_stl("plate", text.as_bytes(), Units::Millimetres).unwrap();
+        // Which way its top faces.
+        let [a, b, c] = mesh.triangle(0).unwrap();
+        (b - a).cross(c - a).z.signum()
+    };
+    for (sides, what) in [(&sides[..], "whole"), (&sides[..5], "no underside")] {
+        assert_eq!(read(sides, false), 1.0, "{what}");
+        assert_eq!(read(sides, true), 1.0, "{what}, inside out");
+    }
+    assert_eq!(read(&sides[..1], false), 1.0, "its top alone");
+    assert_eq!(read(&sides[..1], true), -1.0, "its top alone, facing down");
+}
