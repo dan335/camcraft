@@ -86,8 +86,7 @@ use glam::{DVec2, DVec3, dvec3};
 use rayon::prelude::*;
 
 use crate::levels::{
-    MATERIAL_THICKNESS, SAME_LEVEL, even_levels, even_slabs, sort_levels, with_fine_levels,
-    within_most_levels,
+    MATERIAL_THICKNESS, SAME_LEVEL, even_slabs, sort_levels, with_fine_levels, within_most_levels,
 };
 use crate::{StrategyError, check, check_levels};
 
@@ -807,9 +806,7 @@ fn clear_levels(
     let mut report = tallied(&worked, &levels, params);
     report.closest_levels = closest(params.top, levels.all);
     // Its slabs' depth, as the levels were spaced: the first below the top.
-    report.slab = even_levels(params.top, params.bottom, Some(params.stepdown))
-        .first()
-        .map(|z| params.top - z);
+    report.slab = levels.slabs.first().map(|(z, _)| params.top - z);
     report.guards.target = level.target;
     report.guards.limit = level.limit;
     let order = timer.time("order", || cut_order(&worked, &levels, params));

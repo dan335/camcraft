@@ -1871,6 +1871,23 @@ fn a_slot_is_fed_by_its_slope() {
     assert!((slot_feed(a, dvec3(0.0, 0.0, -1.0)) - plunge).abs() < 1e-9);
 }
 
+/// Of levels given, as a 2D operation gives its own, the slab reported is as
+/// deep as they are, not as the stepdown of a run that spaces its own would
+/// have it.
+#[test]
+fn the_slab_of_levels_given_is_as_deep_as_they_are() {
+    use camcraft_job::tool_shape::Flat;
+    use camcraft_toolpath::cutter::allowance::{Allowance, EffectiveTool};
+    let mut p = params();
+    (p.top, p.bottom) = (0.0, -9.0);
+    let levels = vec![(-9.0, rect(-8.0, -8.0, 38.0, 28.0))];
+    let stocks = [(dvec2(0.0, 0.0), dvec2(30.0, 20.0), 0.0)];
+    let flat = Flat::new(R).unwrap();
+    let tool = EffectiveTool::new(&flat, Allowance::new(0.0, 0.0).unwrap()).unwrap();
+    let (_, report) = adaptive_clear(&levels, &stocks, tool.base(), &p).unwrap();
+    assert_eq!(report.slab, Some(9.0));
+}
+
 /// A slot gone into in a part: every move of its ramp and its lap at the
 /// level goes down no faster than the plunge feed and along no faster than
 /// the cutting feed, and above the material it goes down at the ramp angle,
