@@ -49,7 +49,8 @@ Two things a job could say went without a word.
    CC266 says so, and the app dims the row.
 7. **The holder's modes.** A strategy whose cuts do not take a mode is told,
    but its links are lifted by the whole tool with any mode but off. So CC266
-   says that the *cuts* are the same without the setting, which is so of every setting.
+   says that only the moves between cuts are kept clear by it, and does not
+   say to clear it.
 
 ## Considered
 

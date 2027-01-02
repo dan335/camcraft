@@ -4,37 +4,59 @@
 //!
 //! [decision 0144]: ../../../../docs/decisions/0144-what-a-job-is-told-it-does-not-do.md
 
-use camcraft_job::Operation;
+use camcraft_job::entries::Entry;
+use camcraft_job::{HolderMode, Operation};
 
 use crate::checks::{Finding, Level, finding as said};
 
 /// CC266 of `op`, naming each setting it was given that it does not use, as
 /// a panel labels it and as a job file does: none where it uses all it was
-/// given ([`Operation::unread`]).
+/// given ([`Operation::unread`]). The shaft and holder settings of one whose
+/// cuts do not read them still keep its links clear, so they are said apart,
+/// and nobody is told to clear them.
 pub(crate) fn finding(op: &Operation) -> Option<Finding> {
-    let unread: Vec<String> = op
+    let links = op.passes.holder.mode != HolderMode::Off;
+    let (held, unused): (Vec<&Entry>, Vec<&Entry>) = op
         .unread()
+        .into_iter()
+        .partition(|e| links && e.path.starts_with("passes.holder"));
+    let (what, it) = match unused.len() {
+        1 => ("a setting".to_string(), "it"),
+        n => (format!("{n} settings"), "them"),
+    };
+    let message = match (unused.is_empty(), held.is_empty()) {
+        (true, true) => return None,
+        (true, false) => "This operation's cuts do not keep the shaft and holder clear.".into(),
+        (false, _) => format!("This operation was given {what} it does not use."),
+    };
+    let mut detail = Vec::new();
+    if !unused.is_empty() {
+        detail.push(format!(
+            "{}. Its cuts are the same without {it}. Clear {it}, or use an operation that has \
+             {it}.",
+            named(&unused)
+        ));
+    }
+    if !held.is_empty() {
+        detail.push(format!(
+            "{}: only its moves between cuts are kept clear by this. The checks still find a \
+             cut where the shaft or holder would hit (CC108).",
+            named(&held)
+        ));
+    }
+    Some(said(Level::Warn, "CC266", message, detail.join(" ")))
+}
+
+/// Each of `settings` as a panel labels it and as a job file does.
+fn named(settings: &[&Entry]) -> String {
+    settings
         .iter()
         .map(|e| match e.shown().next() {
             Some(s) => format!("{} (`{}`)", s.label, e.path),
             None => format!("`{}`", e.path),
         })
-        .collect();
-    let (what, it) = match unread.len() {
-        0 => return None,
-        1 => ("a setting".to_string(), "it"),
-        n => (format!("{n} settings"), "them"),
-    };
-    Some(said(
-        Level::Warn,
-        "CC266",
-        format!("This operation was given {what} it does not use."),
-        format!(
-            "{}. Its cuts are the same without {it}. Clear {it}, or use an operation that has \
-             {it}.",
-            unread.join(", ")
-        ),
-    ))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 #[cfg(test)]
@@ -70,5 +92,22 @@ mod tests {
                  passes = { stepdown = 1.0 }\n")),
             None
         );
+    }
+
+    /// A holder mode a profile's cuts do not take still keeps its links
+    /// clear: it is said, and nobody is told to clear it.
+    #[test]
+    fn a_holder_mode_that_clears_the_links_is_not_to_be_cleared() {
+        let op = |passes: &str| {
+            let text = format!("name = \"edge\"\nstrategy = \"profile\"\npasses = {passes}\n");
+            finding(&toml::from_str::<Operation>(&text).unwrap()).unwrap()
+        };
+        let held = op("{ holder = { mode = \"trim\" } }");
+        assert!(held.detail.contains("(`passes.holder.mode`)"), "{held:?}");
+        assert!(!held.detail.contains("Clear it"), "{held:?}");
+        let both = op("{ holder = { mode = \"trim\" }, smoothing = true }");
+        assert!(both.message.contains("a setting"), "{both:?}");
+        assert!(both.detail.contains("Clear it"), "{both:?}");
+        assert!(both.detail.contains("between cuts"), "{both:?}");
     }
 }

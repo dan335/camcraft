@@ -3654,7 +3654,9 @@ millimetres apart. The third is a notch that goes further in than the
 tool's radius past where the tool reaches. The rounded corner a tool
 leaves in any inside corner does not count, nor does anything left where a
 tool fits: a slug a cut-out frees from a window, or the waste round the
-part. Stock counts when it stands more than 1 mm (a metal's own limit, as
+part. On a very large sheet it is worked out on coarser cells, up to about
+0.7 mm across on 4 by 8 ft, and can miss an opening narrower than two of them.
+Stock counts when it stands more than 1 mm (a metal's own limit, as
 CC206's) above the part's bottom, or the stock's bottom where that is
 higher. The check is made in the setup that finishes the stock: a setup
 that another setup starts from is not checked, and the last one is,
@@ -3812,7 +3814,8 @@ the stock or clear of the pins, nor in the setup that bores the holes.
 **CC266** warns of settings an operation was given that its strategy does
 not read, such as a fine stepdown for a contour
 ([decision 0144](decisions/0144-what-a-job-is-told-it-does-not-do.md)). Its
-cuts are the same without them. *Read by* in
+cuts are the same without them. A shaft and holder mode its cuts do not take
+still keeps its moves between cuts clear, and is said so. *Read by* in
 [Every operation setting](#every-operation-setting) says which operations
 read each. Only what a person gave is named: not a value the app or a file's
 default gives a new operation, and not a setting a tool's preset can write
