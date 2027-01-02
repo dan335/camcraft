@@ -330,13 +330,16 @@ impl Floors<'_> {
     }
 }
 
+/// What a pocket's boundary is once its open sides are opened.
+pub type Opening<'a> = dyn Fn(&Region) -> Result<Region, RegionError> + 'a;
+
 /// [`areas`] of a pocket, `floors` its picked ones: where floors at different
 /// heights touch, the piece of the boundary they make is cut as far as the
 /// highest of them, and what lies lower is the boundary of areas of its own,
 /// each [`under`](Area::under) the one it goes on down from. `open` is what a
 /// boundary is once its open sides are opened.
 pub fn floor_areas(
-    (shape, open): (&Region, &dyn Fn(&Region) -> Result<Region, RegionError>),
+    (shape, open): (&Region, &Opening<'_>),
     circles: &[(DVec2, f64)],
     offset: f64,
     arc: f64,
