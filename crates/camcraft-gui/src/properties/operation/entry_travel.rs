@@ -353,9 +353,10 @@ fn entry(
     diameter: Option<f64>,
 ) {
     let uses = r.uses;
-    let (Some(mut entry), Some(&first)) = (r.linking.entry, uses.entries.first()) else {
+    let (Some(was), Some(&first)) = (r.linking.entry, uses.entries.first()) else {
         return;
     };
+    let mut entry = was;
     d.row(ui, &travel::ENTRY, "linking.entry", |ui| {
         // A profile goes down beside its lead; a pocket where its
         // first ring starts.
@@ -369,9 +370,11 @@ fn entry(
             }
         });
     });
-    // The strategy's own, the first it offers, is written only when
-    // changed.
-    op.linking.entry = (entry != first).then_some(entry);
+    // Left as it was unless changed, so a job that gives the strategy's own,
+    // the first it offers, keeps it. Chosen, that one is left out.
+    if entry != was {
+        op.linking.entry = (entry != first).then_some(entry);
+    }
     widgets::dependent(ui, entry == Entry::Helix, |ui| {
         let start = r.linking.helix_diameter;
         let absent = left_out(

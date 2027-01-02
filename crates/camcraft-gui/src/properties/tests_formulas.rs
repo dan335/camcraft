@@ -980,6 +980,129 @@ fn a_sheet_made_a_box_leaves_a_job_that_runs() {
     job.check_common().unwrap();
 }
 
+/// Every row of the tree that has a panel.
+fn every_row(doc: &Document) -> Vec<Selection> {
+    let job = &doc.job;
+    let mut rows = vec![Selection::Job, Selection::Variables];
+    rows.extend(job.variables.keys().cloned().map(Selection::Variable));
+    rows.extend(job.models.iter().map(|m| Selection::Model(m.name.clone())));
+    for l in &job.layouts {
+        rows.push(Selection::Layout(l.name.clone()));
+        rows.extend(
+            l.stocks
+                .iter()
+                .map(|s| Selection::Stock(l.name.clone(), s.name.clone())),
+        );
+        rows.extend((0..l.parts.len()).map(|k| Selection::Part(l.name.clone(), k)));
+    }
+    for s in &job.setups {
+        rows.push(Selection::Setup(s.name.clone()));
+        rows.extend((0..s.operations.len()).map(|i| Selection::Operation(s.name.clone(), i)));
+        rows.extend(
+            s.fixtures
+                .iter()
+                .map(|f| Selection::Fixture(s.name.clone(), f.name.clone())),
+        );
+    }
+    for m in &job.machines {
+        rows.push(Selection::Machine(m.name.clone()));
+        rows.extend(
+            m.programs
+                .iter()
+                .map(|p| Selection::Program(m.name.clone(), p.setup.clone())),
+        );
+    }
+    rows
+}
+
+/// Showing `doc`'s every panel, on each of its tabs, leaves the job as it is:
+/// it is not unsaved, nor out of date, for having been looked at.
+fn looking_changes_nothing(mut doc: Document, name: &str) {
+    doc.work_out_expressions();
+    let rows = every_row(&doc);
+    let before = doc.job.clone();
+    let mut h = panel(doc, Measure::Metric);
+    for row in rows {
+        let tabs = match &row {
+            Selection::Setup(_) => 3,
+            Selection::Operation(..) => 5,
+            _ => 1,
+        };
+        h.state_mut().select(row.clone());
+        for k in 0..tabs {
+            for id in ["setup-tab", "operation-tab"] {
+                h.ctx
+                    .data_mut(|d| d.insert_temp::<usize>(egui::Id::new(id), k));
+            }
+            h.run_steps(3);
+            assert!(h.state().job == before, "{name}: {row:?}, tab {k}");
+        }
+    }
+}
+
+/// Every job the repository holds, and a job of each strategy giving what
+/// the strategy would take by itself.
+#[test]
+fn looking_at_a_panel_changes_no_job() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for folder in ["fixtures/jobs", "examples"] {
+        for file in std::fs::read_dir(root.join(folder)).unwrap() {
+            let path = file.unwrap().path();
+            if path.extension().is_some_and(|e| e == "camcraft") {
+                let job = camcraft_session::read_job(&path).unwrap();
+                let name = path.display().to_string();
+                looking_changes_nothing(Document::opened(1, Some(path), job), &name);
+            }
+        }
+    }
+    let (mut doc, setup) = owners_job(LengthUnit::Mm);
+    let strategies = crate::browser::operation_groups()
+        .into_iter()
+        .flat_map(|(_, sections)| sections.into_iter().flatten());
+    for (_, strategy) in strategies {
+        let entry = strategy.uses().entries.first().copied();
+        let i = doc.add_operation(&setup, strategy).unwrap();
+        doc.use_tool(&setup, i, "t".into(), None);
+        let op = doc.operation_mut(&setup, i).unwrap();
+        op.linking.entry = entry;
+        op.passes.finishing = Some(camcraft_job::Finishing {
+            passes: Some(1),
+            ..Default::default()
+        });
+    }
+    looking_changes_nothing(doc, "every strategy");
+}
+
+/// How many finishing passes there are, by a formula that comes to one, the
+/// default, is still by the formula once its panel has shown.
+#[test]
+fn a_formula_that_comes_to_the_default_is_kept() {
+    let (mut doc, setup) = owners_job(LengthUnit::Mm);
+    doc.job.variables.insert("n".into(), Variable::Number(1.0));
+    let i = doc
+        .add_operation(&setup, StrategySpec::named("pocket").unwrap())
+        .unwrap();
+    doc.use_tool(&setup, i, "t".into(), None);
+    let op = doc.operation_mut(&setup, i).unwrap();
+    op.passes.finishing = Some(camcraft_job::Finishing::default());
+    op.expressions
+        .insert("passes.finishing.passes".into(), "n".into());
+    doc.select(Selection::Operation(setup.clone(), i));
+    let mut h = panel(doc, Measure::Metric);
+    for k in 0..5_usize {
+        h.ctx
+            .data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), k));
+        h.run_steps(3);
+    }
+    h.state_mut()
+        .job
+        .variables
+        .insert("n".into(), Variable::Number(3.0));
+    h.run_steps(3);
+    let op = &h.state().setup(&setup).unwrap().operations[i];
+    assert_eq!(op.passes.finishing.and_then(|f| f.passes), Some(3));
+}
+
 /// Type `text` over the number field at `setting`, then press Enter.
 fn type_at(h: &mut Harness<'_, Document>, setting: &str, text: &str) {
     let k = drawn(h)

@@ -787,7 +787,11 @@ fn finishing(
                 |ui| {
                     let mut n = given.passes;
                     ui.add(m.entry(&mut n, &entries::FINISHING_PASSES));
-                    f.passes = (n != FINISHING_PASSES).then_some(n);
+                    // Left as it was unless changed, so one a formula works
+                    // out is kept when it comes to the default.
+                    if n != given.passes {
+                        f.passes = (n != FINISHING_PASSES).then_some(n);
+                    }
                 },
             );
         }

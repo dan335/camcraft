@@ -730,7 +730,7 @@ fn written_by(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
 /// is on top, and which of its directions then runs along the machine's X.
 fn orientation(ui: &mut egui::Ui, d: &mut Form<Setup>, k: usize, o: &mut Orientation) {
     let mut turned = None;
-    let flipped = o.flipped();
+    let (z_was, flipped) = (o.z, o.flipped());
     ui.horizontal(|ui| {
         if widgets::button(ui, Variant::Ghost, Size::Sm, None, "As drawn")
             .on_hover_text("the layout's top face up, as it is drawn")
@@ -767,7 +767,7 @@ fn orientation(ui: &mut egui::Ui, d: &mut Form<Setup>, k: usize, o: &mut Orienta
     if let Some(t) = turned {
         *o = t;
     }
-    if o.check().is_err() {
+    if o.z != z_was && o.check().is_err() {
         // The Z choice took X's axis: move X to the next square one.
         if let Some(x) = Axis::ALL
             .into_iter()
