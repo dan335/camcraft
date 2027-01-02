@@ -1581,6 +1581,7 @@ mod tests {
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod field_tests {
     use super::*;
+    use camcraft_job::{Height, HeightRef};
     use egui_kittest::Harness;
     use egui_kittest::kittest::{NodeT as _, Queryable as _};
 
