@@ -107,8 +107,9 @@ pub enum Task {
     List {
         /// The setup, by name.
         setup: String,
-        /// The run's scene's key, to tell a reply from one since superseded.
-        key: u64,
+        /// Which asking it is ([`crate::playback::program::Program::asked`]),
+        /// to tell its reply from that of one since superseded.
+        asking: u64,
     },
     /// Posting a program that resumes a setup partway, to ask before
     /// writing it.

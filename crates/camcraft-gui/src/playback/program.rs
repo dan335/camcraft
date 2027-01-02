@@ -223,9 +223,8 @@ pub fn target(scene: &Scene, source: Source) -> Option<Playhead> {
 /// The setup's program in the tab, and how it is looked at.
 #[derive(Debug, Default)]
 pub struct Program {
-    /// What it was asked to be posted from: the run, by its scene's key,
-    /// and the job.
-    asked: Option<(u64, Job)>,
+    /// What it was last asked to be posted from.
+    asked: Option<PostedFrom>,
     /// Its rows, once posted, or why it could not be.
     posted: Option<Result<Rows, String>>,
     /// What is searched for.
@@ -260,6 +259,16 @@ pub struct Program {
     resume: Option<camcraft_session::ResumeAt>,
 }
 
+/// What a program is posted from.
+#[derive(Debug)]
+struct PostedFrom {
+    /// Which asking it is, to tell its answer from that of one before it.
+    asking: u64,
+    /// The run, by its scene's key.
+    run: u64,
+    job: Job,
+}
+
 impl Program {
     /// Whether the setup's run is to be posted from `job`: it has a run, and
     /// its program was not asked of that run and that job.
@@ -271,17 +280,21 @@ impl Program {
             .program
             .asked
             .as_ref()
-            .is_none_or(|(key, from)| *key != ran.scene_key || from != job)
+            .is_none_or(|from| from.run != ran.scene_key || from.job != *job)
     }
 
     /// The setup's run is being posted from `job`: what was shown of
     /// another goes.
     pub fn ask(state: &mut SetupState, job: Job) {
-        let Some(key) = state.ran.as_ref().map(|r| r.scene_key) else {
+        let Some(run) = state.ran.as_ref().map(|r| r.scene_key) else {
             return;
         };
         let p = &mut state.program;
-        p.asked = Some((key, job));
+        p.asked = Some(PostedFrom {
+            asking: crate::document::next_key(),
+            run,
+            job,
+        });
         p.posted = None;
         p.found = (String::new(), Vec::new());
         p.at_found = None;
@@ -290,20 +303,19 @@ impl Program {
         p.lit = None;
     }
 
-    /// The setup's run with scene key `key`, posted: kept where it is still
-    /// what was asked for.
-    pub fn posted(state: &mut SetupState, key: u64, posted: Result<Rows, String>) {
+    /// The answer to asking `asking`: kept where nothing was asked for since.
+    pub fn posted(state: &mut SetupState, asking: u64, posted: Result<Rows, String>) {
         let p = &mut state.program;
-        if p.asked.as_ref().is_some_and(|(k, _)| *k == key) {
+        if p.asked.as_ref().is_some_and(|from| from.asking == asking) {
             p.posted = Some(posted);
             // Shown again from the tree's selection, as it stands.
             p.tree_was = None;
         }
     }
 
-    /// The job it was asked to be posted from, once asked.
-    pub fn asked(&self) -> Option<&Job> {
-        self.asked.as_ref().map(|(_, job)| job)
+    /// Which asking is the last, and the job it is to be posted from.
+    pub fn asked(&self) -> Option<(u64, &Job)> {
+        self.asked.as_ref().map(|from| (from.asking, &from.job))
     }
 
     /// Say whether the tab is shown in the dock.

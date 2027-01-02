@@ -198,7 +198,7 @@ impl App {
         let Some(state) = doc.setups.get(setup) else {
             return;
         };
-        let (Some(ran), Some(job)) = (&state.ran, state.program.asked()) else {
+        let (Some(ran), Some((asking, job))) = (&state.ran, state.program.asked()) else {
             return;
         };
         let Some(index) = job.setups.iter().position(|s| s.name == setup) else {
@@ -212,7 +212,7 @@ impl App {
         };
         let task = Task::List {
             setup: setup.to_string(),
-            key: ran.scene_key,
+            asking,
         };
         self.worker.start(ctx, id, task, request);
     }

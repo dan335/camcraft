@@ -37,8 +37,8 @@ fn posted(doc: &mut Document, dir: &Path) {
     assert!(!Program::wanted(state, &job), "asked once");
     let ran = state.ran.as_ref().unwrap();
     let listing = camcraft_session::listing(&job, &job.setups[0], &ran.ran, dir).unwrap();
-    let key = ran.scene_key;
-    Program::posted(state, key, Ok(Rows::of(listing)));
+    let (asking, _) = state.program.asked().unwrap();
+    Program::posted(state, asking, Ok(Rows::of(listing)));
     let mut edited = job;
     edited.tolerance *= 2.0;
     assert!(
@@ -227,4 +227,21 @@ fn a_search_finds_its_lines() {
     assert!(m3.iter().all(|&r| rows.text(r).unwrap().0.contains("M3")));
     assert!(rows.find("").is_empty());
     assert!(rows.find("no such words").is_empty());
+}
+
+/// Asked for again before it was posted, the answers coming in the other
+/// order: the later one is shown.
+#[test]
+fn the_program_shown_is_the_last_asked_for() {
+    let (mut doc, _) = generated();
+    let mut job = doc.job.clone();
+    let state = doc.setups.get_mut("top").unwrap();
+    Program::ask(state, job.clone());
+    let (first, _) = state.program.asked().unwrap();
+    job.tolerance *= 2.0;
+    Program::ask(state, job);
+    let (second, _) = state.program.asked().unwrap();
+    Program::posted(state, second, Err("second".into()));
+    Program::posted(state, first, Err("first".into()));
+    assert!(matches!(&state.program.posted, Some(Err(e)) if e == "second"));
 }

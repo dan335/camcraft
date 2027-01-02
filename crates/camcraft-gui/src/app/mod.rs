@@ -691,9 +691,9 @@ impl App {
             (Task::WriteResumed, Reply::ResumeWritten(written)) => {
                 self.resume_written(id, *written);
             }
-            (Task::List { setup, key }, Reply::Listed(rows)) => {
+            (Task::List { setup, asking }, Reply::Listed(rows)) => {
                 if let Some(state) = self.find(id).and_then(|d| d.setups.get_mut(&setup)) {
-                    crate::playback::program::Program::posted(state, key, *rows);
+                    crate::playback::program::Program::posted(state, asking, *rows);
                 }
             }
             (Task::ReadProfile { path }, Reply::ProfileRead(read)) => {
@@ -737,12 +737,12 @@ impl App {
                         if let Task::Arrange { seq } = &task {
                             doc.arrangement_lost(*seq, "the engine stopped".into());
                         }
-                        if let Task::List { setup, key } = &task
+                        if let Task::List { setup, asking } = &task
                             && let Some(state) = doc.setups.get_mut(setup)
                         {
                             crate::playback::program::Program::posted(
                                 state,
-                                *key,
+                                *asking,
                                 Err("the engine stopped".into()),
                             );
                         }
