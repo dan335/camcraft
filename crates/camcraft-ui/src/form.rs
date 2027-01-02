@@ -371,6 +371,29 @@ impl<T: Serialize + DeserializeOwned> Form<T> {
         }
     }
 
+    /// Do to the formula of the setting at `follower` what the field of the
+    /// one at `leader` did to its own, where the two were set by one formula
+    /// or by none, and `follower`'s own field did nothing: whether they
+    /// were, so the number may follow as well.
+    pub fn formula_follows(&mut self, leader: &str, follower: &str) -> bool {
+        let Some(e) = &mut self.expressions else {
+            return true;
+        };
+        if e.given.get(leader) != e.given.get(follower)
+            || e.edits.iter().any(|(path, _)| path == follower)
+        {
+            return false;
+        }
+        let same: Vec<_> = e
+            .edits
+            .iter()
+            .filter(|(path, _)| path == leader)
+            .map(|(_, edit)| (follower.to_string(), edit.clone()))
+            .collect();
+        e.edits.extend(same);
+        true
+    }
+
     /// Ask for the settings at `path` to go back, from `layer`.
     fn push(&mut self, path: &str, layer: Layer) {
         self.resets

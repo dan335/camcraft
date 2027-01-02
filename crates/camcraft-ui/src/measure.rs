@@ -238,7 +238,7 @@ impl Measure {
             let floor = beyond(floor, least.axial, false).prefix("floor");
             ui.add(floor.setting(format!("{at}.axial")));
         }
-        follow_radial(stock, before);
+        follow_radial(stock, before, || true);
     }
 }
 
@@ -252,16 +252,18 @@ fn beyond(field: field::Number<'_>, least: f64, open: bool) -> field::Number<'_>
     }
 }
 
-/// Move the floor's stock to leave with the wall's, when the wall's changed from
-/// `before` and the floor's was the same as it: axial follows radial
-/// until given its own.
-pub fn follow_radial(stock: &mut StockToLeave, before: StockToLeave) {
+/// Move the floor's stock to leave with the wall's, when the floor's was the same
+/// as it, `before` the fields were drawn: axial follows radial until given its
+/// own. `formula_follows` is asked where the numbers say so, and does the same
+/// with the formulas where the floor's is the wall's own.
+pub fn follow_radial(
+    stock: &mut StockToLeave,
+    before: StockToLeave,
+    formula_follows: impl FnOnce() -> bool,
+) {
     // Exactly the same: a value typed, not one worked out.
     let same = |a: f64, b: f64| a.to_bits() == b.to_bits();
-    if !same(stock.radial, before.radial)
-        && same(before.axial, before.radial)
-        && same(stock.axial, before.axial)
-    {
+    if same(before.axial, before.radial) && same(stock.axial, before.axial) && formula_follows() {
         stock.axial = stock.radial;
     }
 }
@@ -281,7 +283,7 @@ mod tests {
             radial: 0.3,
             ..even
         };
-        follow_radial(&mut s, even);
+        follow_radial(&mut s, even, || true);
         assert_eq!(s.axial, 0.3);
         let apart = StockToLeave {
             radial: 0.5,
@@ -291,7 +293,7 @@ mod tests {
             radial: 0.3,
             ..apart
         };
-        follow_radial(&mut s, apart);
+        follow_radial(&mut s, apart, || true);
         assert_eq!(s.axial, 0.2, "a floor given its own stays");
     }
 

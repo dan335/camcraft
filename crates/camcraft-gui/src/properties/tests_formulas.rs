@@ -935,3 +935,64 @@ fn a_formulas_hover_says_what_it_reads() {
     assert!(h.query_by_label_contains("stock_height = 1.5").is_some());
     assert!(h.query_by_label("stock_height * 20").is_some());
 }
+
+/// Type `text` over the number field at `setting`, then press Enter.
+fn type_at(h: &mut Harness<'_, Document>, setting: &str, text: &str) {
+    let k = drawn(h)
+        .iter()
+        .position(|f| f.setting.as_deref() == Some(setting))
+        .unwrap_or_else(|| panic!("no field for {setting}"));
+    // Out of any field first: clicked with the keyboard in it already, one
+    // is typed into where it was clicked.
+    h.key_press(egui::Key::Escape);
+    h.run();
+    type_into(h, k, text);
+}
+
+/// The floor's stock to leave follows the wall's while both are set alike,
+/// formula and all, and keeps a formula of its own.
+#[test]
+fn the_floor_follows_the_walls_formula_but_keeps_its_own() {
+    const WALL: &str = "passes.stock_to_leave.radial";
+    const FLOOR: &str = "passes.stock_to_leave.axial";
+    let with = |floor: Option<&str>| {
+        let (mut doc, setup) = owners_job(LengthUnit::Mm);
+        doc.job
+            .variables
+            .insert("leave".into(), Variable::Number(0.5));
+        let i = doc
+            .add_operation(&setup, StrategySpec::named("adaptive").unwrap())
+            .unwrap();
+        doc.use_tool(&setup, i, "t".into(), None);
+        let op = doc.operation_mut(&setup, i).unwrap();
+        op.passes.stock_to_leave = camcraft_job::StockToLeave {
+            radial: 0.5,
+            axial: 0.5,
+        };
+        if let Some(text) = floor {
+            op.expressions.insert(FLOOR.into(), text.into());
+        }
+        doc.select(Selection::Operation(setup, i));
+        let h = panel(doc, Measure::Metric);
+        h.ctx
+            .data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 3_usize));
+        (h, i)
+    };
+    let left = |h: &Harness<'_, Document>, i: usize| {
+        let op = &h.state().job.setups[0].operations[i];
+        let of = |k: &str| op.expressions.get(k).cloned();
+        let l = op.passes.stock_to_leave;
+        ((l.radial, of(WALL)), (l.axial, of(FLOOR)))
+    };
+
+    let (mut h, i) = with(Some("leave"));
+    type_at(&mut h, WALL, "0.3");
+    assert_eq!(left(&h, i), ((0.3, None), (0.5, Some("leave".into()))));
+
+    let (mut h, i) = with(None);
+    type_at(&mut h, WALL, "leave * 2");
+    let doubled = (1.0, Some("leave * 2".to_string()));
+    assert_eq!(left(&h, i), (doubled.clone(), doubled));
+    type_at(&mut h, WALL, "0.3");
+    assert_eq!(left(&h, i), ((0.3, None), (0.3, None)));
+}

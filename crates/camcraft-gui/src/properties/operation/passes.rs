@@ -1148,6 +1148,8 @@ fn stock_to_leave(
     (op, r): (&mut Operation, &Resolved),
     least: StockToLeave,
 ) {
+    const WALL: &str = "passes.stock_to_leave.radial";
+    const FLOOR: &str = "passes.stock_to_leave.axial";
     let leave = op.strategy.uses().stock_to_leave;
     let mut on = leaves_stock(r);
     let ticked = ui
@@ -1176,7 +1178,7 @@ fn stock_to_leave(
     let before = *stock;
     widgets::sub_form(ui, "stock-to-leave", |ui| {
         if leave == Leave::Both {
-            d.row(ui, &pass::WALLS, "passes.stock_to_leave.radial", |ui| {
+            d.row(ui, &pass::WALLS, WALL, |ui| {
                 // Beside, more than minus the tool's radius, which it would
                 // shrink to nothing.
                 ui.add(
@@ -1185,7 +1187,7 @@ fn stock_to_leave(
                 );
             });
         }
-        d.row(ui, &pass::FLOORS, "passes.stock_to_leave.axial", |ui| {
+        d.row(ui, &pass::FLOORS, FLOOR, |ui| {
             // Down, no lower than minus a round end's corner, where it is one.
             let floor = m.entry(&mut stock.axial, &entries::STOCK_TO_LEAVE_AXIAL);
             ui.add(if least.axial.is_finite() {
@@ -1195,7 +1197,7 @@ fn stock_to_leave(
             });
         });
     });
-    follow_radial(stock, before);
+    follow_radial(stock, before, || d.formula_follows(WALL, FLOOR));
 }
 
 /// Which way a pass cuts, as one of `ways`, `topic` saying what each means for
