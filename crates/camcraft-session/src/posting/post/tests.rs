@@ -156,29 +156,31 @@ posted = "fd722ecc3426137200dcdc849925c46663d056d856efc9dd05f1163bf5d0e978"
 /// The SHA-256 of each program camcraft 0.16.1 posted of
 /// [`FORMAT_TWO_POSTED`], by where it wrote it, its line naming the build
 /// left out, and the lines saying its work zero that a program has had since
-/// (decision 0101) left out of this build's.
+/// (decision 0101) left out of this build's: but for how the facing begins,
+/// straight down beside the block since 0.30.0, where 0.16.1 went down a ramp
+/// in air.
 const FORMAT_TWO_PROGRAMS: [(&str, &str); 3] = [
     (
         "top-01-face.nc",
-        "c50117fe7a779d866ce5fe74a771126f865e2cde88531d9b0878227e8abdda55",
+        "75644292504d8f21cf7cdc96736c61ef6a7238de5718dc9870517f574172c0ab",
     ),
     (
         "router/top-01-face.nc",
-        "191c231b451b51e1460be1acd7f8688f44472d99549f92bba1099754128f2c7c",
+        "68f90ce359f56907c4165f44622b8e65142e71dec1a93390ed950eb4c149d0ed",
     ),
     (
         "mine/top-01-face.nc",
-        "191c231b451b51e1460be1acd7f8688f44472d99549f92bba1099754128f2c7c",
+        "68f90ce359f56907c4165f44622b8e65142e71dec1a93390ed950eb4c149d0ed",
     ),
 ];
 
 /// A format-2 job read as this build's (decisions 0081 and 0091) posts the
-/// very programs it posted: the NC program that named no machine on a
+/// programs it posted, as [`FORMAT_TWO_PROGRAMS`] holds them: the NC program that named no machine on a
 /// machine that says nothing but its post, the one on the router with the
 /// router given its post, and the one on the router with another post, on a
 /// copy of the router, which is another machine by name. Each reads as
 /// needing posting again, as every program posted before format 4 does,
-/// though it posts the same bytes. Saved in this build's format and read
+/// though it posts the same cuts. Saved in this build's format and read
 /// again, it is the same job, and posts the same.
 #[test]
 fn a_format_two_job_posts_as_it_did() {
