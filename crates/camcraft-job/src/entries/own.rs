@@ -401,7 +401,7 @@ entries! {
 
     // Pocket clearing, profile and pocket.
     /// Rings shorter than this skipped.
-    MIN_RING_LENGTH = Entry::any("min_ring_length", Length)
+    MIN_RING_LENGTH = Entry::number("min_ring_length", Length, Range::AT_LEAST_ZERO)
         .at(3.0)
         .only(&["pocket-clearing"])
         .label("Shortest ring", "passes::SHORTEST_RING", Tab::Passes);

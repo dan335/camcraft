@@ -380,11 +380,11 @@ entries! {
         .named("off")
         .label("Shaft and holder", "feeds::HOLDER_MODE", Tab::Tool);
     /// How close the neck and shank may come.
-    SHANK_CLEARANCE = Entry::any("passes.holder.shank_clearance", Length)
+    SHANK_CLEARANCE = Entry::number("passes.holder.shank_clearance", Length, Range::AT_LEAST_ZERO)
         .at(1.0)
         .label("Shaft clearance", "feeds::SHANK_CLEARANCE", Tab::Tool);
     /// How close the holder may come.
-    HOLDER_CLEARANCE = Entry::any("passes.holder.holder_clearance", Length)
+    HOLDER_CLEARANCE = Entry::number("passes.holder.holder_clearance", Length, Range::AT_LEAST_ZERO)
         .at(5.0)
         .label("Holder clearance", "feeds::HOLDER_CLEARANCE", Tab::Tool);
 

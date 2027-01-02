@@ -2760,8 +2760,8 @@ to it ([decision 0085](decisions/0085-an-operation-resolved.md)).
 | `passes.against_grain_feed` | every strategy | a percentage; a percentage above 0, up to 100 | 50 | Feed against the grain (Passes) |
 | `passes.holder` | every strategy | a table | given, each of its settings as left out | (Tool) |
 | `passes.holder.mode` | every strategy | `"off"`, `"pull-away"`, `"trim"`, `"fail"` | `"off"` | Shaft and holder (Tool) |
-| `passes.holder.shank_clearance` | every strategy | a length, mm; any | 1 | Shaft clearance (Tool) |
-| `passes.holder.holder_clearance` | every strategy | a length, mm; any | 5 | Holder clearance (Tool) |
+| `passes.holder.shank_clearance` | every strategy | a length, mm; finite and at least zero | 1 | Shaft clearance (Tool) |
+| `passes.holder.holder_clearance` | every strategy | a length, mm; finite and at least zero | 5 | Holder clearance (Tool) |
 | `linking` | every strategy | a table | given, each of its settings as left out | (Entry & travel) |
 | `linking.retract_feed` | every strategy | a feed, mm/min; finite and greater than zero | 1500 | Retract feed (Tool) |
 | `linking.plunge_feed` | every strategy | a feed, mm/min; finite and greater than zero | 300 | Plunge feed or Feed a revolution (Tool) |
@@ -2837,7 +2837,7 @@ to it ([decision 0085](decisions/0085-an-operation-resolved.md)).
 | `angle_from` | radial | an angle, degrees; finite | 0 | Angles (Passes) |
 | `angle_to` | radial | an angle, degrees; greater than angle_from and at most a turn past it | 360 | Angles (Passes) |
 | `direction` | radial | `"both-ways"`, `"outward"`, `"inward"` | `"both-ways"` | Direction (Passes) |
-| `min_ring_length` | pocket-clearing | a length, mm; any | 3 | Shortest ring (Passes) |
+| `min_ring_length` | pocket-clearing | a length, mm; finite and at least zero | 3 | Shortest ring (Passes) |
 | `conventional` | pocket-clearing, profile, pocket | `true` or `false` | `false` | Direction (Passes) |
 | `side` | profile | `"outside"`, `"inside"`, `"on"` | `"outside"` | Cut (Geometry) |
 | `peck` | drill | a length, mm; finite and greater than zero | in one go; pecking by depth, one diameter of the tool | Peck or Peck (Passes) |

@@ -5,9 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::entries::{self, Entry};
 use super::limits;
 use super::{
-    Arranged, Boundary, CutDirection, Depths, ExpressionOf, FixedBox, Grain, JOB_VERSION, Job,
-    JobError, Layout, MOST_COPIES, Machine, Material, Operation, Origin, Repeat, Retraction,
-    Rotation, StockSpec, StockToLeave, StrategySpec, SurfaceAction, ToolSpec, Transform,
+    Arranged, Boundary, CutDirection, Depths, ExpressionOf, FixedBox, Grain, HolderMode,
+    JOB_VERSION, Job, JobError, Layout, MOST_COPIES, Machine, Material, Operation, Origin, Repeat,
+    Retraction, Rotation, StockSpec, StockToLeave, StrategySpec, SurfaceAction, ToolSpec,
+    Transform,
 };
 use crate::must::FINITE;
 
@@ -913,6 +914,13 @@ impl Operation {
         if let Some(rpm) = self.passes.rpm {
             within(field, &entries::RPM, f64::from(rpm))?;
         }
+        // The links of every strategy are lifted by them, whatever its passes
+        // are kept clear by.
+        let holder = &self.passes.holder;
+        if holder.mode != HolderMode::Off {
+            within(field, &entries::SHANK_CLEARANCE, holder.shank_clearance)?;
+            within(field, &entries::HOLDER_CLEARANCE, holder.holder_clearance)?;
+        }
         if uses.cut_step {
             within(field, &entries::MAX_CUT_STEP, self.passes.max_cut_step)?;
         }
@@ -1109,6 +1117,12 @@ impl Operation {
         // side of it would be no ground at all.
         if let StrategySpec::GrainFinish { split, .. } = self.strategy {
             within(field, &entries::SPLIT, split)?;
+        }
+        if let StrategySpec::PocketClearing {
+            min_ring_length, ..
+        } = self.strategy
+        {
+            within(field, &entries::MIN_RING_LENGTH, min_ring_length)?;
         }
         if let StrategySpec::MorphedSpiral { centre, .. } = self.strategy {
             // Its centre alone: it has no radii.

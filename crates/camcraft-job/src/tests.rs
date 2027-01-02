@@ -4003,6 +4003,33 @@ fn picks_nothing_reads_do_not_stop_the_job() {
     assert!(j.validate().is_err());
 }
 
+/// How near the shank and the holder may come is a distance, held to one
+/// where the operation keeps them clear; so is the shortest ring a clearing
+/// cuts.
+#[test]
+fn a_clearance_or_a_ring_less_than_nothing_is_refused() {
+    let refused = |j: &Job, at: &str| matches!(j.validate(), Err(JobError::BadValue { field, .. }) if field == at);
+    for (shank, holder, at) in [
+        (-1.0, 5.0, "top/rough.passes.holder.shank_clearance"),
+        (1.0, -1.0, "top/rough.passes.holder.holder_clearance"),
+        (1.0, f64::NAN, "top/rough.passes.holder.holder_clearance"),
+    ] {
+        let mut j = sample();
+        let h = &mut j.setups[0].operations[0].passes.holder;
+        (h.shank_clearance, h.holder_clearance) = (shank, holder);
+        j.validate().unwrap();
+        j.setups[0].operations[0].passes.holder.mode = HolderMode::Trim;
+        assert!(refused(&j, at), "{at}: {:?}", j.validate());
+    }
+    let mut j = sample();
+    j.setups[0].operations[0].strategy = StrategySpec::PocketClearing {
+        min_ring_length: -1.0,
+        conventional: false,
+        flat_areas: true,
+    };
+    assert!(refused(&j, "top/rough.min_ring_length"));
+}
+
 /// A value is refused naming the field at fault and what it must be.
 #[test]
 fn a_bad_value_names_its_field_and_range() {
