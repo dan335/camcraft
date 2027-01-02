@@ -50,7 +50,7 @@ use glam::{DVec2, DVec3, dvec3};
 
 use crate::levels::even_levels;
 use crate::nesting::{distance, nearest, take_nearest};
-use crate::{StrategyError, at_least_zero, check, innermost};
+use crate::{StrategyError, at_least_zero, check};
 
 /// One connected piece of where the tool's centre goes, and the levels it is cut
 /// between.
@@ -1102,9 +1102,10 @@ pub fn pocket(
             Some(k) => rough
                 .outside(k, params.arc)?
                 .iter()
-                .flat_map(|piece| middle_out(piece, params, reverse))
-                .collect(),
-            None => middle_out(&rough, params, reverse),
+                .map(|piece| middle_out(piece, params, reverse))
+                .collect::<Result<Vec<_>, _>>()?
+                .concat(),
+            None => middle_out(&rough, params, reverse)?,
         };
         if rings.is_empty() && finish.is_empty() {
             continue;
@@ -1404,47 +1405,64 @@ type RingSet = Vec<Ring>;
 
 /// A pocket's rings, grouped by how far in they are and from the middle out: each
 /// an offset of the area inward by a whole number of stepovers, and where the
-/// tool on the innermost would leave some of the middle, one ring nearer it.
-/// Each follows the area's own rings exactly where it is the same shape.
-fn middle_out(area: &Area, params: &PlanarParams, reverse: bool) -> Vec<RingSet> {
-    let mut sets: Vec<(Region, f64)> = Vec::new();
+/// tool round one of them and the next further in would leave some standing
+/// between them, a ring round that ([`left_between`]). Each follows the area's
+/// own rings exactly where it is the same shape.
+fn middle_out(
+    area: &Area,
+    params: &PlanarParams,
+    reverse: bool,
+) -> Result<Vec<RingSet>, StrategyError> {
+    let close = beside_ring(params.arc);
+    let wind = |region: &Region, along: &[Ring]| -> RingSet {
+        exact_rings(region, along, close)
+            .iter()
+            .map(|c| wound(c, reverse))
+            .collect()
+    };
+    let inset = |k: u32| {
+        let delta = -f64::from(k) * params.stepover;
+        (area.region.offset(delta, params.arc), delta)
+    };
+    let mut sets: Vec<RingSet> = Vec::new();
+    let mut at = inset(0);
     // Bounded: an area cannot take more rings than its extent over the step, and
     // the loop stops as soon as an offset leaves nothing.
-    for k in 0..10_000u32 {
-        let delta = -f64::from(k) * params.stepover;
-        let inset = area.region.offset(delta, params.arc);
-        if inset.is_empty() {
+    for k in 1..10_000u32 {
+        let (region, delta) = at;
+        if region.is_empty() {
             break;
         }
-        sets.push((inset, delta));
+        let next = inset(k);
+        sets.push(wind(&region, &moved(&area.rings, delta)));
+        let left = left_between(&region, &next.0, params)?;
+        if !left.is_empty() {
+            sets.push(wind(&left, &[]));
+        }
+        at = next;
     }
-    if let Some((inner, delta)) = sets.last()
-        && let Some((middle, further)) = middle(inner, params)
-    {
-        let delta = delta - further;
-        sets.push((middle, delta));
-    }
-    let close = beside_ring(params.arc);
-    sets.iter()
-        .rev()
-        .map(|(r, delta)| {
-            exact_rings(r, &moved(&area.rings, *delta), close)
-                .iter()
-                .map(|c| wound(c, reverse))
-                .collect()
-        })
-        .collect()
+    sets.reverse();
+    Ok(sets)
 }
 
-/// A ring nearer the middle of `inner`, if the tool round its edge would leave
-/// some of it uncut: an offset inward as far as leaves anything, found by
-/// halving, and how far in that is. `None` if the tool round its edge reaches
-/// everything in it.
-fn middle(inner: &Region, params: &PlanarParams) -> Option<(Region, f64)> {
-    if inner.offset(-params.radius, params.arc).is_empty() {
-        return None;
+/// What the tool going round the edges of `outer` and then round those of
+/// `inner`, what is a stepover further in, leaves standing between them: with
+/// a stepover more than its radius, the middle of a place too narrow for a
+/// ring further in. Nowhere further across than the tool, as it is less than
+/// a stepover from the edges of `outer`, so the tool round it clears it.
+fn left_between(
+    outer: &Region,
+    inner: &Region,
+    params: &PlanarParams,
+) -> Result<Region, StrategyError> {
+    let middle = outer.offset(-params.radius, params.arc);
+    if middle.is_empty() {
+        return Ok(middle);
     }
-    innermost(inner, (0.0, params.stepover), params.arc, 0.0)
+    // But for what the arcs they are drawn with may be out by.
+    Ok(middle
+        .difference(&inner.offset(params.radius, params.arc))?
+        .offset(-params.arc, params.arc))
 }
 
 /// A ring as its region winds it, or the other way round.

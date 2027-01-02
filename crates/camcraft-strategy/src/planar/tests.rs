@@ -1,4 +1,5 @@
 use super::*;
+use camcraft_geom::mesh::distance_to_segment;
 use camcraft_toolpath::path::toolpath::MoveKind;
 use glam::dvec2;
 
@@ -575,6 +576,55 @@ fn a_pocket_clears_from_the_middle_out() {
         let end = w[0].last().unwrap();
         let start = w[1][0];
         assert!(end.truncate().distance(start.truncate()) <= 2.0 + 0.02);
+    }
+}
+
+/// With a stepover wider than the tool's radius, a pocket of more than one
+/// width is cleared all over: the middle of an arm between two wider places,
+/// of each of those, and of a place that narrows.
+#[test]
+fn a_pocket_of_several_widths_leaves_nothing_in_its_middles() {
+    let p = PlanarParams {
+        stepover: 1.8,
+        ..params()
+    };
+    let rect = |lo: (f64, f64), hi: (f64, f64)| Region::rectangle(lo.into(), hi.into());
+    // The arm 6.3 mm wide: where the tool's centre goes, 3.3.
+    let arm = Region::union_all(&[
+        rect((0.0, 0.0), (15.0, 24.0)),
+        rect((10.0, 8.0), (40.0, 14.3)),
+        rect((35.0, 2.0), (45.1, 22.0)),
+    ])
+    .unwrap();
+    let narrowing = Region::new(vec![
+        Contour::new(vec![
+            dvec2(0.0, 0.0),
+            dvec2(40.0, 2.0),
+            dvec2(40.0, 6.0),
+            dvec2(0.0, 6.5),
+        ])
+        .unwrap(),
+    ]);
+    for (name, shape) in [("arm", arm), ("narrowing", narrowing)] {
+        let areas = areas(&shape, &[], -p.radius, 0.01, &[], &floor(-2.0)).unwrap();
+        let (path, _) = pocket(&areas, &[], &p).unwrap();
+        let passes = passes(&path);
+        let (lo, hi) = shape.bounds().unwrap();
+        let mut at = lo;
+        while at.y <= hi.y {
+            if areas.iter().any(|a| a.region.contains(at)) {
+                let off = passes
+                    .iter()
+                    .flat_map(|p| p.iter().zip(p.iter().skip(1)))
+                    .map(|(a, b)| distance_to_segment(at, a.truncate(), b.truncate()))
+                    .fold(f64::INFINITY, f64::min);
+                assert!(off <= p.radius, "{name}: {at} is {off} from any ring");
+            }
+            at.x += 0.1;
+            if at.x > hi.x {
+                at = dvec2(lo.x, at.y + 0.1);
+            }
+        }
     }
 }
 

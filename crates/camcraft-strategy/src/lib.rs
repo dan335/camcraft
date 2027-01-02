@@ -198,29 +198,3 @@ pub(crate) fn check_levels(top: f64, bottom: f64) -> Result<(), StrategyError> {
     }
     Ok(())
 }
-
-/// What is left of `region` offset in as far as leaves anything of it, between
-/// `inner` and `outer`, and how far in that is: found by halving, until the two
-/// are closer than `within`. `None` if every offset tried leaves nothing.
-pub(crate) fn innermost(
-    region: &Region,
-    (mut inner, mut outer): (f64, f64),
-    arc: f64,
-    within: f64,
-) -> Option<(Region, f64)> {
-    let mut best = None;
-    for _ in 0..24 {
-        let mid = (inner + outer) * 0.5;
-        let shrunk = region.offset(-mid, arc);
-        if shrunk.is_empty() {
-            outer = mid;
-        } else {
-            inner = mid;
-            best = Some((shrunk, mid));
-        }
-        if outer - inner < within {
-            break;
-        }
-    }
-    best
-}
