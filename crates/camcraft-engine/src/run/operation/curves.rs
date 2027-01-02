@@ -899,6 +899,12 @@ pub(super) fn chamfer_paths(
             many(report.lifted, "place", "places")
         ));
     }
+    if report.left_out > 0 {
+        warnings.push(format!(
+            "The chamfer is left out in {} where the tool has no room beside the model.",
+            many(report.left_out, "place", "places")
+        ));
+    }
     if asked.width <= 0.0 {
         warnings.push(
             "The chamfer width is zero, so a sharp edge is not cut. Only a chamfer already in \

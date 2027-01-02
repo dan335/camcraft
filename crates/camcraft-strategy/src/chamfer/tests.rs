@@ -263,6 +263,29 @@ fn the_start_of_a_pass_is_lifted_too() {
     }
 }
 
+/// An edge that runs up to a wall is chamfered as far as the tool has room
+/// beside the wall, and left out from there: the tool neither climbs the wall
+/// nor is fed down it.
+#[test]
+fn an_edge_is_chamfered_up_to_a_wall() {
+    // A wall 20 high from x = 4 on, the tool 3 wide each side.
+    let lift = |p: DVec2| (p.x > 1.0).then_some(17.0 - (p.x - 1.0).min(3.0));
+    let p = ChamferParams {
+        lift: Some(&lift),
+        ..params()
+    };
+    let edge = ChamferEdge {
+        curve: square(0.0),
+        part_on_left: true,
+    };
+    let (path, report) = chamfer(&[edge], &p).unwrap();
+    assert_eq!((report.lifted, report.left_out), (0, 1));
+    let cuts: Vec<DVec3> = path.moves().iter().map(|m| m.to).collect();
+    assert!(cuts.iter().all(|q| (q.z + 1.5).abs() < 1e-9), "{cuts:?}");
+    let far = cuts.iter().map(|q| q.x).fold(f64::MIN, f64::max);
+    assert!((1.0 - 2.0 * p.tolerance..=1.0).contains(&far), "{far}");
+}
+
 /// A closed edge's pass goes on past its start by the finishing overlap; the
 /// edges are cut nearest next unless their order is kept.
 #[test]

@@ -3290,7 +3290,7 @@ fn a_chamfer_along_one_edge_runs_out_through_its_ends() {
         let StrategyDetail::Chamfer2d(report) = &result.operations[0].detail else {
             panic!("reported {:?}", result.operations[0].detail);
         };
-        let lifted = report.lifted;
+        let kept_off = (report.lifted, report.left_out);
         let cuts: Vec<DVec3> = result.operations[0]
             .path
             .moves()
@@ -3298,24 +3298,26 @@ fn a_chamfer_along_one_edge_runs_out_through_its_ends() {
             .filter(|m| m.role == camcraft_toolpath::path::toolpath::MoveRole::Cut)
             .map(|m| m.to)
             .collect();
-        (lifted, cuts)
+        (kept_off, cuts)
     };
     let block = Body::derived(solid(&[piece(20.0, 40.0, 10.0)]));
     for clear in [0.0, 0.6] {
-        let (lifted, cuts) = cut(&block, clear);
-        assert_eq!(lifted, 0, "clearance {clear}");
+        let (kept_off, cuts) = cut(&block, clear);
+        assert_eq!(kept_off, (0, 0), "clearance {clear}");
         assert!(cuts.iter().all(|p| (p.z - 8.5).abs() < 1e-9), "{cuts:?}");
     }
     // The same edge, a wall 6 mm taller standing at its left end.
     let stepped = Body::derived(solid(&[piece(0.0, 20.0, 16.0), piece(20.0, 40.0, 10.0)]));
-    let (lifted, cuts) = cut(&stepped, 0.6);
-    assert_eq!(lifted, 1);
-    for p in cuts {
-        // Within its radius and the clearance of the wall, the tool is over
-        // it; past that, on the chamfer.
-        let low = (p.z - 8.5).abs() < 1e-9;
-        assert!(if p.x < 23.5 { !low } else { low || p.x < 24.5 }, "{p}");
-    }
+    let (kept_off, cuts) = cut(&stepped, 0.6);
+    assert_eq!(kept_off, (0, 1));
+    // On the chamfer as near the wall's corner as its radius, 3 mm, and the
+    // clearance let the tool, and neither over the wall nor fed down it.
+    let near = cuts
+        .iter()
+        .map(|p| p.truncate().distance(dvec2(20.0, 0.0)))
+        .fold(f64::MAX, f64::min);
+    assert!((3.6..3.65).contains(&near), "{near}");
+    assert!(cuts.iter().all(|p| (p.z - 8.5).abs() < 1e-9), "{cuts:?}");
 }
 
 /// A chamfer is no gouge only as it was asked: a trace after it along the same

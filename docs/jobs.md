@@ -1227,7 +1227,9 @@ flank does not reach is refused, as is any tool but a cone. `clearance`
 (a tenth of the tool in a new operation, none in a
 file that leaves it out) keeps the tool, grown by it, off the part's faces other
 than those the chamfered edges join: where it would come nearer, the tool is
-lifted, the chamfer is narrower there, and the run says so (CC221).
+lifted, the chamfer is narrower there, and the run says so (CC221). Where it
+would be lifted past cutting, as beside a taller wall the edge runs up to, that
+stretch is left out, and the run says that (CC221).
 A face an open edge ends at, as a block's end is, does not hold it off where
 the chamfer runs out through it: on the part's side of the edge, no higher
 than the edge. A wall standing over the edge there does.
@@ -3546,7 +3548,7 @@ ft/min. An operation's own warnings are said the same way.
 | CC218 | warn | A bore or circular left a core standing in a hole |
 | CC219 | note | A slot is wider than the tool, so its walls are left |
 | CC220 | note | Stretches of a trace steeper than its maximum angle left out |
-| CC221 | warn | A 2D chamfer is lifted in places to keep its clearance, so it is narrower there |
+| CC221 | warn | A 2D chamfer is lifted in places to keep its clearance, so it is narrower there, or left out where the tool has no room beside the model |
 | CC222 | note | A bore's or circular's passes past a hole's middle left out |
 | CC223 | warn | An engraving cuts into the model, where its shape is sunk less deep than the V-bit goes |
 | CC224 | warn | A thread's lead-in goes below the bottom of a hole |

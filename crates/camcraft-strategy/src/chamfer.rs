@@ -32,7 +32,11 @@
 //!
 //! Where the tool, grown by the chamfer clearance, would come down onto the
 //! part's faces other than those its edges join ([`ChamferParams::lift`]),
-//! it is lifted until it does not, and the chamfer is narrower there.
+//! it is lifted until it does not, and the chamfer is narrower there. Where
+//! it would be lifted so far that none of its flank is left to cut with, as
+//! beside a wall the edge runs up to, that stretch is left out, and where the
+//! height it must keep jumps it goes from the one to the other by a link,
+//! never down a wall in a cut ([`raised_runs`]).
 //!
 //! # What it means to cut
 //!
@@ -282,6 +286,8 @@ pub struct ChamferReport {
     pub passes: u64,
     /// Stretches lifted to keep the chamfer clearance.
     pub lifted: u64,
+    /// Stretches left out, as the tool would be lifted past cutting.
+    pub left_out: u64,
     /// How far below the chamfered edges the tool's tip goes, in millimetres.
     pub depth: f64,
     /// What reading its closed passes against the grain came to.
@@ -555,8 +561,7 @@ fn read_wall(
 
 /// `pass` linked to and cut into `path`, lifted where [`ChamferParams::lift`]
 /// says the tool must be higher to keep its clearance: as it is where it need
-/// not be anywhere, else as points along it, its start among them, each at
-/// least as high as it must be.
+/// not be anywhere, else the runs [`raised_runs`] makes of it, each linked to.
 fn cut_pass(
     pass: &Curve,
     facts: Facts,
@@ -566,26 +571,19 @@ fn cut_pass(
 ) -> Result<(), ChamferError> {
     report.passes += 1;
     if let Some(lift) = p.lift {
-        let step = (p.radius * 0.25).max(p.tolerance);
-        let points = points_along(pass, step, p.tolerance);
-        let mut raised = Vec::with_capacity(points.len());
-        let (mut was, mut lifted) = (false, 0);
-        for q in points {
-            let z = lift(q.truncate()).map_or(q.z, |z| z.max(q.z));
-            let up = z > q.z + p.tolerance;
-            lifted += u64::from(up && !was);
-            was = up;
-            raised.push(DVec3::new(q.x, q.y, z));
-        }
-        if lifted > 0 {
-            report.lifted += lifted;
-            let mut raised = raised.into_iter();
-            if let Some(start) = raised.next() {
-                path.link_to(start, Rate::CUT, facts)?;
-            }
-            for r in raised {
-                if path.end().is_none_or(|e| e.distance(r) > 1e-9) {
-                    path.feed_to(r, MoveRole::Cut, Rate::CUT)?;
+        let raised = raised_runs(pass, lift, p);
+        if raised.lifted + raised.left_out > 0 {
+            report.lifted += raised.lifted;
+            report.left_out += raised.left_out;
+            for run in raised.runs {
+                let [start, rest @ ..] = run.as_slice() else {
+                    continue;
+                };
+                path.link_to(*start, Rate::CUT, facts)?;
+                for r in rest {
+                    if path.end().is_none_or(|e| e.distance(*r) > 1e-9) {
+                        path.feed_to(*r, MoveRole::Cut, Rate::CUT)?;
+                    }
                 }
             }
             return Ok(());
@@ -594,6 +592,86 @@ fn cut_pass(
     path.link_to(pass.start, Rate::CUT, facts)?;
     pass.cut_into(path, MoveRole::Cut, Rate::CUT)?;
     Ok(())
+}
+
+/// A pass raised to keep the chamfer clearance, as [`raised_runs`] makes it.
+struct Raised {
+    /// What of it is cut, as points along it, each run a cut of its own.
+    runs: Vec<Vec<DVec3>>,
+    /// Stretches of it lifted, and still cut.
+    lifted: u64,
+    /// Stretches of it left out.
+    left_out: u64,
+}
+
+/// `pass` as points along it, each at least as high as `lift` says it must
+/// be, its start among them. A stretch where that is higher than the flank
+/// reaches over the edge cuts nothing of any chamfer, and is left out. The
+/// points are as close as it takes for the straights between them to keep the
+/// height too; where it jumps, as at the foot of a wall, the run ends, and the
+/// next starts on the other side of the jump.
+fn raised_runs(
+    pass: &Curve,
+    lift: &(dyn Fn(DVec2) -> Option<f64> + Sync),
+    p: &ChamferParams<'_>,
+) -> Raised {
+    let tol = p.tolerance;
+    let out = p.tip + p.tip_offset / p.rise;
+    let most = (p.radius - out) * p.rise;
+    // A point of the pass, and how far it must be lifted there.
+    let needed = |q: DVec3| (q, lift(q.truncate()).map_or(0.0, |z| (z - q.z).max(0.0)));
+    let height = |&(q, up): &(DVec3, f64)| q.z + up;
+    // Steeper than a tool is taken down in a cut: a jump.
+    let jumps = |a: &(DVec3, f64), b: &(DVec3, f64)| {
+        let run = a.0.truncate().distance(b.0.truncate());
+        (height(a) - height(b)).abs() > 2.0 * (run + tol)
+    };
+    let mut points: Vec<(DVec3, f64)> = Vec::new();
+    for q in points_along(pass, (p.radius * 0.25).max(tol), tol) {
+        let to = needed(q);
+        // Halved until the straight between two keeps the height, or they
+        // are the tolerance apart.
+        let mut ahead = vec![to];
+        while let Some(&b) = ahead.last() {
+            if let Some(a) = points.last()
+                && a.0.truncate().distance(b.0.truncate()) > tol
+            {
+                let middle = needed(a.0.midpoint(b.0));
+                let straight = f64::midpoint(height(a), height(&b));
+                if jumps(a, &b) || (height(&middle) - straight).abs() > tol {
+                    ahead.push(middle);
+                    continue;
+                }
+            }
+            points.push(b);
+            ahead.pop();
+        }
+    }
+    let mut raised = Raised {
+        runs: Vec::new(),
+        lifted: 0,
+        left_out: 0,
+    };
+    let (mut was_up, mut was_out) = (false, false);
+    let mut before: Option<(DVec3, f64)> = None;
+    for at in points {
+        let is_out = at.1 > most;
+        let is_up = !is_out && at.1 > tol;
+        raised.left_out += u64::from(is_out && !was_out);
+        raised.lifted += u64::from(is_up && !was_up);
+        if !is_out {
+            let q = at.0.truncate().extend(height(&at));
+            match raised.runs.last_mut() {
+                Some(run) if !was_out && before.is_some_and(|b| !jumps(&b, &at)) => run.push(q),
+                _ => raised.runs.push(vec![q]),
+            }
+        }
+        (was_up, was_out) = (is_up, is_out);
+        before = Some(at);
+    }
+    // A point on its own cuts nothing of the edge.
+    raised.runs.retain(|run| run.len() > 1);
+    raised
 }
 
 #[cfg(test)]

@@ -121,3 +121,11 @@ faces is on the part's side of the edge, near its end and no higher than it,
 does not hold the tool off, and the lowered part's bevel goes the tolerance
 past an open end. What stands over the edge's end, and what lies across the
 tool's way on the waste's side, still lifts it.
+
+**An edge that runs up to a wall is chamfered up to it.** Lifted over a wall
+taller than its cone, the tool climbed it, cut air along its top and was fed
+down it again: CC105, and CC112 where the straight down cut the wall's corner.
+Now a stretch where the tool would be lifted past cutting any chamfer its flank
+reaches is left out, and said (CC221), and where the height it must keep jumps
+it goes between the two by a link. The points the lift is read at are as close
+as it takes for the straights between them to keep it.

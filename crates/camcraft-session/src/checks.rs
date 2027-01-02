@@ -1353,6 +1353,18 @@ fn operation_findings(
                         .into(),
                 ));
             }
+            if r.left_out > 0 {
+                out.push(finding(
+                    Level::Warn,
+                    "CC221",
+                    format!(
+                        "The chamfer is left out in {} where the tool has no room beside the \
+                         model.",
+                        many(r.left_out, "place", "places")
+                    ),
+                    "A smaller chamfer clearance, or a smaller tool, would cut more of it.".into(),
+                ));
+            }
         }
         StrategyDetail::Engrave(r) => {
             if let Some(([x, y], deep)) = r.into_part {
