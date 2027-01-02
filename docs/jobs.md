@@ -1224,6 +1224,9 @@ flank does not reach is refused, as is any tool but a cone. `clearance`
 file that leaves it out) keeps the tool, grown by it, off the part's faces other
 than those the chamfered edges join: where it would come nearer, the tool is
 lifted, the chamfer is narrower there, and the run says so (CC221).
+A face an open edge ends at, as a block's end is, does not hold it off where
+the chamfer runs out through it: on the part's side of the edge, no higher
+than the edge. A wall standing over the edge there does.
 Set it to zero for a chamfer the model has, whose top edge joins a face
 the picked lower edge does not.
 

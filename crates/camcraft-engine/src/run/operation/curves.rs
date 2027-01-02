@@ -2,7 +2,8 @@
 //! 2D Chamfer and Engrave, and the slots, curves, edges and shapes
 //! they run along, found from the picked edges and faces.
 
-use camcraft_geom::mesh::TriMesh;
+use camcraft_geom::carve::{Piece as Carved, carved};
+use camcraft_geom::mesh::{MeshError, TriMesh};
 use camcraft_geom::topology::{Body as Model, EdgeCurve, EdgeKind};
 use camcraft_job::JobError;
 use camcraft_job::tool_shape::{Cone, Cutter};
@@ -495,10 +496,62 @@ pub(super) fn trace_paths(
 
 /// What a 2D chamfer cuts: its edges, each with the side the part is on, and
 /// the part's faces other than those the edges join, which its clearance
-/// keeps off, in the setup's frame; `None` where there are none.
+/// keeps off, in the setup's frame.
+#[derive(Clone)]
 pub(in crate::run) struct Chamfers {
     pub(in crate::run) edges: Vec<ChamferEdge>,
-    pub(in crate::run) others: Option<TriMesh>,
+    /// The faces that meet no edge, joined or at an end.
+    others: TriMesh,
+    /// The faces an open edge ends at: kept off but where the chamfer runs
+    /// out through them ([`Chamfers::kept_off`]).
+    ends: TriMesh,
+}
+
+impl Chamfers {
+    /// `edges` of these, and the same faces to keep off.
+    pub(in crate::run) fn only(&self, edges: Vec<ChamferEdge>) -> Self {
+        Self {
+            edges,
+            ..self.clone()
+        }
+    }
+
+    /// The faces a tool `reach` in radius keeps its clearance off: every one
+    /// the edges do not join, less what the chamfer of an open edge runs out
+    /// through. A face such an edge ends at, as a block's end is, is met by
+    /// the flank there whatever is asked: on the part's side of the edge, no
+    /// higher than the edge. A wall that stands over the edge at its end, or
+    /// one across the tool's way on the other side, is kept off.
+    fn kept_off(&self, reach: f64, tol: f64) -> Result<TriMesh, MeshError> {
+        let pieces: Vec<Carved> = self
+            .edges
+            .iter()
+            .filter(|e| !e.curve.is_closed(tol))
+            .flat_map(|e| {
+                [(e.curve.start, false), (e.curve.end(), true)].map(|(v, at_end)| {
+                    let along = e.curve.heading(at_end);
+                    let across = along.perp() * if e.part_on_left { 1.0 } else { -1.0 };
+                    let at = v.truncate();
+                    let side = |n: DVec2, out: f64| (n.extend(0.0), n.dot(at) + out);
+                    Carved::new(
+                        vec![
+                            side(-across, tol),
+                            side(across, reach),
+                            side(along, reach),
+                            side(-along, reach),
+                            (DVec3::Z, v.z + tol),
+                        ],
+                        // The square's corners, whichever way it is turned.
+                        (
+                            at - DVec2::splat(2.0 * reach),
+                            at + DVec2::splat(2.0 * reach),
+                        ),
+                    )
+                })
+            })
+            .collect();
+        TriMesh::merged(&[&self.others, &carved(&self.ends, &pieces)?])
+    }
 }
 
 /// The edges a 2D chamfer's picks chamfer, in the setup's frame, copy by
@@ -527,29 +580,33 @@ pub(in crate::run) fn chamfers_picked(
             part_on_left,
         });
     }
-    // The faces the chamfered edges join, by model and copy.
+    // The faces the chamfered edges join, and those they end at, by model and
+    // copy.
     let mut joined: Vec<OnCopy> = Vec::new();
+    let mut ended: Vec<OnCopy> = Vec::new();
     for ((model, copy, e), _) in &picked {
         let (body, _) = copies_of(name, prepared, bodies, model)?;
-        for &f in body
-            .topology()
-            .edge(*e)
-            .map_or(&[][..], |e| e.faces.as_slice())
-        {
-            joined.push((model.clone(), *copy, f));
+        let t = body.topology();
+        let Some(edge) = t.edge(*e) else { continue };
+        let on = |f: &u32| (model.clone(), *copy, *f);
+        joined.extend(edge.faces.iter().map(on));
+        for v in edge.ends.into_iter().flatten().filter_map(|v| t.vertex(v)) {
+            let meeting = v.edges.iter().filter_map(|&e| t.edge(e));
+            ended.extend(meeting.flat_map(|e| &e.faces).map(on));
         }
     }
-    let others = prepared
-        .by_face(1, |piece, face| {
-            let joins =
-                face.is_some_and(|f| joined.contains(&(piece.model.clone(), piece.copy, f)));
-            (!joins).then_some(0)
+    let [others, ends] = prepared
+        .by_face(2, |piece, face| {
+            let Some(f) = face else { return Some(0) };
+            let on = (piece.model.clone(), piece.copy, f);
+            (!joined.contains(&on)).then(|| usize::from(ended.contains(&on)))
         })?
-        .pop()
-        .filter(|others| !others.is_empty());
+        .try_into()
+        .unwrap_or_default();
     Ok(Chamfers {
         edges: found,
         others,
+        ends,
     })
 }
 
@@ -799,7 +856,6 @@ pub(super) fn chamfer_paths(
     let tolerance = curve_tolerance(work.job);
     // The tool grown by the clearance, dropped onto the faces the edges do
     // not join: as high as its tip must be to keep off them.
-    let others = chamfers.others.as_ref().map(DropCutter::new);
     let grown = (asked.clearance > 0.0)
         .then(|| {
             Cone::new(
@@ -811,12 +867,14 @@ pub(super) fn chamfer_paths(
         })
         .flatten()
         .map(Cutter::from);
-    let lift = |p: DVec2| -> Option<f64> {
-        let (Some(others), Some(grown)) = (&others, &grown) else {
-            return None;
-        };
-        others.drop_at(grown, p.x, p.y)
+    let kept_off = match &grown {
+        Some(grown) => chamfers
+            .kept_off(grown.max_radius(), tolerance)
+            .map_err(crate::setup::PrepareError::from)?,
+        None => TriMesh::default(),
     };
+    let others = DropCutter::new(&kept_off);
+    let lift = |p: DVec2| -> Option<f64> { others.drop_at(grown.as_ref()?, p.x, p.y) };
     let params = ChamferParams {
         tip: cone.tip(),
         radius,

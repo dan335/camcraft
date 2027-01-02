@@ -1443,10 +1443,7 @@ fn reached_features(
                 // Round a hole: closed, the part outside it.
                 let hole =
                     e.curve.is_closed(tolerance) && (e.curve.signed_area() > 0.0) != e.part_on_left;
-                let one = || Chamfers {
-                    edges: vec![e.clone()],
-                    others: chamfers.others.clone(),
-                };
+                let one = || chamfers.only(vec![e.clone()]);
                 match hole
                     .then(|| blocked(&Target::Chamfers(one())))
                     .transpose()?
@@ -1456,10 +1453,7 @@ fn reached_features(
                     None => edges.push(e.clone()),
                 }
             }
-            Target::Chamfers(Chamfers {
-                edges,
-                others: chamfers.others.clone(),
-            })
+            Target::Chamfers(chamfers.only(edges))
         }
         Target::Limit(limit) => Target::Limit(limit.clone()),
         Target::Areas(areas) => Target::Areas(areas.clone()),

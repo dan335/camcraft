@@ -108,3 +108,16 @@ Measured on `ops_2d`, each a new operation:
 Clearance that lifts the tool, the outer corner modes, open pockets'
 extension and entry, and pockets of different depths ordered by depth are
 still not measured on a job.
+
+## Amended 2027-01-01
+
+**An open edge runs out through the faces it ends at.** They are neither of
+the faces the edge joins, so the clearance lifted the tool off them and the
+chamfer of one edge of a block was narrower over its last few millimetres at
+each end, which said CC221; and with no clearance, the part the check lowers
+stopped exactly at the end face, which stayed up, and the program failed
+CC112. So no clearance chamfered such an edge as asked. Now what of those
+faces is on the part's side of the edge, near its end and no higher than it,
+does not hold the tool off, and the lowered part's bevel goes the tolerance
+past an open end. What stands over the edge's end, and what lies across the
+tool's way on the waste's side, still lifts it.

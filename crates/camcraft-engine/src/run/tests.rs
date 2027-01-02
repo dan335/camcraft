@@ -3170,6 +3170,74 @@ fn a_chamfer_is_cut_to_the_width_asked_and_verifies() {
     ));
 }
 
+/// One edge of a block chamfered, and not those it meets at its ends: the
+/// block's end faces there are what the chamfer runs out through, so neither
+/// its clearance nor the check of the part keeps it from them, and it is as
+/// wide at the ends as between them. A wall standing over the edge at its end
+/// does hold it off.
+#[test]
+fn a_chamfer_along_one_edge_runs_out_through_its_ends() {
+    use camcraft_geom::parts::{Piece, solid};
+    let outline = |x0: f64, x1: f64| {
+        vec![
+            dvec2(x0, 0.0),
+            dvec2(x1, 0.0),
+            dvec2(x1, 20.0),
+            dvec2(x0, 20.0),
+        ]
+    };
+    let piece = |x0: f64, x1: f64, top: f64| Piece {
+        outline: outline(x0, x1),
+        holes: Vec::new(),
+        floor: 0.0,
+        top,
+    };
+    let cut = |body: &Body, clear: f64| {
+        let change: Change = Box::new(move |op: &mut camcraft_job::Operation, body: &Body| {
+            op.selection = picks_at(body, &[], &[[30.0, 0.0, 10.0]]);
+            if let StrategySpec::Chamfer2d {
+                width, clearance, ..
+            } = &mut op.strategy
+            {
+                *width = 0.5;
+                *clearance = clear;
+            }
+        });
+        let (result, job) = chamfered(body, vec![("chamfer-2d", change)]);
+        let bodies: Bodies<'_> = [("dome", body)].into_iter().collect();
+        assert!(!any_into(&gouges_of(&job, 0, &bodies, &result).unwrap()));
+        assert_eq!(result.verify.gouged, 0);
+        let StrategyDetail::Chamfer2d(report) = &result.operations[0].detail else {
+            panic!("reported {:?}", result.operations[0].detail);
+        };
+        let lifted = report.lifted;
+        let cuts: Vec<DVec3> = result.operations[0]
+            .path
+            .moves()
+            .iter()
+            .filter(|m| m.role == camcraft_toolpath::path::toolpath::MoveRole::Cut)
+            .map(|m| m.to)
+            .collect();
+        (lifted, cuts)
+    };
+    let block = Body::derived(solid(&[piece(20.0, 40.0, 10.0)]));
+    for clear in [0.0, 0.6] {
+        let (lifted, cuts) = cut(&block, clear);
+        assert_eq!(lifted, 0, "clearance {clear}");
+        assert!(cuts.iter().all(|p| (p.z - 8.5).abs() < 1e-9), "{cuts:?}");
+    }
+    // The same edge, a wall 6 mm taller standing at its left end.
+    let stepped = Body::derived(solid(&[piece(0.0, 20.0, 16.0), piece(20.0, 40.0, 10.0)]));
+    let (lifted, cuts) = cut(&stepped, 0.6);
+    assert_eq!(lifted, 1);
+    for p in cuts {
+        // Within its radius and the clearance of the wall, the tool is over
+        // it; past that, on the chamfer.
+        let low = (p.z - 8.5).abs() < 1e-9;
+        assert!(if p.x < 23.5 { !low } else { low || p.x < 24.5 }, "{p}");
+    }
+}
+
 /// A chamfer is no gouge only as it was asked: a trace after it along the same
 /// edges, its V-bit half a millimetre below the chamfer, gouges; and so does
 /// one along the slot's rim, which nothing chamfered.

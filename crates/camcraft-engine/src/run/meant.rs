@@ -245,7 +245,8 @@ fn level(n: DVec2, d: f64) -> (DVec3, f64) {
 }
 
 /// A chamfer's pieces: one along each straight of its edge, between its
-/// ends, from just past the edge across to the flank's reach on the part's
+/// ends, or just past an end of an open edge, as the part may have a face
+/// square to it there, from just past the edge across to the flank's reach on the part's
 /// side, above the flank; and one round each corner the part turns away
 /// from, and beyond each end of an open edge, above the flank's cone about
 /// it, within the reach.
@@ -268,7 +269,9 @@ fn bevel_pieces(b: &Bevel, tolerance: f64) -> Vec<Piece> {
         })
         .collect();
     let mut out = Vec::new();
-    for &(a, e, u, across) in &straights {
+    for (k, &(a, e, u, across)) in straights.iter().enumerate() {
+        let past = |open: bool| if open && !b.closed { edge } else { 0.0 };
+        let (behind, ahead) = (past(k == 0), past(k + 1 == straights.len()));
         let (a2, e2) = (a.truncate(), e.truncate());
         let length = (e2 - a2).length();
         let grade = (e.z - a.z) / length;
@@ -283,8 +286,8 @@ fn bevel_pieces(b: &Bevel, tolerance: f64) -> Vec<Piece> {
         let grow = DVec2::splat(reach + edge);
         out.push(Piece::new(
             vec![
-                level(-u, -u.dot(a2)),
-                level(u, u.dot(a2) + length),
+                level(-u, -u.dot(a2) + behind),
+                level(u, u.dot(a2) + length + ahead),
                 level(-across, -across.dot(a2) + edge),
                 level(across, across.dot(a2) + reach),
                 flank,
