@@ -550,7 +550,7 @@ fn turns_across_the_first_ridge(result: &SetupResult) -> (usize, usize) {
 /// both ways: each piece taken from its nearer end, so they turn both ways
 /// round, and the tool goes back and forth across the ridge. Asked to climb,
 /// every piece turns the way the spiral does and the tool goes back to the
-/// start of each: no fewer lifts.
+/// start of each: further between its cuts.
 #[test]
 fn a_spiral_turns_its_pieces_round_only_where_it_cuts_both_ways() {
     let both = new_on_ridges("spiral");
@@ -568,7 +568,18 @@ fn a_spiral_turns_its_pieces_round_only_where_it_cuts_both_ways() {
         ccw.min(cw) == 0 && ccw.max(cw) > 10,
         "one way: {ccw} and {cw}"
     );
-    assert!(lifts(&both.operations[0]) <= lifts(&climbing.operations[0]));
+    let between = |r: &SetupResult| {
+        let moves = r.operations[0].path.moves();
+        let ways = moves.iter().zip(moves.iter().skip(1));
+        ways.filter(|(_, m)| m.role != MoveRole::Cut)
+            .map(|(from, m)| from.to.distance(m.to))
+            .sum::<f64>()
+    };
+    let (back, one_way) = (between(&both), between(&climbing));
+    assert!(
+        back < 0.8 * one_way,
+        "{back} mm between cuts both ways, {one_way} one way"
+    );
     assert_eq!(climbing.operations[0].links.ramps, 0);
 }
 
