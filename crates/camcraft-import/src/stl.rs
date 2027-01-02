@@ -10,19 +10,16 @@
 //!   caller must say what the numbers mean. Defaulting to millimetres would be the
 //!   failure that destroys a part: the same part exported from a design in
 //!   inches is 25.4 times too small, and nothing in the data would say so.
-//! - **ASCII or binary is decided here, not by the reader.** `stl_io` calls a file
-//!   ASCII exactly when it begins `solid ` with a space. Many ASCII files begin
-//!   `solid` and a newline, with no name — most of opencamlib's samples do — and
-//!   were read as binary and failed. And some exporters write binary files whose
-//!   free-text header begins `solid `, which it would read as ASCII. A binary STL's
-//!   length is fixed by the triangle count in its header, so that decides first;
-//!   the reader is then handed a copy it cannot misread.
+//!
+//! Its triangles are read by [`faces`].
 
 use camcraft_geom::mesh::{MeshError, TriMesh};
 use glam::dvec3;
 use std::path::Path;
 
 use crate::weld::Welder;
+
+mod faces;
 
 /// What the numbers in a unit-less file mean.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,7 +94,7 @@ pub fn load_stl(
         path: name.clone(),
         source,
     })?;
-    read_stl(&name, bytes, units)
+    read_stl(&name, &bytes, units)
 }
 
 /// [`load_stl`] of a file already read: `bytes` are what it holds, `name`
@@ -105,37 +102,28 @@ pub fn load_stl(
 /// the fingerprint of what was loaded does, reads the file once.
 pub fn read_stl(
     name: &str,
-    bytes: Vec<u8>,
+    bytes: &[u8],
     units: Units,
 ) -> Result<(TriMesh, ImportReport), ImportError> {
     let name = name.to_string();
-    let io = |source| ImportError::Io {
-        path: name.clone(),
-        source,
-    };
-    let mut file = std::io::Cursor::new(unambiguous(bytes));
-    // Triangle by triangle, straight into the welder: the reader's own indexed
-    // mesh would weld every corner once more for nothing.
-    let stl = stl_io::create_stl_reader(&mut file).map_err(io)?;
-
     let scale = units.to_mm();
     let mut report = ImportReport::default();
     let mut weld = Welder::default();
-
-    for face in stl {
-        let face = face.map_err(io)?;
+    faces::read(bytes, |corners| {
         report.triangles += 1;
-        let corners = face.vertices.map(|v| {
-            let [x, y, z] = v.0;
+        // A non-finite corner is dropped and counted by the welder.
+        weld.push(corners.map(|[x, y, z]| {
             dvec3(
                 f64::from(x) * scale,
                 f64::from(y) * scale,
                 f64::from(z) * scale,
             )
-        });
-        // A non-finite corner is dropped and counted by the welder.
-        weld.push(corners);
-    }
+        }));
+    })
+    .map_err(|source| ImportError::Io {
+        path: name.clone(),
+        source,
+    })?;
 
     report.degenerate = weld.degenerate;
     report.vertices = weld.vertex_count() as u64;
@@ -147,60 +135,6 @@ pub fn read_stl(
         .finish()
         .map_err(|source| ImportError::Mesh { path: name, source })?;
     Ok((mesh, report))
-}
-
-/// A binary STL: an 80-byte header, a triangle count, then 50 bytes a triangle.
-const BINARY_HEADER: usize = 80;
-
-/// Whether `bytes` are a binary STL: exactly as long as the count they give says.
-fn is_binary(bytes: &[u8]) -> bool {
-    let Some(count) = bytes
-        .get(BINARY_HEADER..BINARY_HEADER + 4)
-        .and_then(|c| <[u8; 4]>::try_from(c).ok())
-        .map(u32::from_le_bytes)
-    else {
-        return false;
-    };
-    u64::from(count) * 50 + 84 == bytes.len() as u64
-}
-
-/// `bytes`, rewritten so the reader cannot mistake ASCII for binary or back.
-///
-/// Binary: a header beginning `solid` is blanked, since the header is free text
-/// that nothing reads. ASCII: a first line of `solid` with no name, or with a
-/// byte-order mark, space or capitals before it, becomes `solid ` and the name.
-/// Anything else is passed on as it is, for the reader to judge.
-fn unambiguous(mut bytes: Vec<u8>) -> Vec<u8> {
-    if is_binary(&bytes) {
-        if let Some(header) = bytes.get_mut(..5)
-            && header.eq_ignore_ascii_case(b"solid")
-        {
-            header.copy_from_slice(b"     ");
-        }
-        return bytes;
-    }
-    let end = bytes
-        .iter()
-        .position(|&b| b == b'\n')
-        .unwrap_or(bytes.len());
-    let Some(first) = bytes.get(..end) else {
-        return bytes;
-    };
-    let first = String::from_utf8_lossy(first);
-    let line = first.trim_start_matches('\u{feff}').trim();
-    let solid = line
-        .get(..5)
-        .is_some_and(|w| w.eq_ignore_ascii_case("solid"));
-    let named = line
-        .get(5..)
-        .is_none_or(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace));
-    if !(solid && named) {
-        return bytes;
-    }
-    let rest = line.get(5..).unwrap_or("").trim();
-    let mut out = format!("solid {rest}\n").into_bytes();
-    out.extend(bytes.get(end + 1..).unwrap_or(&[]));
-    out
 }
 
 #[cfg(test)]

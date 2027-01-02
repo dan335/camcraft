@@ -21,7 +21,6 @@ solidcore-tess.workspace    = true
 solidcraft-smlib.workspace  = true
 spade.workspace         = true
 step-check.workspace    = true
-stl_io.workspace        = true
 thiserror.workspace     = true
 camcraft-workspace-hack.workspace = true
 

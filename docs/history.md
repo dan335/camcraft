@@ -49,9 +49,9 @@ Worth knowing, because each was found by looking rather than by a test passing.
   itself.
 - **STL format detection.** A nameless ASCII file (`solid` then a newline, as most
   opencamlib samples begin) was read as binary and failed, and a binary file whose
-  header began `solid ` would have been read as ASCII. The format is now decided
-  before `stl_io` sees the file: a binary STL is exactly as long as the triangle
-  count in its header says.
+  header began `solid ` would have been read as ASCII. The format was then told
+  by the file's length against its count of triangles, and is now told by the
+  count itself (`camcraft-import`'s `stl/faces.rs`).
 - **opencascade 0.3.0 did not build with MSVC.** It assumes OpenCascade's
   `Handle_X` is an alias of `opencascade::handle<X>`, which Visual Studio makes a
   derived class instead. `vendor/` held the crates.io sources with upstream PR #234

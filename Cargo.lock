@@ -795,7 +795,6 @@ dependencies = [
  "solidcraft-smlib",
  "spade",
  "step-check",
- "stl_io",
  "thiserror 2.0.20",
 ]
 
@@ -4438,12 +4437,6 @@ dependencies = [
  "glam",
  "thiserror 2.0.20",
 ]
-
-[[package]]
-name = "stl_io"
-version = "0.11.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "567641995c51a3b8befddb13e1826187bcf7eb7ca8d13746bfd1cc5a22e89fa8"
 
 [[package]]
 name = "strict-num"

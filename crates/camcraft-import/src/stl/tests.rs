@@ -120,35 +120,91 @@ fn an_ascii_file_without_a_name_is_read() {
     }
 }
 
-/// A binary file is binary whatever its header says, even `solid`.
-#[test]
-fn a_binary_file_whose_header_says_solid_is_read_as_binary() {
-    let tri = [[0.0f32, 0.0, 0.0], [3.0, 0.0, 0.0], [0.0, 3.0, 0.0]];
-    let mut bytes = b"solid exported by a CAD system".to_vec();
+/// A binary STL of one triangle, its header beginning with `header`.
+fn triangle_binary(header: &[u8]) -> Vec<u8> {
+    let mut bytes = header.to_vec();
     bytes.resize(80, b' ');
     bytes.extend(1u32.to_le_bytes());
     bytes.extend([0u8; 12]);
-    for v in tri {
+    for v in [[0.0f32, 0.0, 0.0], [3.0, 0.0, 0.0], [0.0, 3.0, 0.0]] {
         for c in v {
             bytes.extend(c.to_le_bytes());
         }
     }
     bytes.extend([0u8; 2]);
-    let p = std::env::temp_dir().join("camcraft_binary_solid.stl");
-    std::fs::write(&p, &bytes).unwrap();
-    let (mesh, report) = load_stl(&p, Units::Millimetres).unwrap();
-    assert_eq!(report.triangles, 1);
-    assert_eq!(mesh.bounds().unwrap().max.x, 3.0);
+    bytes
 }
 
-/// A word that merely begins with `solid` is not the ASCII keyword.
+/// A binary file is binary whatever its header says, even `solid`, and
+/// whatever an exporter wrote after its triangles.
+#[test]
+fn a_binary_file_whose_header_says_solid_is_read_as_binary() {
+    for after in ["", "made by a program"] {
+        let mut bytes = triangle_binary(b"solid exported by a CAD system");
+        bytes.extend(after.as_bytes());
+        let (mesh, report) = read_stl("solid", &bytes, Units::Millimetres).unwrap();
+        assert_eq!(report.triangles, 1);
+        assert_eq!(mesh.bounds().unwrap().max, dvec3(3.0, 3.0, 0.0));
+    }
+}
+
+/// A file cut short is refused, not read as the part it still holds.
+#[test]
+fn a_file_cut_short_is_refused() {
+    let binary = triangle_binary(b"one");
+    let cut = binary.get(..130).unwrap();
+    assert!(read_stl("binary", cut, Units::Millimetres).is_err());
+    let ascii = cube_ascii(2.0);
+    // Within a triangle, and with its last line gone.
+    let cut = ascii.as_bytes().get(..ascii.len() * 9 / 10).unwrap();
+    assert!(read_stl("ascii", cut, Units::Millimetres).is_err());
+    let unended = ascii.replace("endsolid test\n", "");
+    assert!(read_stl("ascii", unended.as_bytes(), Units::Millimetres).is_err());
+}
+
+/// An assembly is often written as one solid after another in one file: each
+/// is part of what is cut.
+#[test]
+fn every_solid_of_an_ascii_file_is_read() {
+    let one = cube_ascii(2.0);
+    let other = cube_ascii(5.0).replace("solid test", "solid lid");
+    let (mesh, report) = read_stl(
+        "two",
+        format!("{one}\n{other}").as_bytes(),
+        Units::Millimetres,
+    )
+    .unwrap();
+    assert_eq!(report.triangles, 24);
+    assert_eq!(mesh.bounds().unwrap().max, dvec3(5.0, 5.0, 5.0));
+}
+
+/// What does not change a triangle does not stop the file being read:
+/// capitals, a name in an old encoding, and a normal that is no number.
+#[test]
+fn an_ascii_file_is_read_however_it_is_dressed() {
+    let plain = cube_ascii(2.0);
+    let mut named = b"solid K\xf6rper\n".to_vec();
+    named.extend(plain.split_once('\n').unwrap().1.as_bytes());
+    for bytes in [
+        plain.to_uppercase().into_bytes(),
+        plain
+            .replace("normal 0 0 0", "normal nan nan nan")
+            .into_bytes(),
+        named,
+    ] {
+        let (_, report) = read_stl("dressed", &bytes, Units::Millimetres).unwrap();
+        assert_eq!(report.triangles, 12);
+    }
+}
+
+/// A word that merely begins with `solid` is not the ASCII keyword, and a file
+/// of something else says it is no STL.
 #[test]
 fn only_the_keyword_counts_as_ascii() {
-    assert_eq!(unambiguous(b"solidity\n".to_vec()), b"solidity\n".to_vec());
-    assert_eq!(
-        unambiguous(b"solid\nfacet".to_vec()),
-        b"solid \nfacet".to_vec()
-    );
+    let body = cube_ascii(2.0).replacen("solid", "solidity", 1);
+    assert!(read_stl("solidity", body.as_bytes(), Units::Millimetres).is_err());
+    let err = read_stl("text", b"hello", Units::Millimetres).unwrap_err();
+    assert!(err.to_string().contains("not an STL"), "{err}");
 }
 
 #[test]

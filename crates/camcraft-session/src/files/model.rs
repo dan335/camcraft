@@ -252,7 +252,7 @@ pub fn load_model(
                 source,
             })?;
             content = Some(content_of(&bytes));
-            let (mesh, import) = read_stl(&name, bytes, units)?;
+            let (mesh, import) = read_stl(&name, &bytes, units)?;
             if import.degenerate > 0 {
                 warnings.push(format!(
                     "The model file has {}, with no area.",
