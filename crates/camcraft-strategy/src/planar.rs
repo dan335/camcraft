@@ -887,11 +887,6 @@ impl RingLeads {
     }
 }
 
-/// The lead onto the start of closed `ring` and off its end: a
-/// straight, then a level arc of `lead` tangent to the ring, on its left when
-/// `left`, else its right; and off it the same, mirrored. The largest of the
-/// arc's radius, its half and its quarter whose lead stays in the waste, as
-/// `waste` says; `None` where none does.
 /// How near a ring a point may be and still be beside it: the regions are
 /// the clipping's, out by up to the arc tolerance `arc` round the exact rings.
 fn beside_ring(arc: f64) -> f64 {
@@ -946,6 +941,11 @@ fn fitted_leads(
     (ring, leads)
 }
 
+/// The lead onto the start of closed `ring` and off its end: a
+/// straight, then a level arc of `lead` tangent to the ring, on its left when
+/// `left`, else its right; and off it the same, mirrored. The largest of the
+/// arc's radius, its half and its quarter whose lead stays in the waste, as
+/// `waste` says; `None` where none does.
 fn leads_for(
     ring: &Ring,
     lead: LeadArc,
