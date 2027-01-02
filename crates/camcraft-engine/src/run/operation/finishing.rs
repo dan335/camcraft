@@ -94,7 +94,8 @@ fn steep_band_of(
 }
 
 /// Rings round the walls of `band` ([`steep_walls`]) after `path`, up to
-/// `slope_to`; how many. None without a band.
+/// `slope_to`, conventional where the operation is, else climbing; how many.
+/// None without a band.
 fn with_walls(
     work: &Work<'_>,
     limit: Option<&Region>,
@@ -105,7 +106,12 @@ fn with_walls(
     let Some(band) = band else {
         return Ok(0);
     };
-    let (walls, rings) = steep_walls(work, limit, band, (CutDirection::Climb, slope_to))?;
+    let direction = if work.kept_on_right() == work.clockwise() {
+        CutDirection::Climb
+    } else {
+        CutDirection::Conventional
+    };
+    let (walls, rings) = steep_walls(work, limit, band, (direction, slope_to))?;
     path.append_path(&walls).map_err(in_op(work.name))?;
     Ok(rings)
 }

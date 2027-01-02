@@ -2712,6 +2712,55 @@ fn a_finish_over_the_part_leaves_its_walls_to_rings_round_them() {
     }
 }
 
+/// The rings round the walls a spiral leaves go the way its `direction` asks,
+/// as its turns do, for the way the spindle turns: climbing where it cuts both
+/// ways.
+#[test]
+fn the_rings_round_a_spirals_walls_cut_the_way_it_is_asked() {
+    for (strategy, direction, spindle, clockwise) in [
+        ("spiral", "climb", "clockwise", true),
+        ("spiral", "conventional", "clockwise", false),
+        ("spiral", "conventional", "counter-clockwise", true),
+        ("spiral", "both-ways", "clockwise", true),
+        ("morphed-spiral", "conventional", "clockwise", false),
+    ] {
+        let text = JOB
+            .replace("margin = [1.0, 1.0, 2.0]", "margin = [6.0, 6.0, 2.0]")
+            .replace(
+                "strategy = \"parallel\"",
+                &format!("strategy = \"{strategy}\"\ndirection = \"{direction}\""),
+            )
+            .replace(
+                "diameter = 4.0",
+                &format!("diameter = 4.0\nspindle = \"{spindle}\""),
+            );
+        let mut job: Job = toml::from_str(&text).unwrap();
+        job.setups[0].operations.remove(0);
+        let block = synthetic::cuboid(DVec3::new(-6.0, -6.0, -4.0), DVec3::new(6.0, 6.0, 4.0));
+        let result = run_job(&job, &block).unwrap();
+        // Which way round the block the cuts along its walls go, the ball's
+        // radius out from them, below where it rolls over the top edge.
+        let (mut along, mut from) = ([0.0, 0.0], DVec3::ZERO);
+        for m in result.operations[0].path.moves() {
+            let beside = |p: DVec3| (p.x.abs().max(p.y.abs()) - 8.0).abs() < 0.05 && p.z < 1.5;
+            if m.role == camcraft_toolpath::path::toolpath::MoveRole::Cut
+                && beside(from)
+                && beside(m.to)
+            {
+                let round = from.truncate().perp_dot(m.to.truncate());
+                along[usize::from(round < 0.0)] += from.distance(m.to);
+            }
+            from = m.to;
+        }
+        let asked = along[usize::from(clockwise)];
+        let other = along[usize::from(!clockwise)];
+        assert!(
+            asked > 200.0 && other < 0.01 * asked,
+            "{strategy} {direction}, {spindle}: {along:?}"
+        );
+    }
+}
+
 /// The dome roughed adaptive with its other settings on: levels added
 /// in its shallow areas and on its peak, those cutting too little left out,
 /// links lifted and kept off the material, staying down round what stands

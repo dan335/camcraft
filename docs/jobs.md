@@ -703,9 +703,11 @@ past them goes the way the longer of the two asks
 from above and dropped onto the part
 ([decision 0011](decisions/0011-patterns-dropped-onto-the-part.md)), each with
 the slopes and a stepover that starts as parallel's. Their slopes are
-the range asked for and nothing else, both ends included: a steep stretch is cut
-down the part as a parallel pass is, and broken where it falls further than a cut
-step (CC204). A spiral and radial spokes
+the range asked for and nothing else, both ends included. Ground steeper than a
+plunge, where the range takes it in, is left to level rings round the walls, as
+parallel leaves it, and the rings cut the way `direction` asks, climbing where
+it is both ways or a radial's or parallel's. A pass is broken where it falls
+further than a cut step (CC204). A spiral and radial spokes
 turn about `centre = [x, y]` (the boundary's middle unless given) from
 `inner_radius` to `outer_radius` (0, and all of the boundary); a spiral climbs
 unless `direction = "conventional"` or `"both-ways"`, which a new one is
