@@ -275,6 +275,32 @@ fn what_is_written_decides_the_fingerprint() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// An operation after the last a program writes changes what it writes where
+/// the setup is cut tool by tool, as the order is chosen over every operation;
+/// and where its tool is narrower than every other, as the stock what is
+/// written was laid on is simulated more finely for it.
+#[test]
+fn an_operation_after_the_last_written_counts_where_it_changes_them() {
+    let dir = scratch("after-the-last");
+    let job = job_in(&dir);
+    let first = of(&job, &dir);
+
+    let mut grouped = job.clone();
+    grouped.setups[0].group_by_tool = true;
+    let as_grouped = of(&grouped, &dir);
+    grouped.setups[0].operations[2].tool = job.setups[0].operations[0].tool.clone();
+    assert_ne!(of(&grouped, &dir), as_grouped, "the order chosen over it");
+
+    let mut narrower = job.clone();
+    let mut tool = job.tool_for(&job.setups[0].operations[2]).unwrap().clone();
+    tool.diameter = 0.5;
+    narrower.tools.insert("narrow".into(), tool);
+    assert_eq!(of(&narrower, &dir), first, "named by no operation");
+    narrower.setups[0].operations[2].tool = Some("narrow".into());
+    assert_ne!(of(&narrower, &dir), first, "the stock simulated finer");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The number a tool the programs write has on their machine is in the
 /// fingerprint, wherever it comes from, and nothing else of that machine's
 /// tool table is: another tool in it, one of the job's that the programs do

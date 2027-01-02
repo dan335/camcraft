@@ -47,6 +47,17 @@ fn one_tools_operations_keep_their_order() {
     assert_eq!(order, vec![0, 2, 4, 1, 3]);
 }
 
+/// One listed last can change the order of those before it: here they gain
+/// nothing by being cut tool by tool until it is there.
+#[test]
+fn one_listed_last_can_reorder_those_before_it() {
+    assert_eq!(order(&["a", "b", "a", "a"], &[(1, 3)]), None);
+    assert_eq!(
+        order(&["a", "b", "a", "a", "b"], &[(1, 3)]),
+        Some(vec![0, 2, 1, 4, 3])
+    );
+}
+
 #[test]
 fn grouping_again_changes_nothing() {
     let tools = ["a", "b", "c", "a", "b", "c", "a"];

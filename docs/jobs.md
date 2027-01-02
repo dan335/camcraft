@@ -4180,7 +4180,10 @@ out canonically: its machine's post (a built-in by its name and, above 1, its
 machine (as it is, but for its name, its post, its tool table and its numbers; one
 that says nothing else but its post as no machine) and `files`; its own `wcs`,
 `file` and `operations`; the job's tolerance; the setup with its operations up to the last
-one written (each one before it cuts the stock it cuts), the tools they
+one written (each one before it cuts the stock it cuts), and the diameter of
+the narrowest tool the setup names where that is of an operation after it, as
+the stock is simulated that finely; with *Group by tool* all its operations, as
+the order is chosen over them all; the tools they
 name, each its programs write under its number on the machine
 ([Tool numbers on each machine](#tool-numbers-on-each-machine)), the layouts
 it holds, whole, their parts where they stand and their stocks, and each

@@ -74,6 +74,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
+use camcraft_engine::run::narrowest_tool;
 use camcraft_job::{
     Files, Job, Layout, Machine, ModelDef, Operation, PostedOperation, Program, ProgramOf, Setup,
     ToolSpec,
@@ -97,8 +98,15 @@ struct Decides<'a> {
     file: &'a str,
     operations: Option<&'a [String]>,
     tolerance: f64,
-    /// The setup whole, but for its operations after the last written: its
-    /// fixtures with it, which it writes only where it has some.
+    /// How wide the narrowest tool the whole setup names is, where that is
+    /// one of an operation after the last written alone: how finely the stock
+    /// is simulated goes by it ([`narrowest_tool`]), and what reads the stock
+    /// is laid by that.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    narrowest: Option<f64>,
+    /// The setup whole, but for its operations after the last written, which
+    /// it has too where they are cut tool by tool: its fixtures with it, which
+    /// it writes only where it has some.
     setup: Setup,
     tools: BTreeMap<&'a str, Tool>,
     /// The layouts it holds, whole.
@@ -222,9 +230,19 @@ pub fn fingerprint_with(
     };
     let mut setup = setup.clone();
     // Its operations up to the last one written: each one before it cuts the
-    // material it cuts, and none after it changes what it writes.
-    let last = entry.taken(&setup).last().map_or(0, |&i| i + 1);
-    setup.operations.truncate(last);
+    // material it cuts. One after it changes what is written in two ways:
+    // cut tool by tool, the order is chosen over all of them (decision 0122);
+    // and its tool may be the narrowest.
+    let mut narrowest = None;
+    if !setup.group_by_tool {
+        let whole = narrowest_tool(job, &setup);
+        let last = entry.taken(&setup).last().map_or(0, |&i| i + 1);
+        setup.operations.truncate(last);
+        if narrowest_tool(job, &setup) != whole {
+            narrowest = whole;
+        }
+    }
+    let read = setup.operations.len();
     // Whether it is held down from below is read only by the checks
     // (CC121): it decides nothing written.
     setup.held_from_below = false;
@@ -256,7 +274,7 @@ pub fn fingerprint_with(
         })
         .collect::<Result<_, SessionError>>()?;
     let located = match job.pin_holes_of(index) {
-        Some((op, l)) if op < last => match job.setups.get(l) {
+        Some((op, l)) if op < read => match job.setups.get(l) {
             Some(later) => {
                 let (tools, layouts, models) =
                     what_it_uses(job, (l, later), None, job_dir, contents)?;
@@ -297,6 +315,7 @@ pub fn fingerprint_with(
         file: &file,
         operations: entry.operations.as_deref(),
         tolerance: job.tolerance,
+        narrowest,
         setup,
         tools,
         layouts,
