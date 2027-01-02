@@ -21,6 +21,7 @@ mod parts;
 mod post;
 mod prompts;
 mod resume;
+mod saving;
 mod shown;
 #[cfg(all(test, feature = "ui-snapshots"))]
 mod snapshot;
@@ -44,6 +45,9 @@ mod tests_machines;
 #[cfg(all(test, feature = "ui-snapshots"))]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests_posting;
+#[cfg(all(test, feature = "ui-snapshots"))]
+#[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+mod tests_saving;
 #[cfg(all(test, feature = "ui-snapshots"))]
 #[allow(
     clippy::unwrap_used,
@@ -201,6 +205,11 @@ pub struct App {
     prompt: Option<Prompt>,
     /// Close this job once it has been saved.
     close_after_save: Option<DocId>,
+    /// The saves that failed, each said in turn ([`Prompt::NotSaved`]).
+    not_saved: std::collections::VecDeque<saving::NotSaved>,
+    /// The app is closing, what was unsaved saved or let go of: nothing is
+    /// asked any more.
+    quitting: bool,
     /// What happened outside any job.
     log: Vec<(Level, String)>,
     /// The job that could not be opened last, and why: one at a time, until
@@ -278,6 +287,8 @@ impl App {
             recent,
             prompt: None,
             close_after_save: None,
+            not_saved: std::collections::VecDeque::new(),
+            quitting: false,
             log: said,
             opening: None,
             post_plans: std::collections::VecDeque::new(),
@@ -368,13 +379,7 @@ impl App {
     /// thread. A failure said of the last attempt goes: this one replaces it.
     pub fn open_job(&mut self, ctx: &egui::Context, path: PathBuf) {
         self.opening = None;
-        let wanted = camcraft_session::files::fs::named(&path);
-        let same = |p: &Path| camcraft_session::files::fs::named(p) == wanted;
-        if let Some(i) = self
-            .docs
-            .iter()
-            .position(|d| d.path.as_deref().is_some_and(same))
-        {
+        if let Some(i) = self.tab_of(&path) {
             self.active = i;
             return;
         }
@@ -382,40 +387,19 @@ impl App {
             .start(ctx, next_key(), Task::Open, Request::Open { path });
     }
 
+    /// Which tab has the job file `path` open, by its name alone.
+    fn tab_of(&self, path: &Path) -> Option<usize> {
+        use camcraft_session::files::fs::named;
+        let wanted = named(path);
+        self.docs
+            .iter()
+            .position(|d| d.path.as_deref().is_some_and(|p| named(p) == wanted))
+    }
+
     /// Put job `path` first among the jobs opened lately, once
     /// ([`start::remember`]).
     fn remember(&mut self, path: &Path) {
         start::remember(&mut self.recent, path);
-    }
-
-    /// Save job `id` to `path`, or where it was when `path` is `None`, asking where
-    /// if it has never been saved.
-    fn save_job(&mut self, id: DocId, path: Option<PathBuf>) {
-        let Some(doc) = self.find(id) else {
-            return;
-        };
-        let Some(path) = path.or_else(|| doc.path.clone()) else {
-            self.save_as(id);
-            return;
-        };
-        match doc.save_to(&path) {
-            Ok(()) => {
-                let saved = doc.path.clone().unwrap_or(path);
-                doc.note(Level::Info, format!("saved {}", saved.display()));
-                self.remember(&saved);
-                if self.close_after_save == Some(id) {
-                    self.close_after_save = None;
-                    self.remove(id);
-                }
-            }
-            Err(e) => doc.note(Level::Error, explain(&e)),
-        }
-    }
-
-    /// Ask where to save job `id`: the dialog starts at its own file, or with
-    /// its title in the folder jobs were last in ([`dialog_about`]).
-    fn save_as(&mut self, id: DocId) {
-        self.dialog.open(FileRequest::SaveJob(id));
     }
 
     /// Close job `id`, asking first if it has unsaved changes.
@@ -609,6 +593,12 @@ impl App {
                 Ok(file) => {
                     if self.opening.as_ref().is_some_and(|f| f.is_of(&path)) {
                         self.opening = None;
+                    }
+                    // Asked for again before it was read, or saved there
+                    // meanwhile: one job is open in one tab.
+                    if let Some(i) = self.tab_of(&path) {
+                        self.active = i;
+                        return;
                     }
                     let name = path.display().to_string();
                     let (saved_by, read_from_older) =
@@ -838,11 +828,14 @@ impl App {
                 .values()
                 .chain(doc.parts.values())
                 .any(|s| matches!(s, ModelSlot::Loading(_)));
-            if settled && !doc.asked_missing && !doc.missing_models().is_empty() {
+            // Asked once no other question is.
+            if settled
+                && self.prompt.is_none()
+                && !doc.asked_missing
+                && !doc.missing_models().is_empty()
+            {
                 doc.asked_missing = true;
-                if self.prompt.is_none() {
-                    self.prompt = Some(Prompt::Missing(doc.id));
-                }
+                self.prompt = Some(Prompt::Missing(doc.id));
             }
         }
     }
@@ -1307,8 +1300,16 @@ impl App {
         self.log.extend(said);
     }
 
-    /// Show model `name` of job `id` in the system's file manager, and say so
-    /// on the job if that could not be done.
+    /// Something asked for of job `id` could not be done, `text`: put in its
+    /// log, or the app's where it is of no job, and the Log opened to show it.
+    fn failed(&mut self, id: Option<DocId>, text: String) {
+        match id.and_then(|id| self.find(id)) {
+            Some(doc) => doc.note(Level::Error, text),
+            None => self.log.push((Level::Error, text)),
+        }
+        self.log_open = true;
+    }
+
     /// Show job `id`'s file in its folder, in the system's file manager.
     fn show_job_file(&mut self, id: DocId) {
         let Some(doc) = self.find(id) else {
@@ -1318,14 +1319,14 @@ impl App {
             return;
         };
         if let Err(e) = camcraft_ui::file_manager::show(&path) {
-            doc.note(
-                Level::Error,
-                format!("the job's file could not be shown in its folder: {e}"),
-            );
+            let text = format!("the job's file could not be shown in its folder: {e}");
+            self.failed(Some(id), text);
         }
     }
 
-    fn show_model(&mut self, id: u64, name: &str) {
+    /// Show model `name` of job `id` in its folder, in the system's file
+    /// manager.
+    fn show_model(&mut self, id: DocId, name: &str) {
         let Some(doc) = self.find(id) else {
             return;
         };
@@ -1334,10 +1335,8 @@ impl App {
         };
         let file = camcraft_session::files::fs::resolve(&doc.dir(), &model.path);
         if let Err(e) = camcraft_ui::file_manager::show(&file) {
-            doc.note(
-                Level::Error,
-                format!("'{name}' could not be shown in its folder: {e}"),
-            );
+            let text = format!("'{name}' could not be shown in its folder: {e}");
+            self.failed(Some(id), text);
         }
     }
 
@@ -1348,10 +1347,7 @@ impl App {
             self.tools.report_error(why);
             return;
         }
-        match request.doc().and_then(|id| self.find(id)) {
-            Some(doc) => doc.note(Level::Error, why),
-            None => self.log.push((Level::Error, why)),
-        }
+        self.failed(request.doc(), why);
     }
 
     fn tool_picker(&mut self, ctx: &egui::Context) {
@@ -1771,9 +1767,12 @@ impl App {
         // Whatever the keyboard has, ringed alike: a field, a button, a box.
         camcraft_ui::field::paint_focus_ring(ctx);
 
-        if ctx.input(|i| i.viewport().close_requested()) && self.docs.iter().any(Document::dirty) {
-            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            self.prompt = Some(Prompt::Quit);
+        if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
+            self.save_libraries();
+            if self.unsaved() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.prompt = Some(Prompt::Quit);
+            }
         }
 
         // Keep the spinners turning while work runs; its reply wakes us anyway.

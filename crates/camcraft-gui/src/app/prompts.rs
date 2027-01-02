@@ -2,9 +2,9 @@
 //! models that are missing, post programs although something stands in the
 //! way, save a job over a file the file dialog did not ask about, and add a
 //! STEP file of several parts as one model or a model for each (`parts`), and
-//! a job that could not be opened while others are open (`opening`). Each is
-//! the design system's Dialog: a title, what it is about, and the answers on
-//! the right, the one that cannot be undone in red.
+//! a job that could not be opened while others are open (`opening`), or not
+//! saved (`saving`). Each is the design system's Dialog: a title, what it is
+//! about, and the answers on the right, the one that cannot be undone in red.
 
 use std::path::Path;
 
@@ -26,8 +26,10 @@ pub(super) type Answer = Box<dyn FnOnce(&mut App)>;
 pub(super) enum Prompt {
     /// Close job `doc`, which has unsaved changes?
     Close(DocId),
-    /// Quit, with unsaved changes in some jobs?
+    /// Quit, with unsaved changes in some jobs or a library?
     Quit,
+    /// A job could not be saved: see `not_saved`.
+    NotSaved,
     /// Job `doc` names models that are not where it says.
     Missing(DocId),
     /// Post the program rendered? Something stands in the way: see
@@ -60,7 +62,9 @@ impl App {
     /// another question waited are asked about once it is answered.
     pub(super) fn prompts(&mut self, ctx: &egui::Context) {
         if self.prompt.is_none() {
-            if self.post_asked().is_some() {
+            if self.save_failed().is_some() {
+                self.prompt = Some(Prompt::NotSaved);
+            } else if self.post_asked().is_some() {
                 self.prompt = Some(Prompt::Post);
             } else if self.replace.is_some() {
                 self.prompt = Some(Prompt::Replace);
@@ -82,6 +86,7 @@ impl App {
             match &prompt {
                 Prompt::Close(id) => self.close_prompt(ui, *id, &mut then, &mut done),
                 Prompt::Quit => self.quit_prompt(ui, &mut then, &mut done),
+                Prompt::NotSaved => self.not_saved_prompt(ui, &mut then, &mut done),
                 Prompt::Missing(id) => self.missing_prompt(ui, *id, &mut then, &mut done),
                 Prompt::Post => self.post_prompt(ui, ctx, &mut then, &mut done),
                 Prompt::Replace => self.replace_prompt(ui, &mut then, &mut done),
@@ -95,9 +100,11 @@ impl App {
         if let Some(f) = then {
             self.prompt = None;
             f(self);
-            if prompt == Prompt::Quit && self.docs.is_empty() {
+            if self.quitting {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
+            // What answering asks next is drawn by the next frame.
+            ctx.request_repaint();
         } else if done || modal.should_close() {
             self.prompt = None;
             match prompt {
@@ -105,6 +112,9 @@ impl App {
                 Prompt::Replace => self.replace = None,
                 Prompt::Parts => self.parts_cancelled(),
                 Prompt::Opening => self.opening = None,
+                Prompt::NotSaved => {
+                    self.not_saved.pop_front();
+                }
                 Prompt::Resume => self.resume_plan = None,
                 Prompt::Close(_)
                 | Prompt::Quit
@@ -300,53 +310,6 @@ impl App {
                 }
                 if answer(ui, Variant::Danger, "Don't save").clicked() {
                     *then = Some(Box::new(move |app: &mut Self| app.remove(id)));
-                }
-                if answer(ui, Variant::Ghost, "Cancel").clicked() {
-                    *done = true;
-                }
-            },
-        );
-    }
-
-    /// Quit with unsaved changes: save them all first, or not.
-    fn quit_prompt(&self, ui: &mut egui::Ui, then: &mut Option<Answer>, done: &mut bool) {
-        let unsaved: Vec<&Document> = self.docs.iter().filter(|d| d.dirty()).collect();
-        let all_have_a_place = unsaved.iter().all(|d| d.path.is_some());
-        widgets::dialog(
-            ui,
-            "Quit with unsaved changes?",
-            |ui| {
-                for d in &unsaved {
-                    ui.label(format!("• {}", d.title()));
-                }
-            },
-            |ui| {
-                let save = ui
-                    .add_enabled_ui(all_have_a_place, |ui| {
-                        answer(ui, Variant::Primary, "Save all and quit")
-                    })
-                    .inner
-                    .on_disabled_hover_text(
-                        "a new job needs a place first, so save it with Save As",
-                    );
-                if save.clicked() {
-                    *then = Some(Box::new(|app: &mut Self| {
-                        let ids: Vec<DocId> = app
-                            .docs
-                            .iter()
-                            .filter(|d| d.dirty())
-                            .map(|d| d.id)
-                            .collect();
-                        for id in ids {
-                            app.save_job(id, None);
-                        }
-                        if app.docs.iter().all(|d| !d.dirty()) {
-                            app.docs.clear();
-                        }
-                    }));
-                }
-                if answer(ui, Variant::Danger, "Quit without saving").clicked() {
-                    *then = Some(Box::new(|app: &mut Self| app.docs.clear()));
                 }
                 if answer(ui, Variant::Ghost, "Cancel").clicked() {
                     *done = true;

@@ -83,8 +83,8 @@ impl App {
                 }
             }
             Err(e) => {
-                if let Some(doc) = self.find(id) {
-                    doc.note(Level::Error, format!("not resumed: {e}"));
+                if self.find(id).is_some() {
+                    self.failed(Some(id), format!("not resumed: {e}"));
                 }
             }
         }
@@ -132,7 +132,7 @@ impl App {
                     ),
                 );
             }
-            Err(e) => doc.note(Level::Error, format!("not written: {e}")),
+            Err(e) => self.failed(Some(id), format!("not written: {e}")),
         }
     }
 

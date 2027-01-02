@@ -108,6 +108,12 @@ impl ToolManager {
         self.library.dirty()
     }
 
+    /// Why what is unsaved is not saved, where anything is.
+    pub fn unsaved(&self) -> Option<&str> {
+        self.dirty()
+            .then(|| self.library_unsaved.as_deref().unwrap_or("not saved"))
+    }
+
     /// Where the library's file is, where there is somewhere to keep it.
     pub fn path(&self) -> Option<&Path> {
         self.file.as_ref().map(Kept::path)
