@@ -526,6 +526,54 @@ fn floors_that_touch_are_each_cut_to_their_own() {
     assert_eq!(unpicked.len(), 2, "{unpicked:?}");
 }
 
+/// Each floor's corners at its height, as they are picked, and the floors
+/// joined seen from above.
+fn picked_floors(faces: &[(Region, f64)]) -> (Region, Vec<DVec3>) {
+    let shape = Region::union_all(&faces.iter().map(|f| f.0.clone()).collect::<Vec<_>>()).unwrap();
+    let picked = faces
+        .iter()
+        .flat_map(|(r, z)| {
+            let rings = r.rings().iter();
+            rings.flat_map(|c| c.points().iter().map(|p| p.extend(*z)))
+        })
+        .collect();
+    (shape, picked)
+}
+
+/// Floors that meet only at a corner are pockets apart: each goes to its own
+/// height, the corner it shares with the other no pick of its own.
+#[test]
+fn floors_that_meet_at_a_corner_are_each_cut_to_their_own() {
+    let faces = [
+        (Region::rectangle(DVec2::ZERO, DVec2::splat(20.0)), -4.0),
+        (
+            Region::rectangle(DVec2::splat(20.0), DVec2::splat(40.0)),
+            -7.0,
+        ),
+    ];
+    let (shape, picked) = picked_floors(&faces);
+    let part = Region::rectangle(DVec2::splat(-10.0), DVec2::splat(50.0));
+    let floors = Floors {
+        faces: &faces,
+        part: &part,
+    };
+    let open = |r: &Region| Ok(r.clone());
+    // From as high as the highest pick of each down to the lowest.
+    let levels = |picks: Option<Picks>| picks.map_or((0.0, -1.0), |p| (p.highest + 1.0, p.lowest));
+    let found = floor_areas((&shape, &open), &[], -3.0, 0.01, &picked, floors, &levels).unwrap();
+    assert_eq!(found.len(), 2);
+    for (own, (x, top, bottom)) in [(10.0, -3.0, -4.0), (30.0, -6.0, -7.0)]
+        .into_iter()
+        .enumerate()
+    {
+        let area = found
+            .iter()
+            .find(|a| a.region.contains(DVec2::splat(x)))
+            .unwrap();
+        assert_eq!((area.top, area.bottom), (top, bottom), "floor {own}");
+    }
+}
+
 /// A part inside another part's hole is cut out before that hole frees it.
 #[test]
 fn a_part_inside_a_hole_is_cut_first() {

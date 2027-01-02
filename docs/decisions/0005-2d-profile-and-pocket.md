@@ -123,3 +123,7 @@ area goes to the lowest pick as before. 2D adaptive does the same, and so
 keeps apart two pockets at different depths that open to one side and join
 outside the part. A profile, which cuts only along the outline, still goes to
 the lowest.
+
+Floors that meet only at a corner are pockets apart. The corner they share is
+a pick of both, so the higher was cut to the lower; now a pick on a floor that
+only touches an area has no say in how deep the area goes.

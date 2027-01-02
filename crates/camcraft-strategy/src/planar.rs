@@ -292,36 +292,47 @@ pub struct Floors<'a> {
 }
 
 impl Floors<'_> {
-    /// The highest of the floors `piece` of a pocket is made of, and what of
-    /// it lies lower; `None` where it is at one height, where `bottom` puts
-    /// them all at one, and where the floors are not all there is of it, so
-    /// that how deep the rest goes is not known.
-    fn stepped(
-        &self,
-        piece: &Region,
-        arc: f64,
-        bottom: impl Fn(f64) -> f64,
-    ) -> Result<Option<(f64, Vec<Region>)>, StrategyError> {
+    /// What of `piece` of a pocket's boundary each floor is, by its index:
+    /// those that are some of it, not those that only touch it.
+    fn over(&self, piece: &Region) -> Result<Vec<(usize, Region)>, StrategyError> {
         let bounds = piece.bounds();
-        let mut own: Vec<(Region, f64)> = Vec::new();
-        for (face, z) in self.faces {
+        let mut own = Vec::new();
+        for (i, (face, _)) in self.faces.iter().enumerate() {
             if overlapping(bounds, face.bounds()) {
                 let here = face.intersection(piece)?;
                 if here.area() > 1e-9 {
-                    own.push((here, *z));
+                    own.push((i, here));
                 }
             }
         }
+        Ok(own)
+    }
+
+    /// The highest of the floors `piece` of a pocket is made of, `own`, and
+    /// what of it lies lower; `None` where it is at one height, where `bottom`
+    /// puts them all at one, and where the floors are not all there is of it,
+    /// so that how deep the rest goes is not known.
+    fn stepped(
+        &self,
+        piece: &Region,
+        own: &[(usize, Region)],
+        arc: f64,
+        bottom: impl Fn(f64) -> f64,
+    ) -> Result<Option<(f64, Vec<Region>)>, StrategyError> {
+        let own: Vec<(&Region, f64)> = own
+            .iter()
+            .filter_map(|(i, r)| Some((r, self.faces.get(*i)?.1)))
+            .collect();
         let highest = own.iter().map(|f| f.1).fold(f64::MIN, f64::max);
         let lower: Vec<Region> = own
             .iter()
             .filter(|(_, z)| bottom(highest) - bottom(*z) > 2.0 * arc)
-            .map(|(r, _)| r.clone())
+            .map(|(r, _)| (*r).clone())
             .collect();
         if lower.is_empty() {
             return Ok(None);
         }
-        let floors: Vec<Region> = own.into_iter().map(|(r, _)| r).collect();
+        let floors: Vec<Region> = own.iter().map(|(r, _)| (*r).clone()).collect();
         let bare = piece
             .intersection(self.part)?
             .difference(&Region::union_all(&floors)?)?;
@@ -336,8 +347,9 @@ pub type Opening<'a> = dyn Fn(&Region) -> Result<Region, RegionError> + 'a;
 /// [`areas`] of a pocket, `floors` its picked ones: where floors at different
 /// heights touch, the piece of the boundary they make is cut as far as the
 /// highest of them, and what lies lower is the boundary of areas of its own,
-/// each [`under`](Area::under) the one it goes on down from. `open` is what a
-/// boundary is once its open sides are opened.
+/// each [`under`](Area::under) the one it goes on down from. A floor that only
+/// touches a piece, as at a corner, has no say in how deep the piece goes.
+/// `open` is what a boundary is once its open sides are opened.
 pub fn floor_areas(
     (shape, open): (&Region, &Opening<'_>),
     circles: &[(DVec2, f64)],
@@ -350,19 +362,46 @@ pub fn floor_areas(
     let mut found: Vec<Area> = Vec::new();
     let mut shape = open(shape)?;
     let mut above = 0..0;
+    let mut first = true;
+    let grown: Vec<(Region, f64)> = floors
+        .faces
+        .iter()
+        .map(|(face, z)| (face.offset(arc.max(1e-3), arc), *z))
+        .collect();
     // Bounded: each time round, the highest floor of every stepped piece is
     // done with.
     loop {
         let mut lower = Vec::new();
         let mut pieces = Vec::new();
-        for (piece, picks) in picked_pieces(&shape, arc, picked) {
+        for piece in shape.pieces() {
+            let own = floors.over(&piece)?;
+            // On a floor that only touches the piece.
+            let strays = |p: DVec3| {
+                grown.iter().enumerate().any(|(i, (face, z))| {
+                    (p.z - z).abs() <= 2e-6
+                        && own.iter().all(|(k, _)| *k != i)
+                        && face.contains(p.truncate())
+                })
+            };
+            let near = picks_near(&piece, arc, picked);
+            let theirs = Picks::of(near.iter().filter(|p| !strays(**p)).map(|p| p.z));
+            // What lies under an area is cut from where that ends, so its top
+            // is as high as any pick beside it.
+            let picks = theirs.map(|p| Picks {
+                lowest: p.lowest,
+                highest: if first {
+                    p.highest
+                } else {
+                    near.iter().map(|q| q.z).fold(p.highest, f64::max)
+                },
+            });
             let to = |z: f64| {
                 picks.map(|p| Picks {
                     lowest: z,
                     highest: p.highest,
                 })
             };
-            let stepped = floors.stepped(&piece, arc, |z| levels(to(z)).1)?;
+            let stepped = floors.stepped(&piece, &own, arc, |z| levels(to(z)).1)?;
             let picks = match stepped {
                 Some((highest, rest)) => {
                     lower.extend(rest);
@@ -388,6 +427,7 @@ pub fn floor_areas(
             return Ok(found);
         }
         above = from..found.len();
+        first = false;
         shape = open(&Region::union_all(&lower)?)?;
     }
 }
@@ -459,15 +499,19 @@ pub fn picked_pieces(shape: &Region, arc: f64, picked: &[DVec3]) -> Vec<(Region,
         .pieces()
         .into_iter()
         .map(|s| {
-            let near = s.offset(arc.max(1e-3), arc);
-            let picks = Picks::of(
-                picked
-                    .iter()
-                    .filter(|p| near.contains(p.truncate()))
-                    .map(|p| p.z),
-            );
+            let picks = Picks::of(picks_near(&s, arc, picked).iter().map(|p| p.z));
             (s, picks)
         })
+        .collect()
+}
+
+/// The `picked` points in `piece` of a boundary, or on its edge.
+fn picks_near(piece: &Region, arc: f64, picked: &[DVec3]) -> Vec<DVec3> {
+    let near = piece.offset(arc.max(1e-3), arc);
+    picked
+        .iter()
+        .filter(|p| near.contains(p.truncate()))
+        .copied()
         .collect()
 }
 
