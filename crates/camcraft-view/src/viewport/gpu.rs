@@ -14,7 +14,7 @@ use super::lines::{
     shade_colors,
 };
 use super::stock_gpu::{self, StockGpu};
-use super::upload::{HighlightGpu, Uploaded, Vertex};
+use super::upload::{Uploaded, Vertex};
 use super::{FrameInput, v3};
 use crate::part_ao::PartAo;
 use camcraft_ui::plane::PlaneKind;
@@ -545,7 +545,7 @@ impl Gpu {
             Some(s) => lines_shown(&s.ends, view.shown),
             None => u32::try_from(view.shown).unwrap_or(u32::MAX),
         };
-        self.write_uniforms(rs, input, shown);
+        self.write_uniforms(rs, input);
         let targets = self.targets.as_ref()?;
 
         let mut encoder = rs
@@ -563,15 +563,13 @@ impl Gpu {
             let mut pass = targets.pass(&mut encoder, "camcraft viewport part", Some(bg));
             pass.set_bind_group(0, &self.frame_group, &[]);
             pass.set_pipeline(&self.part_pipeline);
-            if let Some((_, buffer, n)) = part {
+            if let Some((_, faces)) = part {
                 pass.set_bind_group(1, &self.part_object.bind_group, &[]);
-                pass.set_vertex_buffer(0, buffer.slice(..));
-                pass.draw(0..*n, 0..1);
+                faces.draw_triangles(&mut pass, &faces.all());
             }
             if let Some(f) = fixtures {
                 pass.set_bind_group(1, &self.fixture_object.bind_group, &[]);
-                pass.set_vertex_buffer(0, f.buffer.slice(..));
-                pass.draw(0..f.count, 0..1);
+                f.faces.draw_triangles(&mut pass, &f.faces.all());
             }
         }
         if part.is_some() {
@@ -594,8 +592,7 @@ impl Gpu {
             {
                 pass.set_pipeline(&self.highlight_pipeline);
                 pass.set_bind_group(1, &self.fixture_lit_object.bind_group, &[]);
-                pass.set_vertex_buffer(0, f.buffer.slice(..));
-                pass.draw(range.clone(), 0..1);
+                f.faces.draw_triangles(&mut pass, range);
             }
         }
         rs.queue.submit([encoder.finish()]);
@@ -606,12 +603,12 @@ impl Gpu {
     /// masks of what is shown, what the moves are coloured by, the eye, and
     /// where the cutter is; and the colours, when the palette has changed.
     /// The rest was written when they were made.
-    fn write_uniforms(&mut self, rs: &RenderState, input: &FrameInput, shown: u32) {
+    fn write_uniforms(&mut self, rs: &RenderState, input: &FrameInput) {
         let view = input.view;
         let frame = FrameUniforms {
             view_proj: input.view_proj.to_cols_array_2d(),
             viewport: [input.pixels[0], input.pixels[1], input.line_width, 2e-4],
-            masks: [kinds_shown(&view), view.ops, shown, only_op(&view)],
+            masks: [kinds_shown(&view), view.ops, 0, only_op(&view)],
             eye: input.eye.extend(1.0).to_array(),
             sight: match input.sight {
                 Some((forward, length)) => forward.extend(length).to_array(),
@@ -649,18 +646,13 @@ impl Gpu {
         if part {
             // What could be picked in, faintly, and fainter still where the
             // part hides it: it may lie inside the part, and must still show.
-            if let Some(HighlightGpu {
-                faces: Some((buffer, n)),
-                ..
-            }) = &self.up.ghost
-            {
-                pass.set_vertex_buffer(0, buffer.slice(..));
+            if let Some(ghost) = &self.up.ghost {
                 pass.set_pipeline(&self.cutter_hidden_pipeline);
                 pass.set_bind_group(1, &self.ghost_hidden_object.bind_group, &[]);
-                pass.draw(0..*n, 0..1);
+                ghost.faces.draw_triangles(pass, &ghost.faces.all());
                 pass.set_pipeline(&self.cutter_pipeline);
                 pass.set_bind_group(1, &self.ghost_object.bind_group, &[]);
-                pass.draw(0..*n, 0..1);
+                ghost.faces.draw_triangles(pass, &ghost.faces.all());
             }
 
             // The faces an operation machines and avoids, tinted; picked
@@ -671,25 +663,17 @@ impl Gpu {
                     (&tint.machined, &self.machined_object),
                     (&tint.avoided, &self.avoided_object),
                 ] {
-                    if let Some((buffer, n)) = faces {
-                        pass.set_bind_group(1, &object.bind_group, &[]);
-                        pass.set_vertex_buffer(0, buffer.slice(..));
-                        pass.draw(0..*n, 0..1);
-                    }
+                    pass.set_bind_group(1, &object.bind_group, &[]);
+                    faces.draw_triangles(pass, &faces.all());
                 }
             }
             for (up, object) in [
                 (&self.up.selection, &self.selection_object),
                 (&self.up.hover, &self.hover_object),
             ] {
-                if let Some(HighlightGpu {
-                    faces: Some((buffer, n)),
-                    ..
-                }) = up
-                {
+                if let Some(up) = up {
                     pass.set_bind_group(1, &object.bind_group, &[]);
-                    pass.set_vertex_buffer(0, buffer.slice(..));
-                    pass.draw(0..*n, 0..1);
+                    up.faces.draw_triangles(pass, &up.faces.all());
                 }
             }
         }
@@ -710,14 +694,13 @@ impl Gpu {
                 (&self.plane_pipeline, false),
             ] {
                 pass.set_pipeline(pipeline);
-                for (kind, buffer) in &planes.fills {
+                for (kind, fill) in &planes.fills {
                     let Some((seen, behind)) = self.plane_objects.get(kind.index()) else {
                         continue;
                     };
                     let object = if hidden { behind } else { seen };
                     pass.set_bind_group(1, &object.bind_group, &[]);
-                    pass.set_vertex_buffer(0, buffer.slice(..));
-                    pass.draw(0..6, 0..1);
+                    fill.draw_triangles(pass, &fill.all());
                 }
             }
         }
@@ -731,64 +714,46 @@ impl Gpu {
             b: HIDDEN_LINE,
             a: HIDDEN_LINE,
         });
-        for up in [&self.up.selection, &self.up.hover] {
-            if let Some(HighlightGpu {
-                lines: Some((buffer, n)),
-                ..
-            }) = up
-            {
-                pass.set_vertex_buffer(0, buffer.slice(..));
-                pass.draw(0..6, 0..*n);
-            }
+        for up in [&self.up.selection, &self.up.hover].into_iter().flatten() {
+            up.lines.draw_lines(pass, &up.lines.all());
         }
         // The work zero's mark likewise: at a corner of the stock, the
         // material and the part are often in front of it.
-        if let Some((_, buffer, _, zero)) = &self.up.outline
-            && !zero.is_empty()
-        {
-            pass.set_vertex_buffer(0, buffer.slice(..));
-            pass.draw(0..6, zero.clone());
+        if let Some((_, lines, zero)) = &self.up.outline {
+            lines.draw_lines(pass, zero);
         }
 
         pass.set_pipeline(&self.line_pipeline);
-        if let Some((buffer, n)) = self.up.scene.as_ref().and_then(|s| s.moves.as_ref()) {
-            pass.set_vertex_buffer(0, buffer.slice(..));
-            pass.draw(0..6, 0..(*n).min(shown));
+        if let Some(scene) = &self.up.scene {
+            // Up to the playhead.
+            scene.moves.draw_lines(pass, &(0..shown));
         }
-        if let Some((_, buffer, n, _)) = &self.up.outline {
-            pass.set_vertex_buffer(0, buffer.slice(..));
-            pass.draw(0..6, 0..*n);
+        if let Some((_, lines, _)) = &self.up.outline {
+            lines.draw_lines(pass, &lines.all());
         }
         if let Some(planes) = &self.up.planes {
-            let (buffer, n) = &planes.lines;
-            pass.set_vertex_buffer(0, buffer.slice(..));
-            pass.draw(0..6, 0..*n);
+            planes.lines.draw_lines(pass, &planes.lines.all());
         }
         for up in [
             &self.up.preview,
             &self.up.ghost,
             &self.up.selection,
             &self.up.hover,
-        ] {
-            if let Some(HighlightGpu {
-                lines: Some((buffer, n)),
-                ..
-            }) = up
-            {
-                pass.set_vertex_buffer(0, buffer.slice(..));
-                pass.draw(0..6, 0..*n);
-            }
+        ]
+        .into_iter()
+        .flatten()
+        {
+            up.lines.draw_lines(pass, &up.lines.all());
         }
 
         // Only where it is in sight: the material and the part hide it as they
         // would the real tool.
         if let Some((op, _)) = view.cutter
-            && let Some(Some((buffer, n))) = self.up.scene.as_ref().and_then(|s| s.cutters.get(op))
+            && let Some(cutter) = self.up.scene.as_ref().and_then(|s| s.cutters.get(op))
         {
-            pass.set_vertex_buffer(0, buffer.slice(..));
             pass.set_pipeline(&self.cutter_pipeline);
             pass.set_bind_group(1, &self.cutter_object.bind_group, &[]);
-            pass.draw(0..*n, 0..1);
+            cutter.draw_triangles(pass, &cutter.all());
         }
     }
 }

@@ -11,7 +11,7 @@ struct LineOut {
 };
 
 @vertex
-fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32, l: LineIn) -> LineOut {
+fn vs(@builtin(vertex_index) vi: u32, l: LineIn) -> LineOut {
     var out: LineOut;
     out.color = vec4<f32>(0.0);
     let kind_on = ((f.masks.x >> l.kind) & 1u) == 1u;
@@ -20,7 +20,6 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32, l: LineI
     // operations past its 32 always.
     let by_mask = l.op >= 32u || ((f.masks.y >> l.op) & 1u) == 1u;
     let op_on = select(by_mask, l.op + 1u == f.masks.w, f.masks.w != 0u);
-    let reached = ii < f.masks.z;
     // A line on a face of the block, as the grain on its underside, seen from
     // an eye: drawn a thousandth of the way to the eye, which is where it is on
     // the screen and just in front of the face it lies on. The pull below is
@@ -33,12 +32,20 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32, l: LineI
         a = mix(a, f.eye.xyz, 1e-3);
         b = mix(b, f.eye.xyz, 1e-3);
     }
-    let ca = f.view_proj * vec4<f32>(a, 1.0);
-    let cb = f.view_proj * vec4<f32>(b, 1.0);
-    // Hidden, past the playhead, or crossing the eye: put it outside the clip volume.
-    if (!kind_on || (is_move && (!op_on || !reached)) || ca.w <= 1e-6 || cb.w <= 1e-6) {
+    var ca = f.view_proj * vec4<f32>(a, 1.0);
+    var cb = f.view_proj * vec4<f32>(b, 1.0);
+    // Hidden, or nearer than anything is drawn: put it outside the clip volume.
+    if (!kind_on || (is_move && !op_on) || (ca.z < 0.0 && cb.z < 0.0)) {
         out.clip = vec4<f32>(2.0, 2.0, 2.0, 1.0);
         return out;
+    }
+
+    // A line that passes the eye is drawn from where it is first in front of
+    // it: behind, a point has no place on the screen to draw it towards.
+    if (ca.z < 0.0) {
+        ca = mix(ca, cb, ca.z / (ca.z - cb.z));
+    } else if (cb.z < 0.0) {
+        cb = mix(cb, ca, cb.z / (cb.z - ca.z));
     }
 
     let half = f.viewport.xy * 0.5;

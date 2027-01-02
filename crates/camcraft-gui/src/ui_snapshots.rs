@@ -250,6 +250,63 @@ fn top_line() {
     shoot(&mut h, "top_line_narrow_settings");
 }
 
+/// A mesh of 3,920,000 triangles, as a part sheeted many times over makes:
+/// more than one buffer of a graphics card's may hold (256 MiB, 3,728,270
+/// triangles). Drawn whole, the corner its last triangles make up too.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn a_part_past_one_buffer() {
+    use camcraft_geom::mesh::TriMesh;
+    use camcraft_view::viewport::{Content, View, Viewport};
+    use glam::DVec3;
+
+    struct Shown(Viewport, TriMesh);
+    impl eframe::App for Shown {
+        fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+            let bounds = self.1.bounds();
+            let content = Content {
+                part: Some((1, &self.1)),
+                part_bounds: bounds,
+                framing: 1,
+                view: View::default(),
+                ..Content::empty()
+            };
+            self.0.show(ui, frame.wgpu_render_state(), &content);
+        }
+    }
+
+    const SIDE: u32 = 1400;
+    let at = |i: u32| f64::from(i) * 0.1;
+    let vertices = (0..=SIDE)
+        .flat_map(|y| (0..=SIDE).map(move |x| (x, y)))
+        .map(|(x, y)| {
+            DVec3::new(
+                at(x),
+                at(y),
+                (at(x) / 8.0).sin() * (at(y) / 8.0).cos() * 4.0,
+            )
+        })
+        .collect();
+    let triangles = (0..SIDE)
+        .flat_map(|y| (0..SIDE).map(move |x| y * (SIDE + 1) + x))
+        .flat_map(|a| {
+            let (b, c, d) = (a + 1, a + SIDE + 2, a + SIDE + 1);
+            [[a, b, c], [a, c, d]]
+        })
+        .collect();
+    let mesh = TriMesh::new(vertices, triangles).unwrap();
+    assert!(mesh.len() > 3_728_270);
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(900.0, 700.0))
+        .wgpu_setup(graphics())
+        .build_eframe(|cc| {
+            camcraft_ui::theme::apply(&cc.egui_ctx);
+            Shown(Viewport::default(), mesh)
+        });
+    h.run_steps(2);
+    shoot(&mut h, "a_part_past_one_buffer");
+}
+
 /// The job's Models row in the tree: the topmost of the rows so called, a
 /// layout's Models group being under its layout.
 fn job_models_row<'h, S>(h: &'h Harness<'_, S>) -> egui_kittest::Node<'h> {
