@@ -349,8 +349,8 @@ fn posts_to_machines(file: &mut toml::Table) -> Result<(), String> {
 /// In format 2 only a 2D pocket read `passes.finishing`; a contour or a 2D
 /// profile that had the table, left from a pocket it was changed from or
 /// written by hand, cut as though it had none. Format 3 reads it on both
-/// ([decision 0083]), so the table is taken out of them here, and the file
-/// cuts as it did.
+/// ([decision 0083]), so the table is taken out of them here, with the
+/// formulas of its settings, and the file cuts as it did.
 ///
 /// [decision 0083]: ../../../docs/decisions/0083-metals.md
 fn unread_finishing_dropped(file: &mut toml::Table) {
@@ -362,6 +362,8 @@ fn unread_finishing_dropped(file: &mut toml::Table) {
         if !unread {
             continue;
         }
+        // A formula left for one would put the table back.
+        drop_formulas(op, "passes.finishing");
         let Some(passes) = op.get_mut("passes").and_then(toml::Value::as_table_mut) else {
             continue;
         };
@@ -370,6 +372,28 @@ fn unread_finishing_dropped(file: &mut toml::Table) {
             op.remove("passes");
         }
     }
+}
+
+/// Take out of operation `op` each formula of a setting of its table `of`, and
+/// whether it had any.
+fn drop_formulas(op: &mut toml::Table, of: &str) -> bool {
+    let Some(formulas) = op
+        .get_mut("expressions")
+        .and_then(toml::Value::as_table_mut)
+    else {
+        return false;
+    };
+    let had = formulas.len();
+    formulas.retain(|setting, _| {
+        !setting
+            .strip_prefix(of)
+            .is_some_and(|rest| rest.starts_with('.'))
+    });
+    let dropped = formulas.len() < had;
+    if formulas.is_empty() {
+        op.remove("expressions");
+    }
+    dropped
 }
 
 /// Format 2 to 3, whole: [`posts_to_machines`], then
@@ -954,7 +978,9 @@ fn scallop_cut_both_ways(file: &mut toml::Table, _: &mut Vec<String>) -> Result<
 /// keeps tabs round the holes and windows through a part. Where they land cannot be where they
 /// were, which was worked out from the profile's passes: so a program with
 /// tabs changes, and a note says so for each layout given tabs, and for
-/// each operation whose tabs are dropped or not taken.
+/// each operation whose tabs are dropped or not taken. A layout keeps no
+/// formula for its tabs, so those of an operation's are dropped, and a note
+/// says that too.
 ///
 /// [decision 0120]: ../../../docs/decisions/0120-tabs-on-the-layout.md
 fn tabs_to_layouts(file: &mut toml::Table, notes: &mut Vec<String>) -> Result<(), String> {
@@ -970,6 +996,8 @@ fn tabs_to_layouts(file: &mut toml::Table, notes: &mut Vec<String>) -> Result<()
             let name = named(op).unwrap_or("an operation").to_owned();
             let profile = op.get("strategy").and_then(toml::Value::as_str) == Some("profile");
             let inside = op.get("side").and_then(toml::Value::as_str) == Some("inside");
+            // Of tabs turned off too: there is no such setting to work out.
+            let formulas = drop_formulas(op, "passes.tabs");
             let Some(passes) = op.get_mut("passes") else {
                 continue;
             };
@@ -988,6 +1016,12 @@ fn tabs_to_layouts(file: &mut toml::Table, notes: &mut Vec<String>) -> Result<()
                      dropped."
                 ));
                 continue;
+            }
+            if formulas {
+                notes.push(format!(
+                    "The formulas of operation '{name}'s tabs are dropped: a layout's tabs \
+                     keep none, and have what they last came to."
+                ));
             }
             for layout in &layouts {
                 moved.push((layout.clone(), tabs.clone(), name.clone()));
@@ -1405,6 +1439,38 @@ strategy = \"pocket\"
                 .as_table()
                 .is_some_and(|p| p.contains_key("finishing"))
         }));
+    }
+
+    /// The formulas of the finishing passes format 2 did not read go with them,
+    /// and those of a format-5 operation's tabs with the tabs, on or off: one
+    /// left would put the finishing passes back, or stop the setup for a
+    /// setting there is not. Every other formula stays.
+    #[test]
+    fn a_dropped_table_takes_its_formulas_with_it() {
+        for (format, table, setting, said) in [
+            (2, "finishing = { count = 1 }", "finishing.count", false),
+            (5, "tabs = { width = 4.0 }", "tabs.width", true),
+            (5, "stepdown = 3.0", "tabs.width", false),
+        ] {
+            let mut f = file(&format!(
+                "version = {format}
+[[setup]]
+name = 'top'
+[[setup.operation]]
+name = 'a'
+strategy = 'profile'
+passes = {{ {table} }}
+expressions = {{ 'passes.{setting}' = '1 + 1', 'passes.stepdown' = '1 + 2' }}
+"
+            ));
+            let mut notes = Vec::new();
+            migrate(&mut f, &mut notes).unwrap();
+            let op = operations_mut(&mut f).next().unwrap();
+            let left: Vec<&String> = op["expressions"].as_table().unwrap().keys().collect();
+            assert_eq!(left, ["passes.stepdown"], "{table}");
+            let noted = notes.iter().any(|n| n.contains("formulas"));
+            assert_eq!(noted, said, "{notes:?}");
+        }
     }
 
     /// A format-4 scallop that leaves its direction out cut both ways, and
