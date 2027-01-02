@@ -1,6 +1,7 @@
 use super::*;
 use crate::ground::guided;
 use camcraft_geom::contour::Contour;
+use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic;
 use camcraft_toolpath::cutter::allowance::Allowance;
 use camcraft_toolpath::cutter::dropcutter::DropCutter;
@@ -722,6 +723,51 @@ fn a_ring_on_an_upright_face_is_laid_closed_at_its_own_height() {
             assert!((out - r).abs() < 1e-6, "{h}: {p} is {out} out");
         }
     }
+}
+
+/// A floor at the mouth of a channel a millimetre wider than the tool, 7 mm
+/// wide, one wall of it going on past the mouth: the rings there come down off
+/// one wall, cross the floor and go up the other, each broken from both, and
+/// what is left on the floor is shorter than the tool's radius. The floor is
+/// cut all along, a ring every stepover.
+#[test]
+fn the_floor_of_a_channel_little_wider_than_the_tool_is_cut() {
+    let (lo, hi) = (dvec2(15.0, 20.0), dvec2(44.0, 38.0));
+    let block = |x: [f64; 2], y: [f64; 2], top: f64| {
+        synthetic::cuboid(DVec3::new(x[0], y[0], 0.0), DVec3::new(x[1], y[1], top))
+    };
+    let mesh = TriMesh::merged(&[
+        &block([15.0, 38.0], [20.0, 38.0], 3.0),
+        &block([24.0, 31.0], [30.0, 38.0], 8.0),
+        &block([38.0, 44.0], [20.0, 30.0], 10.0),
+        &block([38.0, 44.0], [30.0, 38.0], 6.0),
+    ])
+    .unwrap();
+    let part = PartSurfaces::whole(DropCutter::new(&mesh));
+    let seat = part.under(&ball(3.0)).unwrap();
+    let p = params(0.6);
+    let (path, report) = scallop_finish(&seat, &Region::rectangle(lo, hi), &p).unwrap();
+    // Where the floor is cut across a line up the channel, 0.4 mm short of
+    // where the ball meets the wall that goes on.
+    let x = 34.6;
+    let mut floor: Vec<f64> = vec![lo.y, hi.y];
+    let mut from = DVec3::ZERO;
+    for m in path.moves() {
+        if m.role == MoveRole::Cut
+            && from.z.max(m.to.z) < 3.0 + p.tolerance
+            && from.x.min(m.to.x) <= x
+            && from.x.max(m.to.x) >= x
+        {
+            floor.push(0.5 * (from.y + m.to.y));
+        }
+        from = m.to;
+    }
+    floor.sort_by(f64::total_cmp);
+    let gap = floor.windows(2).map(|w| w[1] - w[0]).fold(0.0, f64::max);
+    assert!(
+        gap < 1.5 * p.stepover,
+        "{gap} between {floor:?}, {report:?}"
+    );
 }
 
 /// A block standing up out of the Bottom, on a floor below it: from the
