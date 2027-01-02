@@ -817,6 +817,10 @@ pub struct Planned {
     /// What the setup's fixtures made it leave, for each that made it leave
     /// anything.
     fixtures: Vec<LeftBy>,
+    /// The round walls it cuts, where it cuts any: what it is laid out again
+    /// from where stock stands above them
+    /// ([`round::from_the_stocks_top`]).
+    walls: Vec<Round>,
 }
 
 impl Planned {
@@ -837,6 +841,7 @@ impl Planned {
             smoothing: self.smoothing,
             corners: self.corners,
             fixtures: self.fixtures.clone(),
+            walls: Vec::new(),
         }
     }
 }
@@ -932,6 +937,8 @@ pub(super) struct Laid {
     left: Vec<LeftBy>,
     /// Whether its levels went round each of the setup's fixtures.
     went_round: Vec<bool>,
+    /// The round walls it was to cut, where it cuts any.
+    walls: Vec<Round>,
 }
 
 impl camcraft_toolpath::keep::Kept for Laid {
@@ -982,6 +989,10 @@ pub(super) fn lay_operation(
 ) -> Result<Laid, RunError> {
     let uses = work.resolved.uses;
     let mut warnings = Vec::new();
+    let walls = match target {
+        Target::Rounds(rounds) => rounds.clone(),
+        _ => Vec::new(),
+    };
 
     // What the setup's fixtures leave of it: a feature none of whose
     // passes can be cut whole clear of them is not cut at all.
@@ -1011,6 +1022,7 @@ pub(super) fn lay_operation(
         warnings,
         left,
         went_round,
+        walls,
     })
 }
 
@@ -1097,6 +1109,7 @@ pub(super) fn plan_laid(work: &Work<'_>, laid: &Laid, timer: &Timer) -> Result<P
         smoothing,
         corners,
         fixtures: left,
+        walls: laid.walls.clone(),
     })
 }
 
@@ -1525,7 +1538,7 @@ fn indexed<F: FeedKind>(name: &str, path: &Toolpath<F>) -> Result<(), RunError> 
 /// tool goes and what it goes through ([`Cuts`]); made and kept nowhere where
 /// it gives none. So is the passes' reading against the grain
 /// ([`GrainAsked`]). The rest that reads the material as it stands, the
-/// holder kept clear and holes moved to its top, is worked out each time.
+/// holder kept clear and holes cut from its top, is worked out each time.
 pub(super) fn cut_operation(
     work: &Work<'_>,
     planned: &Arc<Planned>,
@@ -1534,6 +1547,17 @@ pub(super) fn cut_operation(
     watch: &Watch,
 ) -> Result<(OperationResult, (Arc<PackedStock>, Key)), RunError> {
     let name = work.name;
+    // Its stages are timed within the operation's `cut` (decision 0126).
+    let timer = watch.timer().within("cut");
+    // A bore's or a circular's passes laid out again from the top of the
+    // stock over each wall as it stands, where that is above the wall's own.
+    let raised = match round::from_the_stocks_top(work, &planned.walls, stock)? {
+        Some(walls) => {
+            let laid = lay_operation(work, &Target::Rounds(walls), stock, &timer)?;
+            Some(plan_laid(work, &laid, &timer)?)
+        }
+        None => None,
+    };
     let Planned {
         ordered,
         passes,
@@ -1543,12 +1567,11 @@ pub(super) fn cut_operation(
         smoothing,
         corners,
         fixtures,
-    } = &**planned;
+        walls: _,
+    } = raised.as_ref().unwrap_or(planned);
     let (passes, travel_saved, smoothing, corners) = (*passes, *travel_saved, *smoothing, *corners);
     let mut detail = detail.clone();
     let mut warnings = warnings.clone();
-    // Its stages are timed within the operation's `cut` (decision 0126).
-    let timer = watch.timer().within("cut");
 
     // The rest of the tool kept clear of the part and the material as the
     // operation asks, before the passes are linked.

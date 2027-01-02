@@ -933,7 +933,10 @@ splits a cylinder into halves, are one wall, from the highest of them to the
 lowest. Which side the stock is on says whether it is a hole, cut from
 inside, or a boss, cut round from outside. Each is cut from its wall's top down
 to its bottom, unless a Top
-or Bottom is set, which then goes for every one; the floor is raised by the
+or Bottom is set, which then goes for every one. Where stock stands above that
+top as the operation starts, in the way of its passes (nothing faced it, or a
+facing left some), it is cut from the top of that stock, as a hole is drilled:
+the helix, or the levels, start there. The floor is raised by the
 axial stock to leave, and the tool's centre is its radius and the radial stock
 to leave off the wall. A hole no wider than that is refused, saying so: drill
 it, or use a smaller tool. Holes are cut from the first picked, then always the

@@ -90,3 +90,25 @@ out before the next level.
 
 A single bore's lead off the bottom bites the core it leaves, and its
 vertical arc up is five straight moves within the tolerance.
+
+## Amended 2027-01-02
+
+**Cut from the top of the stock.** A bore or a circular whose hole was still
+under stock, as where nothing had faced the part, started at the wall's own
+top: the tool was fed straight down through all the stock over it, 3 mm or
+8 mm as the margin was, and no check said so, as a plunge at the plunge feed is
+not a fall at the cutting feed (CC105). A drilling has started from the stock's
+top since [decision 0109](0109-where-nothing-is-known-over-the-stock.md), and a pocket,
+a profile and a slot start there unless given a Top.
+
+Each wall is now cut from the top of the stock over it, as it stands when the
+operation starts, where that is above the wall's top, or the Top given, by more
+than the tolerance. What counts is the stock its passes go down through: between
+the nearest and the furthest its tool comes to the axis, leads and all
+(`strategy::round::swept`), less a tolerance at each edge for the sliver an
+arc's chords leave. So a hole cut once is not cut again from the stock's top,
+nor is a boss whose own stock stands inside the passes round it. The passes are
+laid out again from there before they are linked
+(`run::operation::round::from_the_stocks_top`), so the helix's pitch and the
+levels' stepdown hold all the way down. A thread is left as it was: its mill
+goes down a hole that is open already.

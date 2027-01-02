@@ -525,27 +525,12 @@ fn bore(
     _stock: &Stock,
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let Own::Bore {
-        down,
-        stepovers,
-        repeat,
-        lead_to_center,
-        ..
-    } = work.resolved.own
+    let (Own::Bore { down, .. }, Some(asked)) =
+        (work.resolved.own, RoundAsked::of(&work.resolved.own))
     else {
         return Err(not_its_own(work));
     };
-    bore_paths(
-        work,
-        down,
-        RoundAsked {
-            stepovers,
-            repeat,
-            lead_to_center,
-        },
-        target.rounds(),
-        warnings,
-    )
+    bore_paths(work, down, asked, target.rounds(), warnings)
 }
 
 fn circular(
@@ -554,27 +539,12 @@ fn circular(
     _stock: &Stock,
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let Own::Circular {
-        stepovers,
-        repeat,
-        even_stepdowns,
-        lead_to_center,
-        ..
-    } = work.resolved.own
+    let (Own::Circular { even_stepdowns, .. }, Some(asked)) =
+        (work.resolved.own, RoundAsked::of(&work.resolved.own))
     else {
         return Err(not_its_own(work));
     };
-    circular_paths(
-        work,
-        RoundAsked {
-            stepovers,
-            repeat,
-            lead_to_center,
-        },
-        even_stepdowns,
-        target.rounds(),
-        warnings,
-    )
+    circular_paths(work, asked, even_stepdowns, target.rounds(), warnings)
 }
 
 fn thread(

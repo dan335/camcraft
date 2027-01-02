@@ -807,6 +807,63 @@ fn a_hole_is_bored_and_milled_round() {
     }
 }
 
+/// Under 6 mm of stock nothing has faced, a bore and a circular cut down
+/// through it as they cut the hole, from the stock's top: the first way down
+/// goes no further into it than the first level, where it was gone straight
+/// down through to the plate's top. Cut again after it, each is cut from the
+/// plate's top alone: nothing stands over the hole by then.
+#[test]
+fn a_hole_under_stock_is_milled_from_the_stocks_top() {
+    use camcraft_toolpath::path::toolpath::MoveRole;
+    let body = Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 48));
+    let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
+    for strategy in ["bore", "circular"] {
+        let (_, mut job) = round_wall_cut(strategy);
+        job.layouts[0].stocks[0].spec = camcraft_job::StockSpec::AroundModels {
+            models: vec![],
+            margin: [1.0, 1.0, 6.0],
+            below: 0.0,
+        };
+        let again = camcraft_job::Operation {
+            name: "again".into(),
+            ..job.setups[0].operations[0].clone()
+        };
+        job.setups[0].operations.push(again);
+        let result = run_setup(&job, 0, &bodies).unwrap();
+        let top = result.heights.stock_top;
+        assert!((top - 11.0).abs() < 1e-6, "{top}");
+        let [first, second] = &result.operations[..] else {
+            panic!("two operations");
+        };
+        let down = first
+            .path
+            .moves()
+            .iter()
+            .find(|m| m.role == MoveRole::Plunge)
+            .map(|m| top - m.to.z)
+            .unwrap();
+        assert!(
+            down <= 1.0 + 1e-6,
+            "{strategy}: {down} straight into the stock"
+        );
+        let highest_cut = |op: &OperationResult| {
+            op.path
+                .moves()
+                .iter()
+                .filter(|m| m.role == MoveRole::Cut)
+                .map(|m| m.to.z)
+                .fold(f64::MIN, f64::max)
+        };
+        assert!(highest_cut(first) > 9.0, "{strategy}");
+        assert!(highest_cut(second) <= 5.0 + 1e-6, "{strategy}");
+        assert!(
+            result.is_clean(),
+            "{strategy}: {:?}",
+            result.warnings(camcraft_job::say::Lengths::MM)
+        );
+    }
+}
+
 /// The plate's 8 mm hole bored with the 6 mm flat, then threaded with a 5 mm
 /// thread mill for a 1 mm pitch, a new Thread with a pitch diameter offset of
 /// 0.4 mm: the tooth cuts 0.2 mm into the wall, from the plate's bottom to its

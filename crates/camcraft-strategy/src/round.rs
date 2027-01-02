@@ -493,6 +493,27 @@ fn passes(round: &Round, p: &RoundParams) -> Result<(Vec<f64>, Option<f64>, u64)
     Ok((all, core, dropped))
 }
 
+/// How near `round`'s axis the tool comes as it cuts it, and how far out from
+/// it, its leads with it, in millimetres: what stands between the two is all
+/// its passes go down through.
+pub fn swept(round: &Round, p: &RoundParams) -> Result<(f64, f64), RoundError> {
+    let (all, _, _) = passes(round, p)?;
+    let (near, far) = all
+        .iter()
+        .fold((f64::MAX, 0.0), |(near, far): (f64, f64), &rho| {
+            (near.min(rho), far.max(rho))
+        });
+    // The leads are in the waste: inside a hole's passes, outside a boss's.
+    let aside = p.leads.map_or(0.0, |l| 2.0 * l.radius + l.straight);
+    Ok(if round.boss {
+        (near - p.radius, far + p.radius + aside)
+    } else if p.to_centre && p.leads.is_some() {
+        (0.0, far + p.radius)
+    } else {
+        ((near - p.radius - aside).max(0.0), far + p.radius)
+    })
+}
+
 /// Which way round the passes round `round` go: anticlockwise, seen from above,
 /// or not. Round a hole, the material is outside the circle: on the right of a
 /// pass going anticlockwise.

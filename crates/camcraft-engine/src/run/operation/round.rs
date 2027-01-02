@@ -5,7 +5,7 @@ use camcraft_geom::topology::{Face, FaceSurface, Facing};
 use camcraft_job::BoreDown;
 use camcraft_job::ThreadHand;
 use camcraft_strategy::round::{
-    Down, ExactWall, Levels, RoundParams, Wall, bore, circular, rounds,
+    Down, ExactWall, Levels, RoundParams, Wall, bore, circular, rounds, swept,
 };
 use camcraft_strategy::thread::{ThreadParams, thread};
 
@@ -22,6 +22,32 @@ pub(super) struct RoundAsked {
     pub(super) stepovers: u32,
     pub(super) repeat: bool,
     pub(super) lead_to_center: bool,
+}
+
+impl RoundAsked {
+    /// What a bore or a circular, its own settings `own`, asks; `None` for
+    /// any other.
+    pub(super) fn of(own: &Own) -> Option<Self> {
+        match *own {
+            Own::Bore {
+                stepovers,
+                repeat,
+                lead_to_center,
+                ..
+            }
+            | Own::Circular {
+                stepovers,
+                repeat,
+                lead_to_center,
+                ..
+            } => Some(Self {
+                stepovers,
+                repeat,
+                lead_to_center,
+            }),
+            _ => None,
+        }
+    }
 }
 
 /// How `work`'s passes round each wall are laid out.
@@ -119,6 +145,44 @@ pub(super) fn circular_paths(
         circular(walls, levels, &round_params(work, asked)).map_err(in_op(name))?;
     tell(&report, camcraft_job::say::Lengths(work.job.unit), warnings);
     Ok((path, report.passes, StrategyDetail::Circular(report)))
+}
+
+/// `walls`, those a bore or a circular cuts, each from the top of `stock`, as
+/// it stands before the operation, where its passes go down through stock
+/// standing above its top by more than the tolerance: left there, as where
+/// nothing faced it, it is cut as the wall is, down the helix or level by
+/// level, and not gone straight down through to the wall's top. `None` where
+/// every wall is cut from its own top, and for any other strategy: a thread's
+/// mill goes down a hole that is open already.
+pub(super) fn from_the_stocks_top(
+    work: &Work<'_>,
+    walls: &[Round],
+    stock: &Stock,
+) -> Result<Option<Vec<Round>>, RunError> {
+    let Some(asked) = RoundAsked::of(&work.resolved.own) else {
+        return Ok(None);
+    };
+    let params = round_params(work, asked);
+    let tolerance = work.job.tolerance;
+    let mut raised = false;
+    let mut out = walls.to_vec();
+    for wall in &mut out {
+        let (near, far) = swept(wall, &params).map_err(in_op(work.name))?;
+        // A tolerance in from the edges, as an arc's chords stray that far
+        // inside it and leave a sliver that is nothing to cut.
+        let (near, far) = (near + tolerance, far - tolerance);
+        let mut over = wall.top + tolerance;
+        cells_under(stock.top(), wall.at, wall.at, far, |height, d| {
+            if let Some(h) = height.filter(|_| d >= near) {
+                over = over.max(h);
+            }
+        });
+        if over > wall.top + tolerance {
+            wall.top = over;
+            raised = true;
+        }
+    }
+    Ok(raised.then_some(out))
 }
 
 /// What a thread asks of each hole, beyond its operation's passes.
