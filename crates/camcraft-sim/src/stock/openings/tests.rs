@@ -83,6 +83,15 @@ fn a_gap_narrower_than_the_tool_is_an_opening() {
     assert!(gap(8.0).openings(3.0, 0.2, 0.0).is_empty());
 }
 
+/// A tool smaller than the margin round the part still reaches where its
+/// centre stands: what is between two pieces far apart is no opening, where
+/// all of it was one.
+#[test]
+fn what_a_very_small_tool_reaches_is_no_opening() {
+    let apart = surface(&[(-20.0, -10.0, -10.0, 10.0), (10.0, -10.0, 20.0, 10.0)]);
+    assert!(apart.openings(0.2, 0.23, 0.0).is_empty());
+}
+
 /// The fillet a round tool leaves in an inner corner is no opening, nor is
 /// a shallow notch; a notch deeper than the tool's radius past where it
 /// reaches is.

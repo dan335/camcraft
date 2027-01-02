@@ -196,7 +196,7 @@ impl Work {
             if w * h <= MOST_CELLS || k >= 64 {
                 break (q, pad, w, h);
             }
-            k *= 2;
+            k += 1;
         };
         // A cell is the part's where any of the grid's cells in it is.
         let mut cells = vec![false; w * h];
@@ -244,7 +244,8 @@ impl Work {
         // Where the tool's centre stands clear of the part, and what it
         // reaches from there: short of its radius by a margin, so a cell on
         // the edge of what it reaches, where the material may stand, is not
-        // taken as reached.
+        // taken as reached; where the centre itself stands, it is, however
+        // small the tool beside the margin.
         let centre: Vec<bool> = (0..n).map(|i| away(i) >= radius).collect();
         let to_centre = edt(&centre, w, h);
         let from_centre = |i: usize| {
@@ -252,9 +253,9 @@ impl Work {
                 .get(i)
                 .map_or(f64::INFINITY, |d| f64::from(*d).sqrt() * q)
         };
-        let margin = near.max(q);
+        let reaches = (radius - near.max(q)).max(0.0);
         let unreached: Vec<bool> = (0..n)
-            .map(|i| !self.is_part(i) && from_centre(i) > radius - margin)
+            .map(|i| !self.is_part(i) && from_centre(i) > reaches)
             .collect();
         // What is round the part, and each hole through it: whether the tool
         // fits in it anywhere.
