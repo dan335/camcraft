@@ -40,27 +40,31 @@ type Asked = (&'static str, Vec<OsString>);
 
 /// What opens `folder`, an absolute path.
 fn opened(folder: &Path) -> Asked {
-    let program = if cfg!(windows) {
-        "explorer"
+    if cfg!(windows) {
+        ("explorer", vec![quoted("", folder)])
     } else if cfg!(target_os = "macos") {
-        "open"
+        ("open", vec![folder.into()])
     } else {
-        "xdg-open"
-    };
-    (program, vec![folder.into()])
+        ("xdg-open", vec![folder.into()])
+    }
+}
+
+/// `before` and then `path` in quotes, one word: the form Windows' file
+/// manager reads whatever spaces and commas the path has. No Windows path has
+/// a quote in it.
+fn quoted(before: &str, path: &Path) -> OsString {
+    let mut word = OsString::from(before);
+    word.push("\"");
+    word.push(path);
+    word.push("\"");
+    word
 }
 
 /// What shows `file`, an absolute path that exists, picked out in its folder;
 /// or opens its folder, on a desktop with no one way to pick a file out.
 fn picked_out(file: &Path) -> Asked {
     if cfg!(windows) {
-        // One word, the path in quotes after the comma: the form the file
-        // manager reads whatever spaces and commas the path has. No Windows
-        // path has a quote in it.
-        let mut select = OsString::from("/select,\"");
-        select.push(file);
-        select.push("\"");
-        ("explorer", vec![select])
+        ("explorer", vec![quoted("/select,", file)])
     } else if cfg!(target_os = "macos") {
         ("open", vec!["-R".into(), file.into()])
     } else {
@@ -123,6 +127,19 @@ mod tests {
             assert_eq!(program, "xdg-open");
             assert_eq!(told, [OsString::from("/home/me/my parts")]);
         }
+    }
+
+    /// A folder is opened whole, whatever its path has in it: Windows' file
+    /// manager would read a comma outside quotes as the end of it.
+    #[test]
+    fn a_folder_with_a_comma_is_opened_whole() {
+        let (_, told) = opened(Path::new("C:/jobs, old"));
+        let whole = if cfg!(windows) {
+            "\"C:/jobs, old\""
+        } else {
+            "C:/jobs, old"
+        };
+        assert_eq!(told, [OsString::from(whole)]);
     }
 
     /// A file that is gone, in a folder that is gone, is an error that names
