@@ -180,3 +180,88 @@ fn holes_deeper_than_the_flutes_fail() {
         "The pin holes are 20.00 mm deep, deeper than the tool's flutes, 15.00 mm long."
     );
 }
+
+/// A clearing of the whole block of the setup located on the pins, down to
+/// the plate's bottom.
+const CLEARING: &str = r#"
+[[setup.operation]]
+name = "clear"
+strategy = "pocket-clearing"
+tool = "flat-6"
+passes = { stepdown = 4.0, stepover = 2.5, feed = 1500.0 }
+"#;
+
+/// A contour round the plate, which stays near it.
+const ROUND: &str = r#"
+[[setup.operation]]
+name = "round"
+strategy = "contour"
+tool = "flat-6"
+passes = { stepdown = 4.0, feed = 1500.0 }
+"#;
+
+#[test]
+fn an_operation_that_cuts_over_a_pin_is_warned() {
+    // The plate 12 mm thick, 1 mm of stock over and under it, one of them
+    // faced off by the setup before: this one's facing leaves 12 mm of the
+    // block standing, and the clearing none.
+    let text = block(30.0, 25.0, ("", ""));
+    let (_, bottom) = ran(&format!("{text}{CLEARING}"), 1);
+    let said = found(&bottom, "CC265");
+    let [(facing, face), (clearing, clear)] = said.as_slice() else {
+        panic!("{said:?}");
+    };
+    assert_eq!((facing.op, clearing.op), (Some(0), Some(1)));
+    assert!(said.iter().all(|(_, f)| f.level == Level::Warn));
+    assert!(
+        face.message.starts_with("The tool cuts over both pins"),
+        "{}",
+        face.message
+    );
+    assert!(
+        face.detail.contains("must stand less than 12.00 mm above"),
+        "{}",
+        face.detail
+    );
+    assert!(
+        clear.detail.contains("no pin can stand there"),
+        "{}",
+        clear.detail
+    );
+    // Shown at the move that goes there.
+    let at = clear.at_move.unwrap();
+    let path = &bottom.result.operations[1].path;
+    assert!((path.moves()[at].to.z - bottom.prepared.heights().stock_bottom).abs() < 0.02);
+}
+
+#[test]
+fn what_stays_clear_of_the_pins_or_bores_their_holes_is_not_warned() {
+    // The setup that bores the holes, its facing and its clearing: no pin
+    // stands yet.
+    let text = block(30.0, 25.0, (CLEARING, ""));
+    let (_, top) = ran(&text, 0);
+    assert!(found(&top, "CC265").is_empty(), "{:?}", top.checks);
+    // A contour round the plate passes no nearer a pin than its clearance.
+    let (_, bottom) = ran(&format!("{}{ROUND}", block(30.0, 25.0, ("", ""))), 1);
+    let said = found(&bottom, "CC265");
+    assert!(
+        said.iter().all(|(g, _)| g.op == Some(0)),
+        "only the facing: {said:?}"
+    );
+    assert!(bottom.result.operations[1].path.len() > 10);
+}
+
+#[test]
+fn a_move_is_as_low_as_it_goes_within_a_circle() {
+    let at = |x: f64, z: f64| DVec3::new(x, 0.0, z);
+    // To a billionth of a millimetre, past its rounding.
+    let low = |a, b, r| lowest_within(a, b, DVec2::ZERO, r).map(|z| (z * 1e9).round() / 1e9);
+    // Down a slope of 1 in 1 through the circle: as low as where it leaves.
+    assert_eq!(low(at(-10.0, 0.0), at(10.0, -20.0), 2.0), Some(-12.0));
+    // Ending inside it, and passing it by.
+    assert_eq!(low(at(-10.0, 0.0), at(0.0, -10.0), 2.0), Some(-10.0));
+    assert_eq!(low(at(-10.0, 0.0), at(-3.0, -7.0), 2.0), None);
+    // Straight down in it, and beside it.
+    assert_eq!(low(at(1.0, 0.0), at(1.0, -5.0), 2.0), Some(-5.0));
+    assert_eq!(low(at(3.0, 0.0), at(3.0, -5.0), 2.0), None);
+}

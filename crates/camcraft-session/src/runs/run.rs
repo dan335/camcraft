@@ -588,11 +588,15 @@ fn read_off(
     ) {
         checks.add_to(op, found);
     }
-    // CC122 and CC263: the dowel pins it bores the holes for or is located
-    // on.
-    for (op, found) in
-        checks::pins::findings(job, index, &prepared, camcraft_job::say::Lengths(job.unit))
-    {
+    // CC122, CC263 and CC265: the dowel pins it bores the holes for or is
+    // located on.
+    for (op, found) in checks::pins::findings(
+        job,
+        index,
+        &prepared,
+        &result.operations,
+        camcraft_job::say::Lengths(job.unit),
+    ) {
         checks.add_to(op, found);
     }
     // CC116: what it starts from passed, or it is not to be run.

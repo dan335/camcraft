@@ -1,14 +1,18 @@
 //! The dowel pins a block turned over is located on ([decision 0125]):
-//! CC122, where the holes cannot be bored as the pins ask, and CC263, where
-//! a hole or a pin would meet a fixture.
+//! CC122, where the holes cannot be bored as the pins ask, CC263, where a
+//! hole or a pin would meet a fixture, and CC265, where an operation cuts over
+//! a pin ([decision 0144]).
 //!
 //! [decision 0125]: ../../../../docs/decisions/0125-locating-a-block-turned-over.md
+//! [decision 0144]: ../../../../docs/decisions/0144-what-a-job-is-told-it-does-not-do.md
 
+use camcraft_engine::run::OperationResult;
 use camcraft_engine::setup::Prepared;
 use camcraft_engine::setup::pins::{PIN_WALL, Pinning};
 use camcraft_job::say::Lengths;
+use camcraft_job::tool_shape::ToolProfile;
 use camcraft_job::{Job, TurnAbout};
-use glam::DVec2;
+use glam::{DVec2, DVec3};
 
 use crate::checks::{Finding, Level, finding};
 use crate::files::model::quoted;
@@ -16,11 +20,13 @@ use crate::files::model::quoted;
 /// What the checks say of the pins setup `index` of `job`, laid out as
 /// `prepared`, bores the holes for or is located on, each with the
 /// operation it is said of by its place in the setup: the one boring the
-/// holes, or `None` for the setup.
+/// holes, one of `operations`, as the run made them, that cuts over a pin, or
+/// `None` for the setup.
 pub(crate) fn findings(
     job: &Job,
     index: usize,
     prepared: &Prepared,
+    operations: &[OperationResult],
     u: Lengths,
 ) -> Vec<(Option<usize>, Finding)> {
     let Some(pins) = &prepared.pins else {
@@ -53,6 +59,19 @@ pub(crate) fn findings(
                 }
             }
             out.extend(met(pins, centres, prepared, boring, u).map(|f| (op, f)));
+            if !boring {
+                let heights = prepared.heights();
+                let radii = setup.operations.iter().map(|spec| {
+                    let tool = job.tool_for(spec)?.build().ok()?;
+                    Some(tool.max_radius())
+                });
+                out.extend((operations.iter().zip(radii).enumerate()).filter_map(
+                    |(i, (op, r))| {
+                        let low = each_over(op, r?, pins, centres, heights.stock_top);
+                        Some((Some(i), over(&low, heights.stock_bottom, u)?))
+                    },
+                ));
+            }
         }
     }
     out
@@ -164,6 +183,127 @@ fn met<'a>(
             })
         })
     })
+}
+
+/// How low a tool goes over a pin, and on which move.
+#[derive(Debug, Clone, Copy)]
+struct Low {
+    /// The pin's middle.
+    pin: DVec2,
+    /// The lowest the tool's tip goes while any of the tool is over the pin.
+    z: f64,
+    /// The first move that goes there.
+    at: usize,
+}
+
+/// How low `op`, its tool reaching `radius` from its axis, goes over each pin
+/// standing at `centres`, of the two those it goes over below `top`, the
+/// stock's: every move as it is posted, a lift and a link with the cuts, as
+/// each meets a pin standing there. The shank and the holder are wider and
+/// higher: where one would meet a pin the cutter does not go over, it is in
+/// the stock round the pin, which CC108 fails.
+fn each_over(
+    op: &OperationResult,
+    radius: f64,
+    pins: &Pinning,
+    centres: &[DVec2; 2],
+    top: f64,
+) -> Vec<Low> {
+    let reach = radius + 0.5 * pins.pin;
+    let lowest = |pin: DVec2| {
+        let mut low: Option<Low> = None;
+        for (at, (from, m)) in op.path.steps().enumerate() {
+            let from = from.unwrap_or(m.to);
+            let mut a = from;
+            for b in m.chords(from, CHORD) {
+                if let Some(z) = lowest_within(a, b, pin, reach)
+                    && z < low.map_or(top - CHORD, |l| l.z)
+                {
+                    low = Some(Low { pin, z, at });
+                }
+                a = b;
+            }
+        }
+        low
+    };
+    centres.iter().filter_map(|&c| lowest(c)).collect()
+}
+
+/// How closely an arc is followed over a pin, and how far below the stock's
+/// top a move over one must go to be said: a hundredth of a millimetre.
+const CHORD: f64 = 0.01;
+
+/// The lowest the straight from `a` to `b` goes where it is nearer `c` than
+/// `reach`, seen from above: none where it never is.
+fn lowest_within(a: DVec3, b: DVec3, c: DVec2, reach: f64) -> Option<f64> {
+    let (d, f) = ((b - a).truncate(), a.truncate() - c);
+    let (len, inside) = (d.length_squared(), f.length_squared() - reach * reach);
+    // Straight up or down, or not at all: all of it, or none.
+    if len <= 0.0 {
+        return (inside < 0.0).then_some(a.z.min(b.z));
+    }
+    // Where it enters and leaves the circle, along it.
+    let half = f.dot(d) / len;
+    let root = half * half - inside / len;
+    if root <= 0.0 {
+        return None;
+    }
+    let (from, to) = (-half - root.sqrt(), -half + root.sqrt());
+    if from >= 1.0 || to <= 0.0 {
+        return None;
+    }
+    let z = |t: f64| a.z + (b.z - a.z) * t.clamp(0.0, 1.0);
+    Some(z(from).min(z(to)))
+}
+
+/// CC265: an operation that goes over the pins `low` says, each as low as it
+/// says, in a block standing on `bottom`. None where it goes over none.
+fn over(low: &[Low], bottom: f64, u: Lengths) -> Option<Finding> {
+    let lowest = low.iter().min_by(|a, b| a.z.total_cmp(&b.z))?;
+    let each: Vec<String> = low
+        .iter()
+        .map(|l| {
+            format!(
+                "down to Z{} over the pin at {}",
+                u.number(l.z, 3),
+                u.xy(l.pin.x, l.pin.y)
+            )
+        })
+        .collect();
+    let left = lowest.z - bottom;
+    let (stand, way) = if left > 0.0 {
+        (
+            format!(
+                "Every pin must stand less than {} above what the stock sits on.",
+                u.len(left, 2)
+            ),
+            "Use shorter pins, or keep",
+        )
+    } else {
+        (
+            "That is the bottom of the stock or lower, so no pin can stand there.".to_string(),
+            "Keep",
+        )
+    };
+    Some(
+        finding(
+            Level::Warn,
+            "CC265",
+            format!(
+                "The tool cuts over {} the stock is located on, as low as Z{}. It hits a pin \
+                 that stands higher than that.",
+                if low.len() == 1 { "a pin" } else { "both pins" },
+                u.number(lowest.z, 3)
+            ),
+            format!(
+                "It goes {}. {stand} The toolpath does not keep clear of the pins, and the \
+                 simulation does not show them. {way} the operation away from them with its \
+                 boundary or its heights.",
+                each.join(" and ")
+            ),
+        )
+        .at(lowest.at),
+    )
 }
 
 /// How far point `p` is from triangle `t`, seen from above: nought inside

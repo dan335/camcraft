@@ -2120,6 +2120,10 @@ when the setup is laid out, from the pins, so they never fall behind:
   tool](#cutting-tool-by-tool)), the holes, listed first and depending on
   nothing, are cut first; moved down the list, they are grouped as any
   other operation.
+- The toolpaths of the setup located on them do not keep clear of the pins,
+  and the simulation does not show them: how high a pin stands is not
+  known. CC265 warns of each operation that cuts over one and gives the
+  lowest Z it goes to there. Every pin must stand lower than that.
 - The setup located on them has its work zero's X and Y where the two
   pins put the block: where its `origin` would put them on the block, as
   the setup that bored them has the block, turned about the line. So only
@@ -3602,6 +3606,7 @@ ft/min. An operation's own warnings are said the same way.
 | CC262 | note | The setup's operations are cut tool by tool in an order other than listed: each moved up, the one it now comes after, how many fewer tool changes, and the whole order |
 | CC263 | warn | A pin hole, or a pin a setup turned over is located on, would meet a fixture: where |
 | CC264 | warn | The machine's tool table does not have a tool of the program under the number the program uses: it holds another cutter there, or does not have the tool |
+| CC265 | warn | An operation of a setup located on pins cuts over a pin: the lowest Z it goes to there, below which every pin must stand |
 | CC299 | warn | A warning from reading a model file |
 
 **CC206** is the setup's: what stock stands more than 1 mm over the part
@@ -3777,6 +3782,18 @@ it and the post's control uses the number
 ([Tool numbers on each machine](#tool-numbers-on-each-machine)). It is worked out
 from the job as it stands, so it changes with the table and the numbers and the
 setup is not generated again.
+
+**CC265** warns of an operation that cuts over a pin its setup is located on
+([decision 0144](decisions/0144-what-a-job-is-told-it-does-not-do.md)). The
+toolpaths do not keep clear of the pins, and the job does not say how high
+they stand. So the check reads every move of the setup's operations against
+the pins' circles, widened by the tool's radius, and says the lowest Z each
+operation goes to over each pin, and how far that is above what the stock
+sits on. Every pin must stand lower than that. Where an operation goes to the bottom of
+the stock there, no pin can stand: keep it away with its boundary or its
+heights. It is said once for each operation, and not of one that stays above
+the stock or clear of the pins, nor in the setup that bores the holes.
+
 
 **CC257** warns of a setup posted on its machine as one program for each
 operation or each tool, where a later program is zeroed on the top of the
