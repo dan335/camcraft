@@ -283,6 +283,33 @@ fn level_leads_and_leads_from_beside() {
     assert!(near(moves[1].to, [-27.57, 35.0, 10.0]));
 }
 
+/// A lead from beside whose straight would leave the hole is made shorter,
+/// its arc with it, until it does not: the tool never goes further out than
+/// the thread.
+#[test]
+fn a_lead_from_beside_stays_in_the_hole() {
+    let one = [holes()[1]];
+    let rho = 7.0 - TOOL / 2.0;
+    for straight in [1.0, 5.0, 9.0, 40.0] {
+        for sweep in [0.25, 0.5, 1.0] {
+            let p = ThreadParams {
+                to_centre: false,
+                leads: Some(LeadArc {
+                    radius: 0.9,
+                    sweep: sweep * PI,
+                    straight,
+                }),
+                ..new_thread_params(0.0)
+            };
+            let (path, _) = thread(&one, &p).unwrap();
+            for m in path.moves() {
+                let out = m.to.truncate().distance(one[0].at);
+                assert!(out <= rho + 1.0e-9, "straight {straight}: {out} out");
+            }
+        }
+    }
+}
+
 /// With multiple passes, each a stepover further in than the next, the last
 /// at the thread, each from the centre and back; one past the hole's middle is
 /// left out and counted.

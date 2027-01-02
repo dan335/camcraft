@@ -356,7 +356,6 @@ pub fn thread(
     Ok((path, report))
 }
 
-/// An arc about an upright axis through `centre`, turning `sweep`.
 /// What a thread's pass is: up or down its helix, at no one level and not
 /// over the part.
 fn helical() -> Facts {
@@ -366,6 +365,7 @@ fn helical() -> Facts {
     }
 }
 
+/// An arc about an upright axis through `centre`, turning `sweep`.
 fn upright(centre: DVec2, sweep: f64) -> Arc {
     Arc {
         centre: dvec3(centre.x, centre.y, 0.0),
@@ -375,11 +375,29 @@ fn upright(centre: DVec2, sweep: f64) -> Arc {
 }
 
 /// The lead arc a pass on the circle of `rho` has, if it has one: its radius,
-/// no more than half the circle's, its sweep and its straight.
+/// no more than half the circle's, its sweep and its straight, each from
+/// beside the largest of what is asked, its half and its quarter whose
+/// straight stays inside the circle, else the arc alone.
 fn lead_arc(rho: f64, p: &ThreadParams) -> Option<(f64, f64, f64)> {
     let l = p.leads?;
     let a = l.radius.min(0.5 * rho);
-    (a > LEAST_RADIUS).then_some((a, l.sweep, l.straight))
+    // The straight's far end, seen from the hole's middle with the arc
+    // meeting the circle along +X.
+    let inside = |&(a, straight): &(f64, f64)| {
+        let heading = DVec2::from_angle(l.sweep);
+        let end = DVec2::X * (rho - a) + heading * a + heading.perp() * straight;
+        end.length() <= rho
+    };
+    let (a, straight) = if p.to_centre {
+        (a, l.straight)
+    } else {
+        [1.0, 0.5, 0.25]
+            .map(|k| (k * a, k * l.straight))
+            .into_iter()
+            .find(inside)
+            .unwrap_or((a, 0.0))
+    };
+    (a > LEAST_RADIUS).then_some((a, l.sweep, straight))
 }
 
 /// One pass round the hole about `c`: its helix round the circle of `rho`,
