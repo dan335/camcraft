@@ -11,12 +11,12 @@
 
 > **Amended 2027-01-01.** The band closes gaps no wider than a stepover, not
 > gaps narrower than the tool. The rings run along the two sides of a floor
-> between walls, so a floor wider than a stepover and narrower than the tool was
-> left with a ridge along its middle: 1.30 mm high between walls 7 mm apart,
-> under a 6 mm ball at a 0.6 mm stepover. And the rings cut the way the
-> operation asks: conventional for a conventional spiral or morphed spiral,
-> which climbed round its walls whatever it was asked, and climbing for any that
-> cuts both ways or has no such setting.
+> between walls, so a floor the tool's centre moves across by more than a
+> stepover but less than the tool's width was left with a ridge along its
+> middle: 1.31 mm high between walls 11 mm apart, under a 6 mm ball at a 0.6 mm
+> stepover. And the rings cut the way the operation asks: conventional for a
+> conventional spiral or morphed spiral, which climbed round its walls whatever
+> it was asked, and climbing for any that cuts both ways or has no such setting.
 
 ## Question
 
