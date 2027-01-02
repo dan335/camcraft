@@ -27,6 +27,13 @@ differently, and is it worth a strategy of its own?
   stock to leave, and the tool finishes one arm of a level before it moves to
   the next. A piece with nothing kept beside it, a level above the part, is
   cut the other way, in from the sweep's edge, where the tool starts in air.
+- **No core left, and no lap in air** (2027-01-01). A stepover wider than the
+  tool's radius, as the one it starts with is, can leave a strip down the
+  middle of a narrow place that no ring reaches: where one would, a ring goes
+  halfway between the last ring and the middle. A 2D pocket and flat finishing
+  do the same. And the sweep's own edge is no ring beside the part, where it
+  would be cut last, round the stock's sides, in air: the ring inside it has
+  cleared them.
 - **Its order is its own.** Travel reordering is off for it (`uses().reorder`),
   as it is for the 2D pocket and adaptive clearing, since reordering would undo
   the middle-out order and the direction.
