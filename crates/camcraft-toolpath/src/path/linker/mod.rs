@@ -385,9 +385,11 @@ impl<C: Clearance, M: Material, S: Surface, F: FeedKind> Linker<'_, C, M, S, F> 
     }
 
     /// From `safe` above `start`, where `way` onto `to` starts, down at rapid
-    /// to where it starts feeding: the safe distance above the material, or
-    /// for a helix or a ramp above the part, then at the plunge feed to where
-    /// it starts.
+    /// to where it starts feeding: the safe distance above the material and
+    /// the part, then, for a helix or a ramp, at the plunge feed to where it
+    /// starts. A ramp starts over what it goes down through, which is not all
+    /// that stands under the tool there: material it is to run along, right at
+    /// the tool's edge, may stand higher.
     ///
     /// Straight down onto a pass's start, that is the safe distance above
     /// the higher of the material and the start itself: the last of the way
@@ -429,9 +431,8 @@ impl<C: Clearance, M: Material, S: Surface, F: FeedKind> Linker<'_, C, M, S, F> 
             }
             Way::Helix { .. } | Way::Ramp { .. } => {
                 let stop = self
-                    .surface
-                    .at(start.truncate())
-                    .map_or(start.z, |z| start.z.max(z + self.p.safe_distance))
+                    .feed_height(start.truncate(), f64::MIN)
+                    .max(start.z)
                     .min(safe);
                 if stop < safe {
                     self.out.rapid_to(dvec3(start.x, start.y, stop))?;

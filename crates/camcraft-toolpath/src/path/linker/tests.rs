@@ -490,6 +490,51 @@ fn a_start_clear_but_for_rounding_is_no_plunge() {
     assert_eq!(report.suspicious_plunges, 0);
 }
 
+/// A ramp along the foot of a wall of material that stands just within the
+/// tool's edge, by less than the tolerance, as a pass beside one already cut
+/// does, starts over what it goes down through, not over the wall: the rapid
+/// still ends the safe distance over the wall, and the rest of the way down
+/// beside it is fed.
+#[test]
+fn a_ramp_beside_a_wall_is_rapided_to_over_it() {
+    let p = LinkParams {
+        entry: EntryKind::Ramp,
+        ramp: Some(Ramp {
+            angle: 0.05,
+            feed: 500.0,
+        }),
+        ..params()
+    };
+    let r = p.tool_radius;
+    let wall = r - 0.5 * p.tolerance;
+    let mut field = HeightMap::filled(dvec2(-20.0 + wall, -20.0), 0.5, 121, 121, 0.0).unwrap();
+    for iy in 0..121 {
+        for ix in 40..121 {
+            field.set(ix, iy, 5.0);
+        }
+    }
+    let mut beside = Unchanging(field);
+    let mut pass = Toolpath::new();
+    pass.link_to(
+        dvec3(0.0, 0.0, -2.0),
+        1000.0,
+        crate::path::toolpath::Facts::none(),
+    )
+    .unwrap();
+    pass.feed_to(dvec3(0.0, 30.0, -2.0), MoveRole::Cut, 1000.0)
+        .unwrap();
+    let plane = ClearancePlane::new(20.0).unwrap();
+    let (out, report) = link(&pass, &plane, &mut beside, &NoPart, &p).unwrap();
+    assert_eq!(report.ramps, 1);
+    let lowest_rapid = out
+        .moves()
+        .iter()
+        .filter(|m| m.role == MoveRole::Rapid)
+        .map(|m| m.to.z)
+        .fold(f64::MAX, f64::min);
+    assert_eq!(lowest_rapid, 5.0 + p.safe_distance);
+}
+
 /// The clearance source is asked about the traverse, not about a fixed height.
 /// This is what lets a varying field drop in later without touching callers.
 #[test]
