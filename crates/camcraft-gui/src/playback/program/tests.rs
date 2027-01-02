@@ -229,6 +229,36 @@ fn a_search_finds_its_lines() {
     assert!(rows.find("no such words").is_empty());
 }
 
+/// What is searched for while the program is being posted again is looked for
+/// once it is, not said to be missing from it.
+#[cfg(feature = "ui-snapshots")]
+#[test]
+fn a_search_waits_for_the_program() {
+    use egui_kittest::kittest::Queryable as _;
+    let (mut doc, dir) = generated();
+    let job = doc.job.clone();
+    let state = doc.setups.get_mut("top").unwrap();
+    Program::ask(state, job.clone());
+    let (asking, _) = state.program.asked().unwrap();
+    state.program.search = "G0".into();
+    let mut h = egui_kittest::Harness::builder().build_ui_state(
+        |ui, p: &mut Program| search_bar(ui, p, None),
+        std::mem::take(&mut state.program),
+    );
+    h.run_steps(2);
+    assert!(h.query_by_label("Not found").is_none());
+
+    let state = doc.setups.get_mut("top").unwrap();
+    std::mem::swap(&mut state.program, h.state_mut());
+    let ran = state.ran.as_ref().unwrap();
+    let listing = camcraft_session::listing(&job, &job.setups[0], &ran.ran, &dir).unwrap();
+    Program::posted(state, asking, Ok(Rows::of(listing)));
+    std::mem::swap(&mut state.program, h.state_mut());
+    h.run_steps(2);
+    assert!(h.query_by_label("Not found").is_none());
+    assert!(!h.state().found.1.is_empty(), "never looked for");
+}
+
 /// Asked for again before it was posted, the answers coming in the other
 /// order: the later one is shown.
 #[test]

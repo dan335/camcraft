@@ -507,9 +507,13 @@ fn search_bar(ui: &mut egui::Ui, p: &mut Program, here: Option<camcraft_session:
                 .width(220.0),
         );
         let enter = typed.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        // Looked for once there is a program to look in, as while it is being
+        // posted again there is none.
+        let Some(rows) = p.rows() else {
+            return;
+        };
         if p.found.0 != p.search {
-            let found = p.rows().map(|r| r.find(&p.search)).unwrap_or_default();
-            p.found = (p.search.clone(), found);
+            p.found = (p.search.clone(), rows.find(&p.search));
             p.at_found = None;
             // The first found at or after what is in sight.
             let from = p.seen.start;
