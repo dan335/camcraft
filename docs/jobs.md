@@ -2670,7 +2670,7 @@ A saved job says which dcpcam wrote it, on the line after its format:
 
 ```toml
 version = 9
-written_by = "camcraft 0.29.0"
+written_by = "dcpcam 0.30.0"
 ```
 
 It is for the person reading the file. Nothing reads it for meaning, and no
@@ -4430,14 +4430,14 @@ and that list. So a setup posted by a build before any of them reads as out of
 date. A profile file needs none: its whole content is fingerprinted.
 
 Every built-in profile's program begins with its name and, on the second line,
-the build that posted it: `(camcraft 0.11.1+a1b2c3d)`, the version and the first
+the build that posted it: `(dcpcam 0.30.0+a1b2c3d)`, the version and the first
 seven digits of the commit it was built from, with `.dirty` after them where
 the build's tracked files differed from that commit, and the version alone,
-`(camcraft 0.11.1)`, for a build made without its repository, as from a source
+`(dcpcam 0.30.0)`, for a build made without its repository, as from a source
 archive. A build that is not a release build says so in place of the commit,
-`(camcraft 0.11.1+dev)`. It is the build a saved job's `written_by` names, and what
+`(dcpcam 0.30.0+dev)`. It is the build a saved job's `written_by` names, and what
 `dcpcam --version` says. The Centroid profiles' comments hold no `+`, so
-theirs reads `(CAMCRAFT 0.11.1 A1B2C3D)`.
+theirs reads `(DCPCAM 0.30.0 A1B2C3D)`.
 
 Under the header, every program lists its tools
 ([Tool numbers on each machine](#tool-numbers-on-each-machine)). Then, before the

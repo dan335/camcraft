@@ -1,6 +1,6 @@
 # Progress
 
-camcraft 0.29.0, updated 2026-12-30.
+dcpcam, last released as camcraft 0.29.0; updated 2027-01-02.
 
 What dcpcam does: each of its 3-axis milling operations, and the settings,
 tools, setups and posts a job on a router or a small mill uses; then what comes next, what the
