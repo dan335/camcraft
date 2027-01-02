@@ -1511,7 +1511,21 @@ impl<'a> Checker<'a> {
             Some(a) => 64.max(a.chord_count(from, STRAIGHTENED) as usize + 16),
             None => 1,
         };
+        // How far round the path's arc a line goes.
+        let turned = |g: &Motion| match (g.arc, source, g.ends()) {
+            (Some(t), _, _) => t.sweep.abs(),
+            (None, Some(a), Some((p, q))) => {
+                let (ra, rb) = (flat(p - a.centre, a.axis), flat(q - a.centre, a.axis));
+                a.axis.dot(ra.cross(rb)).atan2(ra.dot(rb)).abs()
+            }
+            (None, _, _) => 0.0,
+        };
+        // An arc no wider than the rounding of its words: how far round it a
+        // line goes cannot be told from them.
+        let tiny = source.is_some_and(|a| a.radius(from) <= tol);
         let mut group: Vec<(usize, &'a Motion)> = Vec::new();
+        // How far round it the lines taken for no move went.
+        let mut passed_over = 0.0;
         loop {
             let Some(at) = known(&self.at) else {
                 return Err(Problem::whole(format!(
@@ -1520,23 +1534,13 @@ impl<'a> Checker<'a> {
             };
             let reached = at.distance(m.to) <= tol;
             // How far round the path's arc the moves so far have gone.
-            let swept: f64 = group
-                .iter()
-                .map(|(_, g)| match (g.arc, source, g.ends()) {
-                    (Some(t), _, _) => t.sweep.abs(),
-                    (None, Some(a), Some((p, q))) => {
-                        let (ra, rb) = (flat(p - a.centre, a.axis), flat(q - a.centre, a.axis));
-                        a.axis.dot(ra.cross(rb)).atan2(ra.dot(rb)).abs()
-                    }
-                    (None, _, _) => 0.0,
-                })
-                .sum();
+            let swept = passed_over + group.iter().map(|(_, g)| turned(g)).sum::<f64>();
             // An arc's ends may coincide, so reaching its end is not enough,
             // unless it is too short to be written at all.
-            let begun = !group.is_empty() || m.length(from) <= tol;
+            let begun = !group.is_empty() || m.length(from) <= tol || tiny;
             match sweep {
                 None if reached => break,
-                Some(s) if reached && begun && swept > s - 0.5 => break,
+                Some(s) if reached && begun && (tiny || swept > s - 0.5) => break,
                 _ => {}
             }
             if group.len() >= limit {
@@ -1563,8 +1567,14 @@ impl<'a> Checker<'a> {
             // leave one, is nothing. Nor is one to a place the path has been
             // since the last move was read: a move shorter than the tolerance
             // is reached before its line is read, and its line comes after, to
-            // those places in the path's order.
-            if group.is_empty() && g.arc.is_none() {
+            // those places in the path's order. But an arc the tool has yet to
+            // go round is done by the line that ends where it does, though that
+            // be near where it starts too: a straight move is done where its
+            // end is reached, and an arc only by a line of its own.
+            let arcs_own = source.is_some()
+                && end.distance(m.to) <= tol
+                && end.distance(m.to) < end.distance(from);
+            if group.is_empty() && g.arc.is_none() && !arcs_own {
                 // A line to a place moves too short to tell apart all went,
                 // this one among them where it ends there too: it does one
                 // of them.
@@ -1578,6 +1588,7 @@ impl<'a> Checker<'a> {
                     let (lo, hi) = near(&mut self.owed.iter().copied());
                     self.mark(line, Does::OneOf(Source::span(self.part, lo, hi)));
                     self.owed.drain(..=i);
+                    passed_over += turned(g);
                     continue;
                 }
                 if end.distance(from) <= tol {
@@ -1585,6 +1596,7 @@ impl<'a> Checker<'a> {
                     let (lo, hi) = near(&mut std::iter::once((from, k - 1)));
                     self.mark(line, Does::OneOf(Source::span(self.part, lo, hi)));
                     self.owed.clear();
+                    passed_over += turned(g);
                     continue;
                 }
             }

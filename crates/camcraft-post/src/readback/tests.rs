@@ -236,6 +236,71 @@ fn a_lines_source_is_what_it_does() {
     assert!(check_traced(&text, &parts, &profile, &wrong).is_err());
 }
 
+/// An arc of any size and turn reads back to itself on every built-in post:
+/// one so short that the one line it is written in ends near enough where it
+/// started to be taken for no move is still done by that line. In inches,
+/// where a word is out by up to 0.0013 mm, arcs 0.008 to 0.01 mm long were
+/// refused, and with them a profile round a part with a rounded edge.
+#[test]
+fn an_arc_of_any_size_reads_back() {
+    for name in Profile::builtin_names() {
+        let profile = Profile::builtin(name).unwrap().unwrap();
+        let mut refused = Vec::new();
+        for k in 0..4000 {
+            let k = f64::from(k);
+            let part = |by: f64| (k * by).fract();
+            // Radii from 0.002 to 20 mm and lengths from 0.001 mm to a whole
+            // turn, level and as a helix, spread evenly, the same every run.
+            let radius = 0.002 * 10f64.powf(4.0 * part(0.618_034));
+            let most = radius * std::f64::consts::TAU;
+            let length = 0.001 * (most / 0.001).powf(part(0.414_214));
+            let sweep = length / radius * if part(0.5) > 0.25 { 1.0 } else { -1.0 };
+            let centre = dvec3(90.0 * part(0.732_051), -70.0 * part(0.236_068), 0.0);
+            let start = 7.0 * part(0.302_776);
+            let fall = if part(0.25) > 0.6 { 0.1 * length } else { 0.0 };
+            let at = |a: f64, z: f64| centre + dvec3(radius * a.cos(), radius * a.sin(), z);
+            let (from, to) = (at(start, 0.0), at(start + sweep, -fall));
+            let arc = camcraft_toolpath::path::toolpath::Arc {
+                centre,
+                axis: DVec3::Z,
+                sweep,
+            };
+            let mut t = Toolpath::new();
+            t.rapid_to(from + dvec3(5.0, 3.0, 10.0)).unwrap();
+            t.feed_to(from + dvec3(5.0, 3.0, 0.0), MoveRole::Plunge, 300.0)
+                .unwrap();
+            t.feed_to(from, MoveRole::Cut, 1200.0).unwrap();
+            t.arc_to(to, arc, MoveRole::Cut, 1200.0).unwrap();
+            t.feed_to(to + dvec3(-4.0, 6.0, 0.0), MoveRole::Cut, 1200.0)
+                .unwrap();
+            t.feed_to(to + dvec3(-4.0, 6.0, 10.0), MoveRole::Retract, 900.0)
+                .unwrap();
+            let spec = ProgramSpec {
+                units: profile.units,
+                ..ProgramSpec::default()
+            };
+            let parts = [(&t, &spec)];
+            let (ops, lines) = crate::op::lower_traced(&parts).unwrap();
+            let (text, _, lines) =
+                crate::render::render_traced(&ops, &lines, &profile, "arc", "1.2.3").unwrap();
+            if let Err(p) = check_traced(&text, &parts, &profile, &lines) {
+                refused.push(format!("radius {radius:.4} length {length:.4}: {p}"));
+            }
+        }
+        assert!(
+            refused.is_empty(),
+            "{name}: {} refused, {}",
+            refused.len(),
+            refused
+                .iter()
+                .take(5)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("; ")
+        );
+    }
+}
+
 /// The lines coming to a path's start may say its first move or nothing,
 /// as a retract before it says nothing; the line that reaches it says its
 /// first move.
