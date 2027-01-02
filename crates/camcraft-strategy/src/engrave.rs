@@ -1121,7 +1121,7 @@ pub fn engrave(
             p,
             top: shape.top,
         };
-        let floors = even_levels(shape.top, shape.top - p.depth, p.stepdown);
+        let floors = even_levels(shape.top, shape.top - p.depth, p.stepdown)?;
         report.levels = report.levels.max(floors.len() as u64);
         let mut walks: Vec<Vec<Curve>> = Vec::with_capacity(outline.rings.len());
         for ring in 0..outline.rings.len() {

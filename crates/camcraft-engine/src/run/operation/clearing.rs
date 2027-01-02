@@ -316,20 +316,13 @@ pub(super) fn adaptive_2d_paths(
         // Which group each area is in, by its index.
         let mut grouped: Vec<(usize, usize)> = Vec::new();
         for &(index, area) in areas {
-            // As many as reach the floor, or refused: never cut short of it.
-            if let Some(d) = stepdown {
-                camcraft_strategy::levels::within_most_levels(
-                    "levels",
-                    ((area.top - area.bottom) / d).ceil(),
-                )
-                .map_err(in_op(name))?;
-            }
             let zs = camcraft_strategy::levels::stepped_levels(
                 area.top,
                 area.bottom,
                 stepdown,
                 asked.even_stepdowns,
-            );
+            )
+            .map_err(in_op(name))?;
             if zs.is_empty() {
                 too_shallow += 1;
                 continue;

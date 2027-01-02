@@ -276,7 +276,6 @@ pub(super) fn shallow_levels(
         }
         pending = next;
     }
-    added.truncate(MOST_SHALLOW);
     Ok(added
         .into_iter()
         .filter_map(|(z, zone, k)| {

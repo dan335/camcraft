@@ -73,9 +73,6 @@ use camcraft_toolpath::reach::LevelReach;
 /// How many times a chord is halved at most, to put it on the part.
 const MAX_SPLITS: u32 = 16;
 
-/// The most levels: far past any real part.
-const MAX_LEVELS: usize = 100_000;
-
 /// How far a point is pulled onto the part each time it is refined: the most
 /// it is left short by is this fraction of the tolerance.
 pub(crate) const PULL_TO: f64 = 0.02;
@@ -518,7 +515,7 @@ fn found_at(
     area: &Region,
     params: &WaterlineParams,
 ) -> Result<(Vec<f64>, Vec<Vec<Level>>), StrategyError> {
-    let levels = levels(params);
+    let levels = levels(params)?;
     if levels.is_empty() || area.is_empty() {
         return Ok((levels, Vec::new()));
     }
@@ -703,17 +700,16 @@ fn nearest_island(
 
 /// The levels, from the top down: a stepdown apart, the last at the bottom, and
 /// one at each flat face between.
-pub(crate) fn levels(params: &WaterlineParams) -> Vec<f64> {
+fn levels(params: &WaterlineParams) -> Result<Vec<f64>, StrategyError> {
     if params.top < params.bottom {
-        return Vec::new();
+        return Ok(Vec::new());
     }
-    let mut out: Vec<f64> = slabs(params.top, params.bottom, params.stepdown, &params.flats)
+    let mut out: Vec<f64> = slabs(params.top, params.bottom, params.stepdown, &params.flats)?
         .into_iter()
         .flat_map(|(z, flats)| std::iter::once(z).chain(flats))
         .collect();
     sort_levels(&mut out, true);
-    out.truncate(MAX_LEVELS);
-    out
+    Ok(out)
 }
 
 /// One level's passes, each with the piece of the footprint it is in; and what

@@ -572,7 +572,7 @@ pub fn profile(
     let mut finishing: Vec<Option<OffWall>> = Vec::new();
     let finish = params.finishing.filter(|_| side != ProfileSide::On);
     for (i, area) in areas.iter().enumerate() {
-        let levels = even_levels(area.top, area.bottom, params.stepdown);
+        let levels = even_levels(area.top, area.bottom, params.stepdown)?;
         if levels.is_empty() {
             report.too_shallow += 1;
             continue;
@@ -1128,7 +1128,7 @@ pub fn pocket(
     // Each area's rings, from its middle out, with its levels.
     let mut cleared: Vec<PocketArea> = Vec::new();
     for (index, area) in areas.iter().enumerate() {
-        let levels = even_levels(area.top, area.bottom, params.stepdown);
+        let levels = even_levels(area.top, area.bottom, params.stepdown)?;
         if levels.is_empty() {
             report.too_shallow += 1;
             continue;

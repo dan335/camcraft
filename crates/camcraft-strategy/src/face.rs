@@ -346,7 +346,7 @@ pub fn face(params: &FaceParams) -> Result<(RatedPath, PlanarReport), StrategyEr
 
     let mut report = PlanarReport::default();
     let asked = params.levels;
-    let zs = even_levels(asked.top, asked.bottom, asked.stepdown);
+    let zs = even_levels(asked.top, asked.bottom, asked.stepdown)?;
     let lines = passes(params)?;
     if zs.is_empty() {
         report.too_shallow = 1;

@@ -805,7 +805,7 @@ pub fn circular(
             round.bottom,
             levels_asked.stepdown,
             levels_asked.even,
-        );
+        )?;
         if zs.is_empty() {
             return Err(RoundError::NoDepth {
                 x: round.at.x,

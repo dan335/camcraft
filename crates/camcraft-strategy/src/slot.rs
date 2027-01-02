@@ -351,7 +351,7 @@ pub fn slot(slots: &[Slot], p: &SlotParams) -> Result<(RatedPath, SlotReport), S
         if length.is_nan() || length <= tol {
             return Err(SlotError::NotASlot { x: at.x, y: at.y });
         }
-        let zs = stepped_levels(s.top, s.bottom, p.stepdown, false);
+        let zs = stepped_levels(s.top, s.bottom, p.stepdown, false)?;
         report.slots += 1;
         report.levels = report.levels.max(zs.len() as u64);
         if s.radius - p.radius > tol {

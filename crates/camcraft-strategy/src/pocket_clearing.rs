@@ -182,7 +182,7 @@ pub fn pocket_clearing(
     let tolerance = reach.tolerance();
     let arc = tolerance * 0.5;
 
-    let levels = levels(params);
+    let levels = levels(params)?;
     // What a level clears up to, where something lies beneath the tops: the
     // level above it a stepdown away, which cuts down to itself; above the
     // first, everything.
@@ -402,13 +402,15 @@ fn columns_box(stock: &HeightMap, level: f64) -> Option<(DVec2, DVec2)> {
 /// The levels, in the order they are cut, each with the level below it if it is
 /// a flat one: from the top down a stepdown apart, and each flat level after the
 /// one just below it, from the bottom up.
-fn levels(params: &ClearingParams) -> Vec<(f64, Option<f64>)> {
-    slabs(params.top, params.bottom, params.stepdown, &params.flats)
-        .into_iter()
-        .flat_map(|(z, flats)| {
-            std::iter::once((z, None)).chain(flats.into_iter().map(move |f| (f, Some(z))))
-        })
-        .collect()
+fn levels(params: &ClearingParams) -> Result<Vec<(f64, Option<f64>)>, StrategyError> {
+    Ok(
+        slabs(params.top, params.bottom, params.stepdown, &params.flats)?
+            .into_iter()
+            .flat_map(|(z, flats)| {
+                std::iter::once((z, None)).chain(flats.into_iter().map(move |f| (f, Some(z))))
+            })
+            .collect(),
+    )
 }
 
 /// One level's passes, a tree of them for each piece; and what was dropped on

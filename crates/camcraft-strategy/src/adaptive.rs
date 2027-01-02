@@ -85,9 +85,7 @@ use camcraft_toolpath::reach::LevelReach;
 use glam::{DVec2, DVec3, dvec3};
 use rayon::prelude::*;
 
-use crate::levels::{
-    MATERIAL_THICKNESS, SAME_LEVEL, even_slabs, sort_levels, with_fine_levels, within_most_levels,
-};
+use crate::levels::{MATERIAL_THICKNESS, SAME_LEVEL, even_slabs, sort_levels, with_fine_levels};
 use crate::{StrategyError, check, check_levels};
 
 mod bits;
@@ -621,12 +619,7 @@ pub fn adaptive_rough(
     // Levels from the top down, evenly no more than a stepdown apart, each flat
     // level in the slab of the one just below it, cut after it from the
     // bottom up: those too near the level above to be worth one left out.
-    // As many as reach the bottom, or refused: never cut short of it.
-    within_most_levels(
-        "levels",
-        ((params.top - params.bottom) / params.stepdown).ceil(),
-    )?;
-    let mut slabs = even_slabs(params.top, params.bottom, params.stepdown, &flats);
+    let mut slabs = even_slabs(params.top, params.bottom, params.stepdown, &flats)?;
     levels::without_thin(&mut slabs, params.top, params.min_flat_stepdown, |_| true);
     let mut slabs = match params.fine_stepdown {
         Some(fine) => with_fine_levels(slabs, params.top, fine)?,
