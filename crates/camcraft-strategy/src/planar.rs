@@ -221,6 +221,8 @@ pub struct PlanarReport {
     pub areas: u64,
     /// Areas left alone because their floor is not below their top.
     pub too_shallow: u64,
+    /// Floors picked for a pocket that the tool is too wide for, and are left.
+    pub narrow_floors: u64,
     /// Rings round each level, counted once however many levels they are cut at.
     pub rings: u64,
     /// The most levels any area was cut in.
@@ -513,6 +515,38 @@ fn picks_near(piece: &Region, arc: f64, picked: &[DVec3]) -> Vec<DVec3> {
         .filter(|p| near.contains(p.truncate()))
         .copied()
         .collect()
+}
+
+/// Whether the tool, `radius` across from its axis, fits into `floor`, picked
+/// for a pocket cut in `areas`, whose own bottom is `bottom`: whether its
+/// centre stands over the floor at that depth, or it cuts most of the floor
+/// from beside it. Corners it leaves, as round a tool as it is, are no reason
+/// to say it does not fit; a floor narrower than it is.
+pub fn fits_floor(
+    floor: &Region,
+    bottom: f64,
+    areas: &[Area],
+    radius: f64,
+    arc: f64,
+) -> Result<bool, StrategyError> {
+    let mut cut = Vec::new();
+    for area in areas {
+        if area.bottom > bottom + 2.0 * arc {
+            continue;
+        }
+        let reach = area.region.bounds().map(|(lo, hi)| {
+            let room = DVec2::splat(radius + arc);
+            (lo - room, hi + room)
+        });
+        if !overlapping(reach, floor.bounds()) {
+            continue;
+        }
+        if area.region.intersection(floor)?.area() > 1e-9 {
+            return Ok(true);
+        }
+        cut.push(area.region.offset(radius, arc).intersection(floor)?);
+    }
+    Ok(Region::union_all(&cut)?.area() >= 0.5 * floor.area())
 }
 
 /// A profile round each area's rings, `side` of the boundary they came from,

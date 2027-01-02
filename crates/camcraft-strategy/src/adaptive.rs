@@ -403,6 +403,9 @@ pub struct AdaptiveReport {
     pub fine_levels: u64,
     /// Of them, levels added in shallow areas.
     pub shallow_levels: u64,
+    /// Floors picked for a 2D pocket that the tool is too wide for, and are
+    /// left.
+    pub narrow_floors: u64,
     /// Passes emitted.
     pub passes: u64,
     /// Links between passes made without lifting.
@@ -513,6 +516,7 @@ impl std::ops::AddAssign for AdaptiveReport {
             flat_levels,
             fine_levels,
             shallow_levels,
+            narrow_floors,
             passes,
             stayed_down,
             entries,
@@ -537,6 +541,7 @@ impl std::ops::AddAssign for AdaptiveReport {
         self.flat_levels += flat_levels;
         self.fine_levels += fine_levels;
         self.shallow_levels += shallow_levels;
+        self.narrow_floors += narrow_floors;
         self.passes += passes;
         self.stayed_down += stayed_down;
         self.entries += entries;

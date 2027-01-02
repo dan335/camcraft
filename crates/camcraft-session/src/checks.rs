@@ -417,6 +417,23 @@ fn adaptive_guards(r: &camcraft_strategy::adaptive::AdaptiveReport, u: Lengths) 
     ))
 }
 
+/// CC207. Floors picked for a pocket that its tool is too wide for, `n` of
+/// them.
+fn narrow_floors(n: u64) -> Option<Finding> {
+    (n > 0).then(|| {
+        finding(
+            Level::Warn,
+            "CC207",
+            format!(
+                "{} left, as the tool is too wide for {}.",
+                many(n, "picked floor is", "picked floors are"),
+                if n == 1 { "it" } else { "them" }
+            ),
+            "Cut what is left with a smaller tool.".into(),
+        )
+    })
+}
+
 /// CC248: what adaptive clearing could reach and left, worth a pass by the
 /// job's tolerance and thicker than the stock it is to leave on the part's
 /// sides: each level's, by why it was left, with how wide it is at its widest
@@ -1403,6 +1420,7 @@ fn operation_findings(
                     "A smaller helix, or a smaller tool, would reach them.".into(),
                 ));
             }
+            out.extend(narrow_floors(r.narrow_floors));
             out.extend(adaptive_bound(r, u));
             out.extend(adaptive_guards(r, u));
             out.extend(adaptive_leftovers(r, u));
@@ -1419,6 +1437,7 @@ fn operation_findings(
                     "Set the Bottom lower, or the Top higher.".into(),
                 ));
             }
+            out.extend(narrow_floors(r.narrow_floors));
         }
         // A hole the tool does not fit is among the run's own warnings.
         StrategyDetail::Drill(_) => {}

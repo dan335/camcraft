@@ -835,7 +835,8 @@ picked at different depths each go to theirs, or the part's bottom. Floors of a
 pocket (and of a 2D adaptive's) that touch, a stepped pocket's or an island's
 top and the floor round it, are cleared together down to the highest of them,
 then the lower ones from there down to their own, where the faces picked are
-all the floor there is; a profile goes to the lowest. A top or
+all the floor there is; a profile goes to the lowest. A picked floor the tool
+is too wide for is left, and the run says how many are (CC207). A top or
 bottom measured from the selection (`ref = "selection"`) is each area's own: the highest or lowest point picked in it, plus the
 offset, so `bottom = { ref = "selection", offset = -0.5 }` cuts half a millimetre
 under every picked loop. A pocket clearing or facing operation measures one from all its
@@ -3565,7 +3566,7 @@ ft/min. An operation's own warnings are said the same way.
 | CC204 | note | Passes broken at a wall or a steep face, the tool lifting and going back in |
 | CC205 | warn | A clearing operation found nothing to clear |
 | CC206 | note | Stock is left more than 1 mm above the part (in a metal, two simulation cells or 0.1 mm): how much, and the largest places, each where and how tall; beside a steep wall, above the highest the part comes within the check's reach |
-| CC207 | warn | Areas of a profile, pocket or facing not cut, as the Bottom is not below the Top there |
+| CC207 | warn | Areas of a profile, pocket or facing not cut, as the Bottom is not below the Top there; or floors picked for a pocket or a 2D adaptive left, as the tool is too wide for them: how many |
 | CC208 | warn | Adaptive clearing left an area uncut, with no room to go down into it |
 | CC209 | warn | A finishing operation found nothing to finish, and why |
 | CC210 | warn | A scallop's, 3D spiral's or morphed spiral's grid was made coarser to keep within its memory limit |

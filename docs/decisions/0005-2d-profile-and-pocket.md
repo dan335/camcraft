@@ -126,4 +126,9 @@ the lowest.
 
 Floors that meet only at a corner are pockets apart. The corner they share is
 a pick of both, so the higher was cut to the lower; now a pick on a floor that
-only touches an area has no say in how deep the area goes.
+only touches an area has no say in how deep the area goes. A picked floor the
+tool is too wide for, a channel between two floors say, was left with nothing
+said: an operation was refused only where the tool fitted into none of them. It
+is now counted and said (CC207). The tool fits into a floor where its centre
+stands over it at the floor's depth, or where it cuts half of it or more from
+beside it.

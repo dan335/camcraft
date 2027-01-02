@@ -1047,13 +1047,14 @@ impl<'a> Shared<'a> {
                 Target::Limit(limit)
             }
         } else if uses.outline {
-            Target::Areas(planar_areas(
+            let (areas, narrow) = planar_areas(
                 self.job,
                 (named, r, op.outline),
                 (picking, self.bodies),
                 heights,
                 tool,
-            )?)
+            )?;
+            Target::Areas(areas, narrow)
         } else if uses.holes == Some(Holes::Rims) {
             Target::Holes(drill_holes(
                 self.job,

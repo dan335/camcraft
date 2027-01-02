@@ -283,7 +283,7 @@ pub(super) struct Adaptive2dAsked {
 pub(super) fn adaptive_2d_paths(
     work: &Work<'_>,
     asked: Adaptive2dAsked,
-    areas: &[Area],
+    (areas, narrow_floors): (&[Area], u64),
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
     let name = work.name;
@@ -381,6 +381,8 @@ pub(super) fn adaptive_2d_paths(
     if too_shallow > 0 {
         warnings.push(too_shallow_said(too_shallow));
     }
+    report.narrow_floors = narrow_floors;
+    warnings.extend(narrow_floors_said(work, narrow_floors));
     tell_adaptive(&base, &report, warnings);
     Ok((path, report.passes, StrategyDetail::Adaptive2d(report)))
 }
@@ -398,7 +400,7 @@ pub(super) fn level_leads(l: LeadSizes) -> LeadArc {
 /// A 2D profile or pocket of `areas`.
 pub(super) fn planar_paths(
     work: &Work<'_>,
-    areas: &[Area],
+    (areas, narrow_floors): (&[Area], u64),
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
     let (name, r) = (work.name, work.resolved);
@@ -433,7 +435,7 @@ pub(super) fn planar_paths(
             .then(|| work.walls())
             .flatten(),
     };
-    let (path, report, detail): (RatedPath, PlanarReport, fn(PlanarReport) -> StrategyDetail) =
+    let (path, mut report, detail): (RatedPath, PlanarReport, fn(PlanarReport) -> StrategyDetail) =
         match r.own {
             Own::Profile { side, .. } => {
                 let (path, report) = profile(areas, side, &params).map_err(in_op(name))?;
@@ -464,7 +466,22 @@ pub(super) fn planar_paths(
     if report.too_shallow > 0 {
         warnings.push(too_shallow_said(report.too_shallow));
     }
+    report.narrow_floors = narrow_floors;
+    warnings.extend(narrow_floors_said(work, narrow_floors));
     Ok((path, report.passes, detail(report)))
+}
+
+/// What `n` floors picked for a pocket that the tool is too wide for say;
+/// nothing where there are none.
+fn narrow_floors_said(work: &Work<'_>, n: u64) -> Option<String> {
+    (n > 0).then(|| {
+        format!(
+            "{} left, as the {} tool is too wide for {}.",
+            many(n, "picked floor is", "picked floors are"),
+            camcraft_job::say::Lengths(work.job.unit).len(2.0 * work.tool.cutter_radius(), 3),
+            if n == 1 { "it" } else { "them" }
+        )
+    })
 }
 
 /// What areas not cut, as their Bottom is not below their Top, say.
@@ -644,14 +661,16 @@ pub(super) fn group_by_group(
 /// split into its pieces, each with its top and floor
 /// ([`HeightsUsed::levels_2d`](camcraft_job::HeightsUsed::levels_2d)); the
 /// floor raised by the stock to leave down. As `named`, which resolves to
-/// `r`, picks them, `picking`.
+/// `r`, picks them, `picking`. And how many of the floors picked for a pocket
+/// the tool is too wide for ([`fits_floor`]), so that none of the areas is
+/// theirs.
 pub(in crate::run) fn planar_areas(
     job: &Job,
     (named, r, outline): (Named<'_>, &Resolved, Outline),
     (picking, bodies): (&Picking<'_>, &Bodies<'_>),
     ctx: &HeightContext,
     tool: &EffectiveTool,
-) -> Result<Vec<Area>, RunError> {
+) -> Result<(Vec<Area>, u64), RunError> {
     let name = named.name;
     let prepared = picking.prepared();
     let (shape, picked) = picking
@@ -667,11 +686,16 @@ pub(in crate::run) fn planar_areas(
     let floors = if selected && matches!(r.own, Own::Pocket { .. } | Own::Adaptive2d { .. }) {
         picking
             .found()
-            .and_then(|p| p.floors(job.tolerance))
+            .and_then(crate::setup::features::Picked::floors)
             .map_err(in_op(name))?
     } else {
         Vec::new()
     };
+    let heights = Picks::of(floors.iter().map(|f| f.1));
+    let stepped = heights.is_some_and(|h| h.highest - h.lowest > job.tolerance);
+    // Of each floor, whether there is stock over it, and whether the tool
+    // fits into it.
+    let mut reached = vec![(false, false); floors.len()];
     // Blocks apart are cut apart, each group from its own top as it stands:
     // what of the outline lies at each, or without one the box round its
     // blocks.
@@ -721,7 +745,7 @@ pub(in crate::run) fn planar_areas(
                 None => Ok(open),
             }
         };
-        let cut = if floors.is_empty() {
+        let cut = if !stepped {
             let shape = open(shape).map_err(in_op(name))?;
             areas(&shape, &circles, offset, arc, &picked, &levels)
         } else {
@@ -739,8 +763,25 @@ pub(in crate::run) fn planar_areas(
                 &levels,
             )
         };
+        let cut = cut.map_err(in_op(name))?;
+        for ((floor, z), (stands, fits)) in floors.iter().zip(&mut reached) {
+            let here = match near {
+                Some(near) => floor.intersection(near).map_err(in_op(name))?,
+                None => floor.clone(),
+            };
+            if *fits || here.area() <= 1e-9 {
+                continue;
+            }
+            *stands = true;
+            let own = levels(Some(Picks {
+                lowest: *z,
+                highest: *z,
+            }));
+            *fits =
+                fits_floor(&here, own.1, &cut, tool.cutter_radius(), arc).map_err(in_op(name))?;
+        }
         let before = found.len();
-        found.extend(cut.map_err(in_op(name))?.into_iter().map(|a| Area {
+        found.extend(cut.into_iter().map(|a| Area {
             under: a.under.map(|k| before + k),
             ..a
         }));
@@ -750,7 +791,8 @@ pub(in crate::run) fn planar_areas(
             diameter: 2.0 * tool.cutter_radius(),
         }));
     }
-    Ok(found)
+    let narrow = reached.iter().filter(|(stands, fits)| *stands && !fits);
+    Ok((found, narrow.count() as u64))
 }
 
 /// `shape`, picked pockets, with their open sides opened: where a pocket's

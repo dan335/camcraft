@@ -32,7 +32,7 @@ use camcraft_strategy::patterns::{Centred, radial, reaching, spiral};
 use camcraft_strategy::pencil::{PencilParams, pencil};
 use camcraft_strategy::planar::{
     Area, Floors, LeadArc, PlanarParams, PlanarReport, Spiral, WallFinish, areas, centre_offset,
-    floor_areas, pocket, profile,
+    fits_floor, floor_areas, pocket, profile,
 };
 use camcraft_strategy::pocket_clearing::{ClearingParams, pocket_clearing};
 use camcraft_strategy::project::picked_lines;
@@ -709,8 +709,9 @@ pub(super) enum Target {
     Limit(Option<Region>),
     /// A drilling operation's holes, in order.
     Holes(Vec<Hole>),
-    /// A 2D operation's areas, each with its floor.
-    Areas(Vec<Area>),
+    /// A 2D operation's areas, each with its floor, and how many floors picked
+    /// for a pocket its tool is too wide for.
+    Areas(Vec<Area>, u64),
     /// A bore's, a circular's or a thread's round walls, in order.
     Rounds(Vec<Round>),
     /// A slot operation's slots, in order.
@@ -743,11 +744,12 @@ impl Target {
         }
     }
 
-    /// Its areas: none but a 2D operation's.
-    fn areas(&self) -> &[Area] {
+    /// Its areas, and how many picked floors its tool is too wide for: none
+    /// but a 2D operation's.
+    fn areas(&self) -> (&[Area], u64) {
         match self {
-            Target::Areas(areas) => areas,
-            _ => &[],
+            Target::Areas(areas, narrow) => (areas, *narrow),
+            _ => (&[], 0),
         }
     }
 
@@ -960,7 +962,7 @@ impl camcraft_toolpath::keep::Kept for Target {
         let held = match self {
             Target::Limit(_) => 0,
             Target::Holes(holes) => holes.len(),
-            Target::Areas(areas) => areas.len(),
+            Target::Areas(areas, _) => areas.len(),
             Target::Rounds(rounds) => rounds.len(),
             Target::Slots(slots) => slots.len(),
             Target::Curves(curves) | Target::Along(_, curves) => curves.len(),
@@ -1475,7 +1477,7 @@ fn reached_features(
             Target::Chamfers(chamfers.only(edges))
         }
         Target::Limit(limit) => Target::Limit(limit.clone()),
-        Target::Areas(areas) => Target::Areas(areas.clone()),
+        Target::Areas(areas, narrow) => Target::Areas(areas.clone(), *narrow),
         Target::Curves(curves) => Target::Curves(curves.clone()),
         Target::Along(limit, curves) => Target::Along(limit.clone(), curves.clone()),
     };

@@ -3356,6 +3356,117 @@ fn a_stepped_pockets_floors_are_each_cut_to_their_own() {
     }
 }
 
+/// Three floors picked, the middle one a channel narrower than the tool: the
+/// other two are cut to their own, and the run says one is left.
+#[test]
+fn a_picked_floor_narrower_than_the_tool_is_said() {
+    use camcraft_geom::parts::{Piece, solid};
+    use camcraft_job::Operation;
+    let at = |points: &[(f64, f64)]| -> Vec<DVec2> {
+        points.iter().map(|&(x, y)| dvec2(x, y)).collect()
+    };
+    let piece = |outline: Vec<DVec2>, holes: Vec<Vec<DVec2>>, top: f64| Piece {
+        outline,
+        holes,
+        floor: 0.0,
+        top,
+    };
+    let channel = [(30.0, 18.0), (40.0, 18.0), (40.0, 22.0), (30.0, 22.0)];
+    let hole = at(&[
+        (10.0, 10.0),
+        (30.0, 10.0),
+        (30.0, 18.0),
+        (40.0, 18.0),
+        (40.0, 10.0),
+        (60.0, 10.0),
+        (60.0, 30.0),
+        (40.0, 30.0),
+        (40.0, 22.0),
+        (30.0, 22.0),
+        (30.0, 30.0),
+        (10.0, 30.0),
+    ]);
+    let left = [
+        (10.0, 10.0),
+        (30.0, 10.0),
+        (30.0, 18.0),
+        (30.0, 22.0),
+        (30.0, 30.0),
+        (10.0, 30.0),
+    ];
+    let right = [
+        (40.0, 10.0),
+        (60.0, 10.0),
+        (60.0, 30.0),
+        (40.0, 30.0),
+        (40.0, 22.0),
+        (40.0, 18.0),
+    ];
+    let block = [(0.0, 0.0), (70.0, 0.0), (70.0, 40.0), (0.0, 40.0)];
+    let body = Body::derived(solid(&[
+        piece(at(&block), vec![hole], 20.0),
+        piece(at(&left), Vec::new(), 16.0),
+        piece(at(&channel), Vec::new(), 13.0),
+        piece(at(&right), Vec::new(), 10.0),
+    ]));
+    let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
+    let floors = [[20.0, 20.0, 16.0], [50.0, 20.0, 10.0], [35.0, 20.0, 13.0]];
+    for strategy in ["pocket", "adaptive-2d"] {
+        for (picked, narrow) in [(3, 1), (1, 0)] {
+            let mut job = flush_stock();
+            let mut op = Operation::new("floors", StrategySpec::named(strategy).unwrap());
+            op.tool = Some("rough".into());
+            op.outline = Outline::Selection;
+            op.selection = picks_at(&body, &floors[..picked], &[]);
+            op.passes.feed = 1000.0;
+            op.passes.stepdown = Some(3.0);
+            op.passes.stepover = 2.0;
+            op.passes.stock_to_leave = camcraft_job::StockToLeave::default();
+            job.setups[0].operations = vec![op];
+            job.validate().unwrap();
+            let result = run_setup(&job, 0, &bodies).unwrap();
+            assert_eq!(result.verify.gouged, 0, "{strategy}");
+            let said = match &result.operations[0].detail {
+                StrategyDetail::Pocket(r) => r.narrow_floors,
+                StrategyDetail::Adaptive2d(r) => r.narrow_floors,
+                other => panic!("reported {other:?}"),
+            };
+            assert_eq!(said, narrow, "{strategy}, {picked} picked");
+            let warned = result.operations[0]
+                .warnings
+                .iter()
+                .any(|w| w.starts_with("1 picked floor is left, as the 6.000 mm tool"));
+            assert_eq!(warned, narrow == 1, "{:?}", result.operations[0].warnings);
+            let stock = result.keyframes.last().unwrap().unpack().unwrap();
+            let high = |x: f64| {
+                let field = stock.top();
+                let (mut best, mut h) = (f64::MAX, 0.0);
+                for iy in 0..field.ny() {
+                    for ix in 0..field.nx() {
+                        let off = field.position(ix, iy).unwrap().distance(dvec2(x, 20.0));
+                        if off < best {
+                            (best, h) = (off, field.get(ix, iy).unwrap());
+                        }
+                    }
+                }
+                h
+            };
+            let want = if picked == 3 {
+                [16.0, 20.0, 10.0]
+            } else {
+                [16.0, 20.0, 20.0]
+            };
+            for (x, want) in [20.0, 35.0, 50.0].into_iter().zip(want) {
+                assert!(
+                    (high(x) - want).abs() < 0.1,
+                    "{strategy}: {} at {x}",
+                    high(x)
+                );
+            }
+        }
+    }
+}
+
 /// One edge of a block chamfered, and not those it meets at its ends: the
 /// block's end faces there are what the chamfer runs out through, so neither
 /// its clearance nor the check of the part keeps it from them, and it is as

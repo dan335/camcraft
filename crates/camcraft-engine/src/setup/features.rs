@@ -606,23 +606,14 @@ impl Picked {
         Picks::of(self.points().map(|p| p.z))
     }
 
-    /// The level faces, each seen from above with how high it is, where they
-    /// are not all at one height, to within `tolerance`; none where they are.
-    pub fn floors(&self, tolerance: f64) -> Result<Vec<(Region, f64)>, FeatureError> {
-        let level: Vec<(&PickedFace, f64)> = self
-            .faces
+    /// The level faces, each seen from above with how high it is.
+    pub fn floors(&self) -> Result<Vec<(Region, f64)>, FeatureError> {
+        self.faces
             .iter()
             .filter_map(|f| {
                 let p = Picks::of(f.triangles.iter().flatten().map(|p| p.z))?;
                 (p.highest - p.lowest <= 1e-6).then_some((f, p.lowest))
             })
-            .collect();
-        let heights = Picks::of(level.iter().map(|f| f.1));
-        if heights.is_none_or(|h| h.highest - h.lowest <= tolerance) {
-            return Ok(Vec::new());
-        }
-        level
-            .into_iter()
             .map(|(face, z)| {
                 let alone = Self {
                     faces: vec![face.clone()],

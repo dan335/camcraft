@@ -574,6 +574,46 @@ fn floors_that_meet_at_a_corner_are_each_cut_to_their_own() {
     }
 }
 
+/// A floor the tool is too wide for, a channel between two it fits into, is
+/// found out as one, and the lowest floor still goes on down from where the
+/// area over it ends, not from the top.
+#[test]
+fn a_floor_narrower_than_the_tool_is_found_out() {
+    let faces = [
+        (Region::rectangle(DVec2::ZERO, DVec2::splat(20.0)), -4.0),
+        (Region::rectangle(dvec2(20.0, 8.0), dvec2(30.0, 12.0)), -7.0),
+        (
+            Region::rectangle(dvec2(30.0, 0.0), dvec2(50.0, 20.0)),
+            -10.0,
+        ),
+    ];
+    let (shape, picked) = picked_floors(&faces);
+    let part = Region::rectangle(DVec2::splat(-10.0), DVec2::splat(60.0));
+    let floors = Floors {
+        faces: &faces,
+        part: &part,
+    };
+    let open = |r: &Region| Ok(r.clone());
+    let found = floor_areas(
+        (&shape, &open),
+        &[],
+        -3.0,
+        0.01,
+        &picked,
+        floors,
+        &floor(-1.0),
+    )
+    .unwrap();
+    let fits: Vec<bool> = faces
+        .iter()
+        .map(|(r, z)| fits_floor(r, *z, &found, 3.0, 0.01).unwrap())
+        .collect();
+    assert_eq!(fits, [true, false, true]);
+    let lowest = found.iter().find(|a| a.bottom == -10.0).unwrap();
+    assert_eq!(lowest.top, -7.0);
+    assert_eq!(found[lowest.under.unwrap()].bottom, -7.0);
+}
+
 /// A part inside another part's hole is cut out before that hole frees it.
 #[test]
 fn a_part_inside_a_hole_is_cut_first() {
