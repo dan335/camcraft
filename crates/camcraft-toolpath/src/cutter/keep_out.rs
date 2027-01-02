@@ -66,13 +66,17 @@
 //! two, each grown back by its covering error
 //!
 //! ```text
-//! e = max(r − √(r² − h²), ρ(h)) + |Δz| / 2
+//! e = max(r − √(r² − h²), ρ(√(f² + h²))) + |Δz| / 2
 //! ```
 //!
-//! `r` its widest radius and `ρ` how far its profile rises from its tip: a
+//! `r` its widest radius, `f` its flat end's, nothing where it has none, and
+//! `ρ(d)` how far its profile has risen `d` from its axis. At its side, a
 //! circle of the tool between lies within `r − √(r² − h²)` of the two at the
-//! ends beside, the tip's region within the rise of its profile, and the
-//! height adds. Grown back by `e`, `K ⊖ s` is inside `K ⊖ (s − e)`.
+//! ends beside. Its flat end reaches `f` from the axis square to the move,
+//! `√(f² + h²)` from the axes of the two, and is within the rise of the
+//! profile there of them, as every circle up the profile is: a cone's flat
+//! tip, narrow beside its side, leaves the more between. The height adds.
+//! Grown back by `e`, `K ⊖ s` is inside `K ⊖ (s − e)`.
 //!
 //! Where the tool as held, not shrunk, is `p` below where it would rest
 //! (nothing where it is on the part or above it), it raised by `p` is clear,
@@ -380,7 +384,13 @@ impl<'s> KeepOut<'s> {
             } else {
                 f64::INFINITY
             };
-            let tip = tool.height_at(h).unwrap_or(f64::INFINITY);
+            // A tool flat right across has no edge but its side.
+            let flat = tool.radius_at(0.0);
+            let tip = if flat < r {
+                tool.height_at(flat.hypot(h)).unwrap_or(f64::INFINITY)
+            } else {
+                0.0
+            };
             side.max(tip)
         };
         let worst = self
@@ -609,5 +619,61 @@ impl<'s> Sweep<'s> {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use camcraft_geom::mesh::TriMesh;
+    use camcraft_geom::synthetic::cuboid;
+    use camcraft_job::tool_shape::{Bullnose, Cone, Cutter};
+    use glam::dvec3;
+
+    use super::*;
+    use crate::cutter::surfaces::PartSurfaces;
+
+    /// What is known without a drop is so: over the edge of a step, a chord
+    /// shown clear by its ends and its middle, each dropped, is clear by every
+    /// triangle asked, whatever the tool's shape. A cone with a flat tip was
+    /// shown clear with its tip's rim past the tolerance in the edge.
+    #[test]
+    fn a_chord_shown_clear_over_an_edge_is_clear() {
+        let step = TriMesh::merged(&[
+            &cuboid(dvec3(-10.0, -10.0, -6.0), dvec3(0.0, 10.0, 0.0)),
+            &cuboid(dvec3(0.0, -10.0, -6.0), dvec3(10.0, 10.0, -5.0)),
+        ])
+        .unwrap();
+        let part = PartSurfaces::whole(DropCutter::new(&step));
+        let cone = |tip: f64, half: f64| Cone::new(6.0, tip, half).unwrap().into();
+        let bull = |corner: f64| Bullnose::new(3.0, corner).unwrap().into();
+        let tools: [Cutter; 7] = [
+            cone(1.0, 0.5),
+            cone(0.1, 0.5),
+            cone(2.0, 1.0),
+            cone(0.0, 0.8),
+            bull(0.0),
+            bull(1.0),
+            bull(3.0),
+        ];
+        let mut shown = 0;
+        for tool in tools {
+            let seat_tool = EffectiveTool::of(&tool, Allowance::none()).unwrap();
+            let seat = part.under(&seat_tool).unwrap();
+            let keep = KeepOut::new(&seat, 0.01);
+            let mut scratch = Vec::new();
+            let mut at = |x: f64| dvec3(x, 0.1, seat.drop_at_in(x, 0.1, &mut scratch).unwrap());
+            for from in (0..700).map(|i| f64::from(i) * 0.005) {
+                for long in [0.02, 0.05, 0.1, 0.3] {
+                    let (a, b) = (at(from), at(from + long));
+                    if keep.clear_between(a, b, Some(at(from + 0.5 * long))) {
+                        shown += 1;
+                        let into = exact::into(&keep.full, (a, b), true).deepest;
+                        assert_eq!(into, None, "{tool:?} from {a} to {b}");
+                    }
+                }
+            }
+        }
+        assert!(shown > 10_000, "{shown}");
     }
 }
