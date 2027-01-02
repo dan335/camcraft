@@ -412,8 +412,9 @@ impl<C: Clearance, M: Material, S: Surface, F: FeedKind> Linker<'_, C, M, S, F> 
                 };
                 let stop = over.min(safe);
                 // Arriving at `to` itself is no plunge where it is already the
-                // safe distance clear, as a helix's start is.
-                let clear = self.feed_height(to.truncate(), f64::MIN) <= to.z + 1e-9;
+                // safe distance clear, as a helix's start is: to the tolerance,
+                // as the material's top is held to a few millionths.
+                let clear = self.feed_height(to.truncate(), f64::MIN) <= to.z + self.p.tolerance;
                 if stop <= to.z && !clear {
                     self.report.suspicious_plunges += 1;
                 } else if stop < safe {

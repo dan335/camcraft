@@ -470,6 +470,26 @@ fn a_start_clear_of_the_material_is_no_plunge() {
     assert_eq!(report.suspicious_plunges, 0);
 }
 
+/// A hole's R plane the safe distance over the material but for the millionth
+/// or two its height is rounded by, with the tool going across at it, is
+/// clear: no plunge starts in the material there.
+#[test]
+fn a_start_clear_but_for_rounding_is_no_plunge() {
+    let r_plane = params().safe_distance - 2.0e-6;
+    let mut hole = Toolpath::new();
+    let told = crate::path::toolpath::Facts {
+        starts_clear: Some(true),
+        ..crate::path::toolpath::Facts::none()
+    };
+    hole.link_to(dvec3(0.0, 0.0, r_plane), 300.0, told).unwrap();
+    hole.feed_to(dvec3(0.0, 0.0, -4.0), MoveRole::Plunge, 300.0)
+        .unwrap();
+    let plane = ClearancePlane::new(r_plane).unwrap();
+    let mut flush = level_material();
+    let (_, report) = link(&hole, &plane, &mut flush, &NoPart, &params()).unwrap();
+    assert_eq!(report.suspicious_plunges, 0);
+}
+
 /// The clearance source is asked about the traverse, not about a fixed height.
 /// This is what lets a varying field drop in later without touching callers.
 #[test]
