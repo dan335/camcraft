@@ -46,7 +46,7 @@ use eframe::egui;
 
 use crate::tools::manager::short_path;
 use crate::undo::Edited;
-use camcraft_ui::field;
+use camcraft_ui::field::{self, pending};
 use camcraft_ui::help::Help;
 use camcraft_ui::help::topics::machine as topics;
 use camcraft_ui::measure::Measure;
@@ -327,6 +327,8 @@ impl MachineManager {
 
     /// The whole window, in `ui`, beside the tool library `tools`.
     pub fn ui(&mut self, ui: &mut egui::Ui, tools: Option<&Folder>) {
+        let ctx = ui.ctx().clone();
+        let was = self.selected.clone();
         let bar = egui::Frame::new()
             .fill(theme::egui_color(theme::surface_1()))
             .inner_margin(egui::Margin::symmetric(12, 8));
@@ -344,6 +346,15 @@ impl MachineManager {
             .show(ui, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| self.list(ui));
             });
+        // Another machine chosen while a field is typed into: the one it is
+        // of is drawn once more, for the field to take what is typed.
+        let there = |name: &String| self.library.edited.contains_key(name);
+        let hold =
+            self.selected != was && was.as_ref().is_some_and(there) && pending::under_way(&ctx);
+        let chosen = hold.then(|| {
+            pending::finish(&ctx, true);
+            std::mem::replace(&mut self.selected, was.clone())
+        });
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
@@ -355,10 +366,16 @@ impl MachineManager {
                     .auto_shrink([false, false])
                     .show(ui, |ui| self.editor(ui, tools));
             });
+        if let Some(to) = chosen {
+            self.select(to);
+        }
+        if self.selected != was {
+            pending::shows_another(&ctx);
+        }
         // A field writes only what is taken from it, on Enter or on leaving
         // it, or at the end of a drag: each frame's edits, once nothing is
         // dragged, are one step to undo, and saved.
-        if camcraft_ui::field::pending::settled(ui.ctx()) {
+        if pending::settled(&ctx) {
             self.library.checkpoint();
             self.save_library();
         }
@@ -559,17 +576,15 @@ impl MachineManager {
             }
         });
         ui.add_space(theme::SPACE_3);
-        ui.horizontal(|ui| {
-            if widgets::button(ui, Variant::Ghost, Size::Sm, Some(Icon::Copy), "Duplicate")
-                .clicked()
-            {
-                self.duplicate(&name);
-            }
-            if widgets::button(ui, Variant::Danger, Size::Sm, Some(Icon::Trash), "Delete").clicked()
-            {
-                self.delete(&name);
-            }
-        });
+        let (duplicate, delete) = ui
+            .horizontal(|ui| {
+                let duplicate =
+                    widgets::button(ui, Variant::Ghost, Size::Sm, Some(Icon::Copy), "Duplicate");
+                let delete =
+                    widgets::button(ui, Variant::Danger, Size::Sm, Some(Icon::Trash), "Delete");
+                (duplicate.clicked(), delete.clicked())
+            })
+            .inner;
         ui.add_space(theme::SPACE_5);
         let mut machine = original.clone();
         let asked = machine_fields(ui, &mut machine, tools, self.measure);
@@ -582,12 +597,21 @@ impl MachineManager {
         if let Some(said) = asked.tools.said {
             self.message = Some(Said::ok(said));
         }
-        // The edit lands under whatever name the machine has now.
+        // The edit lands under whatever name the machine has now, and what was
+        // asked of it is done with the edit in it.
+        let Some(name) = self.selected.clone() else {
+            return;
+        };
         if machine != original
-            && let Some(name) = self.selected.clone()
             && let Some(slot) = self.library.edit().get_mut(&name)
         {
             *slot = machine;
+        }
+        if duplicate {
+            self.duplicate(&name);
+        }
+        if delete {
+            self.delete(&name);
         }
     }
 }

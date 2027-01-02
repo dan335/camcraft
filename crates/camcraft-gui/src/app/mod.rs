@@ -71,7 +71,7 @@ use eframe::egui;
 
 use crate::browser::{self, BrowserAction};
 use crate::document::{
-    Document, Level, Load, ModelSlot, NewTool, Showing, Status, Wanted, next_key,
+    Document, Level, Load, ModelSlot, NewTool, Selection, Showing, Status, Wanted, next_key,
 };
 use crate::file_dialog::{self, AppFileDialog, FileRequest, Finished, SaveTo};
 use crate::libraries;
@@ -169,6 +169,8 @@ pub struct App {
     /// The tab of the selected operation the properties panel shows, as of the
     /// panel's last drawing.
     operation_tab: Option<properties::OperationTab>,
+    /// What the panel last showed.
+    panel_of: Option<(DocId, Selection)>,
     /// The selected operation's heights, drawn while its Heights tab shows.
     planes: HeightPlanes,
     dialog: AppFileDialog,
@@ -258,6 +260,7 @@ impl App {
             viewport: Viewport::default(),
             picking: Picking::default(),
             operation_tab: None,
+            panel_of: None,
             planes: HeightPlanes::default(),
             dialog: AppFileDialog::new(folders),
             tools: ToolManager::at(shared.places().tools.clone()),
@@ -1012,6 +1015,10 @@ impl App {
             return;
         };
         let id = doc.id;
+        if self.panel_of.as_ref() != Some(&(id, doc.selection.clone())) {
+            self.panel_of = Some((id, doc.selection.clone()));
+            pending::shows_another(&ctx);
+        }
         // Always the selected thing's panel: nothing of the simulation is
         // drawn here ([`crate::dock`]).
         let picks = ViewPicks {

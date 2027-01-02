@@ -45,7 +45,7 @@ use crate::machines::tool_table::loaded_on;
 use crate::tools::drawing::paint_tool;
 use crate::tools::editor::{WorkFor, tool_fields};
 use crate::tools::list::{self, Column, Filters, Order};
-use camcraft_ui::field;
+use camcraft_ui::field::{self, pending};
 use camcraft_ui::measure::Measure;
 use camcraft_ui::theme;
 use camcraft_ui::widgets::{self, Icon, Level, Size, Variant};
@@ -285,7 +285,12 @@ impl ToolManager {
     }
 
     fn selected_tool(&self) -> Option<&ToolSpec> {
-        let (folder, name) = self.selected.as_ref()?;
+        self.tool_at(self.selected.as_ref())
+    }
+
+    /// The tool at `place`: its folder and its name.
+    fn tool_at(&self, place: Option<&(FolderPath, String)>) -> Option<&ToolSpec> {
+        let (folder, name) = place?;
         self.library.edited.at(folder)?.tools.get(name)
     }
 
@@ -326,6 +331,8 @@ impl ToolManager {
 
     /// The whole manager, in `ui`.
     pub fn ui(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        let was = self.selected.clone();
         // Before the search field is drawn, which has keys of its own.
         let key = list::keys(ui.ctx(), search_field(), false);
         let bar = egui::Frame::new()
@@ -345,6 +352,15 @@ impl ToolManager {
             .show(ui, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| self.folders(ui));
             });
+        // Another tool, or none, chosen while a field is typed into: the one it
+        // is of is drawn once more, for the field to take what is typed.
+        let hold = self.selected != was
+            && self.tool_at(was.as_ref()).is_some()
+            && pending::under_way(&ctx);
+        let chosen = hold.then(|| {
+            pending::finish(&ctx, true);
+            std::mem::replace(&mut self.selected, was.clone())
+        });
         egui::Panel::right("tools-editor")
             .resizable(true)
             .default_size(theme::PANEL + 60.0)
@@ -357,6 +373,9 @@ impl ToolManager {
             .show(ui, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| self.editor(ui));
             });
+        if let Some(to) = chosen {
+            self.select(to);
+        }
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
@@ -364,10 +383,13 @@ impl ToolManager {
                     .inner_margin(egui::Margin::symmetric(12, 10)),
             )
             .show(ui, |ui| self.table(ui, key));
+        if self.selected != was {
+            pending::shows_another(&ctx);
+        }
         // A field writes only what is taken from it, on Enter or on leaving
         // it, or at the end of a drag: each frame's edits, once nothing is
         // dragged, are one step to undo, and saved.
-        if camcraft_ui::field::pending::settled(ui.ctx()) {
+        if pending::settled(&ctx) {
             self.library.checkpoint();
             self.save_library();
         }

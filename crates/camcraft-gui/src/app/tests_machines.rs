@@ -171,3 +171,58 @@ fn setups_are_put_on_machines() {
     h.run_steps(4);
     assert_eq!(doc(&h).selection, Selection::Setup("Setup 1".into()));
 }
+
+/// Press and let go at `at` within one frame, as a touchpad's tap may come or
+/// any click while frames are slow.
+fn tap(h: &mut Harness<'_, App>, at: egui::Pos2) {
+    let button = |pressed| egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let events = &mut h.input_mut().events;
+    events.extend([egui::Event::PointerMoved(at), button(true), button(false)]);
+    h.step();
+    h.run_steps(4);
+}
+
+/// Where the machine library lists machine `name`.
+fn library_row(h: &Harness<'_, App>, name: &str) -> egui::Pos2 {
+    let text = egui::accesskit::Role::Label;
+    h.query_all_by(|n| n.role() == text && n.value().as_deref() == Some(name))
+        .last()
+        .unwrap_or_else(|| panic!("no row for {name}"))
+        .rect()
+        .center()
+}
+
+/// The machine library open on `mill`, its name being typed into, over what
+/// it was.
+fn naming_the_mill(name: &str, typed: &str) -> (Harness<'static, App>, egui::Pos2) {
+    let mut h = app(name, &["mill", "router"]);
+    h.state_mut().machines.open = true;
+    h.run_steps(4);
+    let mill = library_row(&h, "mill");
+    tap(&mut h, mill);
+    h.get_all_by_role(egui::accesskit::Role::TextInput)
+        .find(|n| n.value().as_deref() == Some("mill"))
+        .expect("the machine's name")
+        .click();
+    h.run_steps(2);
+    h.input_mut().events.push(egui::Event::Text(typed.into()));
+    h.run_steps(2);
+    let router = library_row(&h, "router");
+    (h, router)
+}
+
+/// What is typed for one machine is that machine's, however quickly another
+/// is chosen in the library's list.
+#[test]
+fn what_is_typed_for_a_machine_stays_its_own() {
+    let (mut h, router) = naming_the_mill("tapped", "lathe");
+    tap(&mut h, router);
+    let library = h.state().machines.library_for_snapshot();
+    let names: Vec<&str> = library.keys().map(String::as_str).collect();
+    assert_eq!(names, ["lathe", "router"]);
+}

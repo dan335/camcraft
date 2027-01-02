@@ -48,6 +48,23 @@ fn said_id() -> egui::Id {
     egui::Id::new("field: said")
 }
 
+fn showing_id() -> egui::Id {
+    egui::Id::new("field: showing")
+}
+
+/// Something else is shown in a panel's fields, which are named for their
+/// settings and not for whose they are: text refused in one before is not
+/// shown in the same field of what is shown now.
+pub fn shows_another(ctx: &egui::Context) {
+    ctx.data_mut(|d| *d.get_temp_mut_or_default::<u64>(showing_id()) += 1);
+}
+
+/// How many times something else has been shown ([`shows_another`]): text
+/// refused is of the showing it was typed in.
+pub(super) fn showing(ctx: &egui::Context) -> u64 {
+    ctx.data(|d| d.get_temp(showing_id())).unwrap_or_default()
+}
+
 /// The field `id` has the keyboard as it is drawn, what it holds `edited`
 /// or not.
 pub(super) fn typing(ctx: &egui::Context, id: egui::Id, edited: bool) {

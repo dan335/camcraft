@@ -725,6 +725,8 @@ struct Edit {
     value: u64,
     /// What was typed and refused, and why.
     refused: Option<(String, String)>,
+    /// Which showing of the panel it was refused in ([`pending::showing`]).
+    showing: u64,
     /// The one name what was refused reads that is no variable.
     unknown: Option<String>,
     /// The name list of a formula typed.
@@ -909,13 +911,17 @@ impl egui::Widget for Number<'_> {
         if !focused {
             let leaving = pending::leaving(&ctx, id);
             pending::done(&ctx, id);
-            edit = edit.filter(|e| e.value == value.to_bits());
+            let showing = pending::showing(&ctx);
+            edit = edit.filter(|e| {
+                e.value == value.to_bits() && (e.refused.is_none() || e.showing == showing)
+            });
             if let Some(mut e) = edit.take() {
                 if e.tried() {
                     edit = Some(e);
                 } else if e.text != e.from {
                     changed |= self.take(&mut e, &fx);
                     if e.refused.is_some() {
+                        e.showing = showing;
                         edit = Some(e);
                     }
                 }
@@ -1180,6 +1186,7 @@ impl egui::Widget for Number<'_> {
                 ui.data_mut(|d| d.remove_temp::<Edit>(id));
                 pending::done(&ctx, id);
             } else {
+                e.showing = pending::showing(&ctx);
                 ui.data_mut(|d| d.insert_temp(id, e.clone()));
                 if lost {
                     pending::done(&ctx, id);

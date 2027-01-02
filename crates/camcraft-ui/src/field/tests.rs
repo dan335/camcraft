@@ -1050,3 +1050,18 @@ fn a_step_leaves_no_noise() {
     press(&mut h, egui::Key::Enter, egui::Modifiers::NONE);
     assert_eq!(h.state().0, 0.3);
 }
+
+/// Text refused for one thing is not shown in the same field of another with
+/// the same value.
+#[test]
+fn refused_text_stays_with_what_it_was_typed_for() {
+    let mut h = two_fields(6.0_f64, |ui, mm: &mut f64| {
+        ui.add(Measure::Metric.field(mm, Quantity::Length));
+    });
+    type_into(&mut h, "abc");
+    click(&mut h, 1);
+    assert_eq!(says_holds(&h, 0), "abc mm");
+    pending::shows_another(&h.ctx);
+    h.run();
+    assert_eq!(says_holds(&h, 0), "6 mm");
+}
