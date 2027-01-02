@@ -340,7 +340,7 @@ pub(super) fn show(
         OperationTab::Geometry => {
             let op = doc.operation_mut(setup, index)?;
             let mut d = form(op);
-            geometry::geometry(
+            let gone = geometry::geometry(
                 ui,
                 (&mut d, op),
                 m,
@@ -350,6 +350,9 @@ pub(super) fn show(
                 actions,
             );
             d.apply(op);
+            if let Some(group) = gone {
+                op.remove_surface_group(group);
+            }
         }
         OperationTab::Heights => {
             let op = doc.operation_mut(setup, index)?;

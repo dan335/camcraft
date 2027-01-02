@@ -142,6 +142,25 @@ pub const NAMES: [(&str, &str); 21] = [
     ("safeDistance", "the rapid clearance"),
 ];
 
+/// Item `gone` of the list `list` taken out of what `expressions` are of:
+/// its settings' formulas go with it, and those of each item after it are of
+/// one place earlier (`surfaces.group.2.radial` of `surfaces.group.1`).
+pub(crate) fn taken_out(expressions: &mut BTreeMap<String, String>, list: &str, gone: usize) {
+    let place = |path: &str| -> Option<(usize, String)> {
+        let rest = path.strip_prefix(list)?.strip_prefix('.')?;
+        let (k, setting) = rest.split_once('.')?;
+        Some((k.parse().ok()?, setting.to_string()))
+    };
+    *expressions = std::mem::take(expressions)
+        .into_iter()
+        .filter_map(|(path, text)| match place(&path) {
+            Some((k, _)) if k == gone => None,
+            Some((k, setting)) if k > gone => Some((format!("{list}.{}.{setting}", k - 1), text)),
+            _ => Some((path, text)),
+        })
+        .collect();
+}
+
 /// Whether `name` is one of [`NAMES`].
 fn is_name(name: &str) -> bool {
     NAMES.iter().any(|(n, _)| *n == name)

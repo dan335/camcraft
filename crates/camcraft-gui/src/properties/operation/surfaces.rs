@@ -32,7 +32,9 @@ pub(super) fn new_group(action: SurfaceAction, faces: Vec<FeatureRef>) -> Surfac
 
 /// What operation `index` of `setup` does to the part's faces, `s`, its
 /// settings against `d`: the model's action, a card for each group, and Add
-/// group, which starts picking the new group's faces at once.
+/// group, which starts picking the new group's faces at once. The group to
+/// take out, if its X was clicked, once the form is done with
+/// ([`Operation::remove_surface_group`]).
 pub(super) fn surfaces(
     ui: &mut egui::Ui,
     (d, s): (&mut Form<Operation>, &mut Surfaces),
@@ -40,7 +42,7 @@ pub(super) fn surfaces(
     (setup, index): (&str, usize),
     picks: ViewPicks<'_>,
     actions: &mut Vec<PropAction>,
-) {
+) -> Option<usize> {
     let slot = |group: usize, groups: usize| Slot::GroupFaces {
         setup: setup.to_string(),
         op: index,
@@ -84,7 +86,6 @@ pub(super) fn surfaces(
         actions.extend(asked);
     }
     if let Some(gone) = remove {
-        s.groups.remove(gone);
         // Picking into a group after it goes on into the same group, a place
         // earlier now; into the one taken out, it stops.
         if let Some(Slot::GroupFaces {
@@ -96,7 +97,7 @@ pub(super) fn surfaces(
             && armed == setup
             && *op == index
         {
-            let groups = s.groups.len();
+            let groups = groups - 1;
             actions.push(match group.cmp(&gone) {
                 Ordering::Less => PropAction::Arm(slot(*group, groups)),
                 Ordering::Equal => PropAction::Disarm,
@@ -138,6 +139,7 @@ pub(super) fn surfaces(
         }
         legend(ui, &items);
     }
+    remove
 }
 
 /// Group `k`'s settings, `g`, against `d`: what is done to its faces, and its

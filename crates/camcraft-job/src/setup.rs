@@ -160,6 +160,14 @@ impl Setup {
         }
     }
 
+    /// Take place `k` out of it, with its settings' formulas.
+    pub fn remove_place(&mut self, k: usize) {
+        if k < self.places.len() {
+            self.places.remove(k);
+            crate::expressions::taken_out(&mut self.expressions, "place", k);
+        }
+    }
+
     /// Take model `name` out of it: out of the models it machines, and every
     /// pick on it, which nothing here could read any more and which would
     /// stop the setup running: a work zero picked on it, which goes back to

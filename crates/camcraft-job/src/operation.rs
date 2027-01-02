@@ -118,6 +118,14 @@ pub struct Operation {
 }
 
 impl Operation {
+    /// Take surface group `k` out of it, with its settings' formulas.
+    pub fn remove_surface_group(&mut self, k: usize) {
+        if k < self.surfaces.groups.len() {
+            self.surfaces.groups.remove(k);
+            crate::expressions::taken_out(&mut self.expressions, "surfaces.group", k);
+        }
+    }
+
     /// A new operation called `name` of `strategy`, with no tool yet, and
     /// everything else as a new one starts: the strategy's own multiple depths
     /// and stock to leave ([`StrategySpec::default_stepdown`],

@@ -4,7 +4,8 @@ use super::*;
 use crate::expr::reference;
 use crate::settings::Number;
 use crate::{
-    Along, BoxOf, FixedBox, JOB_VERSION, JobError, LengthUnit, Origin, Place, Preset, StrategySpec,
+    Along, BoxOf, FixedBox, JOB_VERSION, JobError, LayoutPlace, LengthUnit, Origin, Place, Preset,
+    StrategySpec, SurfaceAction, SurfaceGroup,
 };
 
 pub(super) fn tool() -> ToolSpec {
@@ -772,4 +773,45 @@ fn in_millimetres_every_operation_is_what_it_was() {
         }
     }
     assert!(compared > 300, "{compared}");
+}
+
+/// A surface group, or a setup's place, taken out takes its formulas with it,
+/// and those of the ones after it stay with theirs.
+#[test]
+fn a_formula_stays_with_its_item_of_a_list() {
+    let formulas = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
+        let owned = |(k, v): &(&str, &str)| ((*k).to_string(), (*v).to_string());
+        pairs.iter().map(owned).collect()
+    };
+    let mut op = Operation::new("o", StrategySpec::Parallel { angle: 0.0 });
+    let group = |radial: f64| SurfaceGroup {
+        action: SurfaceAction::Avoid,
+        radial,
+        axial: 0.0,
+        faces: Vec::new(),
+    };
+    op.surfaces.groups = vec![group(0.0), group(1.0), group(2.0)];
+    op.expressions = formulas(&[
+        ("passes.stepover", "s"),
+        ("surfaces.group.0.radial", "a"),
+        ("surfaces.group.1.radial", "b"),
+        ("surfaces.group.2.axial", "c"),
+    ]);
+    op.remove_surface_group(1);
+    assert_eq!(op.surfaces.groups, [group(0.0), group(2.0)]);
+    assert_eq!(
+        op.expressions,
+        formulas(&[
+            ("passes.stepover", "s"),
+            ("surfaces.group.0.radial", "a"),
+            ("surfaces.group.1.axial", "c"),
+        ])
+    );
+
+    let mut setup = Setup::new("top");
+    setup.places = vec![LayoutPlace::of("a"), LayoutPlace::of("b")];
+    setup.expressions = formulas(&[("place.0.position.0", "x"), ("place.1.position.2", "y")]);
+    setup.remove_place(0);
+    assert_eq!(setup.places, [LayoutPlace::of("b")]);
+    assert_eq!(setup.expressions, formulas(&[("place.0.position.2", "y")]));
 }

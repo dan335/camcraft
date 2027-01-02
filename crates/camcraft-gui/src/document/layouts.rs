@@ -403,7 +403,7 @@ impl Document {
         if s.places.len() < 2 || k >= s.places.len() {
             return false;
         }
-        s.places.remove(k);
+        s.remove_place(k);
         self.keep_to_places(setup);
         true
     }
@@ -511,7 +511,9 @@ impl Document {
             .collect();
         for setup in &losing {
             if let Some(s) = self.setup_mut(setup) {
-                s.places.retain(|p| p.layout != name);
+                while let Some(k) = s.places.iter().position(|p| p.layout == name) {
+                    s.remove_place(k);
+                }
             }
             self.keep_to_places(setup);
         }

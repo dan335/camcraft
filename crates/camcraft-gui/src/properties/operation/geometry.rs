@@ -22,7 +22,8 @@ use camcraft_ui::typed;
 use camcraft_ui::widgets::{self, Icon, Size, Variant, error, form, hint, list_row_background};
 
 /// Operation `index` of `setup`, `op`, as far as what it cuts goes, with a tool
-/// `diameter` across when it has one.
+/// `diameter` across when it has one. The surface group to take out of it, if
+/// one is ([`surfaces::surfaces`]).
 pub(super) fn geometry(
     ui: &mut egui::Ui,
     (d, op): (&mut Form<Operation>, &mut Operation),
@@ -31,10 +32,10 @@ pub(super) fn geometry(
     diameter: Option<f64>,
     picks: ViewPicks<'_>,
     actions: &mut Vec<PropAction>,
-) {
+) -> Option<usize> {
     if matches!(op.strategy, StrategySpec::Face { .. }) {
         face_form(ui, d, m, op, picks);
-        return;
+        return None;
     }
     let uses = op.strategy.uses();
     let drilling = uses.holes.is_some();
@@ -101,9 +102,10 @@ pub(super) fn geometry(
     if !drilling && (uses.curves.is_none() || uses.boundary) {
         drawn_boundary(ui, op, diameter, picks);
     }
-    if uses.surfaces {
-        surfaces::surfaces(ui, (d, &mut op.surfaces), m, (setup, index), picks, actions);
+    if !uses.surfaces {
+        return None;
     }
+    surfaces::surfaces(ui, (d, &mut op.surfaces), m, (setup, index), picks, actions)
 }
 
 /// The slopes a finish keeps to, where `strategy` has them: whether it does.
