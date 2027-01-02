@@ -770,6 +770,58 @@ fn the_floor_of_a_channel_little_wider_than_the_tool_is_cut() {
     );
 }
 
+/// A channel little wider than the tool: 7 mm, right through a block, and
+/// 6.5 mm, closed at one end. Near an open end the rings turn up the walls at
+/// a slant, their runs over the floor broken from those up the walls where
+/// neither is a plunge, and shorter than the tool's radius. The floor is cut
+/// to each end, the rings a stepover apart, or two where they meet midway.
+#[test]
+fn a_narrow_channel_is_cut_to_its_ends() {
+    for (wide, end) in [(7.0, 30.0), (6.5, 18.0)] {
+        let block = |x: [f64; 2], y: [f64; 2], top: f64| {
+            synthetic::cuboid(DVec3::new(x[0], y[0], 0.0), DVec3::new(x[1], y[1], top))
+        };
+        let past = 12.0 + wide;
+        let mut blocks = vec![
+            block([0.0, 12.0], [0.0, 30.0], 12.0),
+            block([12.0, past], [0.0, end], 5.0),
+            block([past, 34.0], [0.0, 30.0], 12.0),
+        ];
+        // How far the ball's middle goes along the channel.
+        let mut last = end;
+        if end < 30.0 {
+            blocks.push(block([12.0, past], [end, 30.0], 12.0));
+            last -= 3.0;
+        }
+        let mesh = TriMesh::merged(&blocks.iter().collect::<Vec<_>>()).unwrap();
+        let part = PartSurfaces::whole(DropCutter::new(&mesh));
+        let seat = part.under(&ball(3.0)).unwrap();
+        let p = params(0.6);
+        let area = Region::rectangle(dvec2(0.0, 0.0), dvec2(34.0, 30.0));
+        let (path, report) = scallop_finish(&seat, &area, &p).unwrap();
+        // Where the floor is cut across the middle of the channel.
+        let x = 12.0 + 0.5 * wide;
+        let mut floor: Vec<f64> = vec![0.0, last];
+        let mut from = DVec3::ZERO;
+        for m in path.moves() {
+            if m.role == MoveRole::Cut
+                && from.z.max(m.to.z) < 5.0 + p.tolerance
+                && from.x.min(m.to.x) <= x
+                && from.x.max(m.to.x) >= x
+            {
+                floor.push(0.5 * (from.y + m.to.y));
+            }
+            from = m.to;
+        }
+        floor.sort_by(f64::total_cmp);
+        let gap = floor.windows(2).map(|w| w[1] - w[0]).fold(0.0, f64::max);
+        assert!(
+            gap < 2.1 * p.stepover,
+            "{wide}: {gap} between {floor:?}, {report:?}"
+        );
+    }
+}
+
 /// A block standing up out of the Bottom, on a floor below it: from the
 /// boundary in, the rings down its flank, beside it and nothing under the
 /// tool to the Bottom, are cut first, from the top down, and the rings over

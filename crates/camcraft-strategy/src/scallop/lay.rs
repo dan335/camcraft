@@ -156,10 +156,10 @@ impl Layer<'_> {
     /// under the tool, along the area's edge, a line may leave bits shorter
     /// than the tool's radius: dimples between the passes either side, each
     /// lifted to and from, so left out. Not one at a wall, broken from the run
-    /// next to it where the tool goes straight up or down it: on a floor
-    /// between two walls little wider than the tool every line across is that
-    /// short, and left out they leave the floor uncut. Each run is on the
-    /// flank where every point of the line is.
+    /// next to it where the tool goes straight up or down it, or by a hair at
+    /// its foot: on a floor between two walls little wider than the tool every
+    /// line across is that short, and left out they leave the floor uncut.
+    /// Each run is on the flank where every point of the line is.
     fn by_field(&self, line: (&[Mark], bool), runs: &mut Vec<Laid>, w: &mut Worked) {
         let flank = line.0.iter().all(|m| self.ground.on_the_flank(m));
         let laid = guided::sweep(
@@ -171,28 +171,31 @@ impl Layer<'_> {
             &mut w.sweep,
         );
         // Whether the line goes from the end of run `i` to the start of the
-        // next along it up or down a wall, steeper than a plunge.
+        // next along it up or down a wall, steeper than a plunge, or by no
+        // more than two of the mesh's cells.
+        let near = 2.0 * self.ground.mesh.spacing();
         let n = laid.len();
-        let by_wall: Vec<bool> = (0..n)
+        let goes_on: Vec<bool> = (0..n)
             .map(|i| {
                 let next = if line.1 { (i + 1) % n } else { i + 1 };
                 let ends = laid.get(i).and_then(|r| r.points.last());
                 let starts = laid.get(next).and_then(|r| r.points.first());
                 ends.zip(starts).is_some_and(|(a, b)| {
-                    (a.z - b.z).abs() > a.truncate().distance(b.truncate()) * PLUNGE_RATIO
+                    a.distance(*b) <= near
+                        || (a.z - b.z).abs() > a.truncate().distance(b.truncate()) * PLUNGE_RATIO
                 })
             })
             .collect();
-        let at_wall = |i: usize| {
+        let joined = |i: usize| {
             let before = i.checked_sub(1).or(line.1.then_some(n - 1));
             [Some(i), before]
                 .into_iter()
                 .flatten()
-                .any(|i| by_wall.get(i).copied().unwrap_or(false))
+                .any(|i| goes_on.get(i).copied().unwrap_or(false))
         };
         let radius = self.seat.tool().max_radius();
         for (i, run) in laid.into_iter().enumerate() {
-            if run.closed || at_wall(i) || length(&run.points) >= radius {
+            if run.closed || joined(i) || length(&run.points) >= radius {
                 runs.push(Laid { run, flank });
             } else {
                 w.fragments += 1;
