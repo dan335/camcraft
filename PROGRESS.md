@@ -421,7 +421,9 @@ Roughly in the order they matter:
 
 What an operation's Tool, Geometry, Heights, Passes and Entry & travel tabs
 hold, across operations; which setting is on which, and why
-([0137](docs/decisions/0137-what-each-operation-tab-holds.md)).
+([0137](docs/decisions/0137-what-each-operation-tab-holds.md)). Every panel's fields are
+in one column and one width, its sections set apart by a line
+([0148](docs/decisions/0148-one-column-down-a-panel.md)).
 
 | Feature                                | Status      | Notes |
 |----------------------------------------|-------------|-------|

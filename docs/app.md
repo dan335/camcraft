@@ -1152,7 +1152,7 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   wall until it is given its own. A drill has none, and a profile on the
   boundary only a floor. Every strategy but drilling, bore, circular and thread,
   whose moves are arcs already, has *Smoothing* at the
-  foot of *Passes*, ticked to fit arcs and longer lines, then its tolerance,
+  foot of *Passes*: *Fit arcs and longer lines*, then, ticked, its tolerance,
   the job's unless given. All of those but adaptive clearing (3D and 2D),
   the 3D spiral, the grain finish and engraving have *Slow down in corners* on
   *Tool*: ticked, then the turn and the arc it slows at (*Slow at turns over*,
@@ -1160,7 +1160,7 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   saying its default, and whether only
   inner corners are slowed. Below *Smoothing*, where the setup's stock gives a
   grain and is not a metal, every strategy that finishes a surface has
-  *Grain*: *Use grain direction*, *for less tear-out*. Ticked, it feeds the
+  *Grain*: *Use grain direction*, for less tear-out. Ticked, it feeds the
   finish slower where it cuts against the grain. On a contour, a 2D profile
   or a 2D chamfer, it starts each pass round a wall on long grain and cuts
   first the corners where the edge would leave end grain. On a finish set

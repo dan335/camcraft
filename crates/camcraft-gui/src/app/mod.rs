@@ -1025,7 +1025,20 @@ impl App {
         };
         let panel = egui::ScrollArea::vertical()
             .auto_shrink([false, false])
-            .show(ui, |ui| properties::show(ui, doc, m, picks, &libs, open))
+            .show(ui, |ui| {
+                // Clear of the top's hairline, and of the scroll bar, which
+                // lies over what it scrolls.
+                let margin = egui::Margin {
+                    left: 4,
+                    right: 12,
+                    top: 8,
+                    bottom: 16,
+                };
+                egui::Frame::new()
+                    .inner_margin(margin)
+                    .show(ui, |ui| properties::show(ui, doc, m, picks, &libs, open))
+                    .inner
+            })
             .inner;
         self.operation_tab = panel.operation_tab;
         if self.picking.light_model(id, panel.lit) | self.picking.light_fixture(id, panel.fixture) {
@@ -1916,9 +1929,13 @@ impl eframe::App for App {
                 .resizable(true)
                 .default_size(320.0)
                 .show(ui, |ui| self.left(ui));
+            // Room for a row's label, three fields side by side and the ↺ after
+            // them, where the window has it: in a small one the view keeps its
+            // share.
+            let wide = (ctx.content_rect().width() * 0.35).clamp(380.0, 496.0);
             egui::Panel::right("properties")
                 .resizable(true)
-                .default_size(380.0)
+                .default_size(wide)
                 .show(ui, |ui| self.right(ui));
             egui::CentralPanel::default()
                 .frame(egui::Frame::NONE)

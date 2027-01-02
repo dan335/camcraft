@@ -68,26 +68,25 @@ pub(super) fn tool(
             });
             ui.end_row();
         }
-        if let Some(t) = tool_name {
-            preset_row(ui, doc, setup, index, t);
+        let Some(t) = tool_name else { return };
+        let standing = doc
+            .job
+            .tools
+            .get(t)
+            .map(|spec| libraries.tool_standing(spec));
+        if let Some(standing) = &standing {
+            widgets::under_fields(ui, |ui| library_line(ui, t, standing, actions));
+        }
+        preset_row(ui, doc, setup, index, t);
+        if let Some(line) = preset_line(doc, (setup, index), (t, r)) {
+            widgets::under_fields(ui, |ui| hint(ui, &line));
         }
     });
-    if let Some(t) = tool_name {
-        preset_line(ui, doc, (setup, index), (t, r));
-    }
     let Some(t) = tool_name else {
         ui.add_space(theme::SPACE_3);
         widgets::diagnostic(ui, widgets::Level::Warn, "no tool yet", |_| {});
         return;
     };
-    let standing = doc
-        .job
-        .tools
-        .get(t)
-        .map(|spec| libraries.tool_standing(spec));
-    if let Some(standing) = &standing {
-        library_line(ui, t, standing, actions);
-    }
     if let Some(machine) = &on
         && let Some((clash, number)) = doc.number_clash(machine, t)
     {
@@ -150,16 +149,21 @@ fn select_tool(ui: &mut egui::Ui, (setup, index): (&str, usize), actions: &mut V
 /// Where tool `tool`, `standing`, stands against the tool library, in a
 /// line, with a way to it where it follows a tool there.
 fn library_line(ui: &mut egui::Ui, tool: &str, standing: &Standing, actions: &mut Vec<PropAction>) {
-    ui.add_space(theme::SPACE_2);
-    ui.horizontal_wrapped(|ui| match standing {
+    match standing {
         Standing::Follows(place) => {
             let whose = if place.is_system() {
                 "the System library"
             } else {
                 "the tool library"
             };
-            hint(ui, &format!("This tool is linked to '{}' in {whose}.", place.name())).on_hover_text(place.label());
-            if widgets::button(ui, Variant::Ghost, Size::Sm, None, "Show in tool library")
+            hint(
+                ui,
+                &format!("This tool is linked to '{}' in {whose}.", place.name()),
+            )
+            .on_hover_text(place.label());
+            let shown = egui::RichText::new("Show in tool library").size(theme::TEXT_SM);
+            if ui
+                .link(shown)
                 .on_hover_text("change it there, and the change applies to every job that uses it")
                 .clicked()
             {
@@ -184,7 +188,7 @@ fn library_line(ui: &mut egui::Ui, tool: &str, standing: &Standing, actions: &mu
                 "The tool library could not be read, so this tool is not linked to it for now.",
             );
         }
-    });
+    }
 }
 
 /// The spindle speed and the feeds the operation cuts at, with the surface speed
@@ -451,20 +455,14 @@ fn holder(
 /// out for the stock's metal, as it works out now ([`presets::took_line`]),
 /// against its feeds as the run would use them, `r`'s.
 fn preset_line(
-    ui: &mut egui::Ui,
     doc: &Document,
     (setup, index): (&str, usize),
     (tool, r): (&str, &Resolved),
-) {
-    let (Some(spec), Some(op)) = (doc.job.tools.get(tool), doc.operation(setup, index)) else {
-        return;
-    };
+) -> Option<String> {
+    let (spec, op) = (doc.job.tools.get(tool)?, doc.operation(setup, index)?);
     let (material, machine) = doc.made_in(setup);
     let took = (op.preset.as_deref(), &r.feeds);
-    if let Some(line) = presets::took_line(spec, took, material, machine) {
-        ui.add_space(theme::SPACE_2);
-        hint(ui, &line);
-    }
+    presets::took_line(spec, took, material, machine)
 }
 
 /// Which of the tool's presets the operation's values came from: a row of the

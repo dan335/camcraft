@@ -108,6 +108,10 @@ impl Select {
         let (width, truncate) = match self.width {
             Some(w) if w > room => (Some(room), true),
             None if needed > room => (Some(room), true),
+            // In a row, as wide as the fields above and below it at the least.
+            None if typed::is_open() && !super::flag(ui, super::narrow_id()) => {
+                (Some(needed.max(super::WIDTH).min(room)), self.truncate)
+            }
             w => (w, self.truncate),
         };
         let cut = truncate && width.is_some_and(|w| needed > w);
@@ -481,7 +485,7 @@ pub fn toggle(
     let gap = ui.spacing().icon_spacing;
     let galley = text.into().into_galley(
         ui,
-        None,
+        Some(egui::TextWrapMode::Wrap),
         (ui.available_width() - icon - gap).max(0.0),
         egui::TextStyle::Button,
     );

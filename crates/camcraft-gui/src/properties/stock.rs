@@ -22,7 +22,7 @@ use super::parts::{Names, all_model_bounds, model_sizes, names, size_text, used_
 use super::sheet::{self, on_other_sheets};
 use super::{ViewPicks, header};
 use crate::document::{Document, Level, Selection};
-use camcraft_ui::field::choice;
+use camcraft_ui::field::{self, choice};
 use camcraft_ui::form::Form;
 use camcraft_ui::help::Help;
 use camcraft_ui::help::topics::stock as topics;
@@ -372,47 +372,59 @@ const AXES: [Axis; 3] = [
 /// A fixed box's size and place, a row an axis: the size, where it sits against
 /// the models, and by how much.
 fn axes(ui: &mut egui::Ui, d: &mut Form<StockSpec>, m: Measure, b: &mut FixedBox) {
-    egui::Grid::new("stock-axes")
-        .num_columns(4)
-        .spacing([theme::SPACE_3, theme::ROW_GAP])
-        .show(ui, |ui| {
-            ui.label("");
-            for topic in [&topics::SIZE, &topics::POSITION, &topics::OFFSET] {
+    let rows = |ui: &mut egui::Ui| {
+        ui.label("");
+        // A column is as wide as its heading until something wider is in it,
+        // and a select is cut to its column: the heading keeps its width.
+        for (topic, least) in [
+            (&topics::SIZE, 0.0),
+            (&topics::POSITION, PLACE_WIDTH),
+            (&topics::OFFSET, 0.0),
+        ] {
+            ui.scope(|ui| {
+                ui.set_min_width(least);
                 ui.label(widgets::section_label(topic.title)).help(topic);
-            }
-            ui.end_row();
-            for (k, ((axis, size), place)) in
-                AXES.iter().zip(&mut b.size).zip(&mut b.place).enumerate()
-            {
-                let letter = axis.letter.to_lowercase();
-                let path = format!("size.{k},{letter}");
-                ui.label(d.tint(widgets::mono(axis.letter, theme::TEXT_SM), &path));
-                d.field(ui, &format!("size.{k}"), |ui| {
-                    ui.add(m.field(size, Quantity::Length).within(limits::SIZE))
-                        .help(&topics::SIZE);
-                });
-                typed::named(&letter, || place_choice(ui, axis, place));
-                ui.horizontal(|ui| {
-                    match place {
-                        Place::Center {} => {}
-                        Place::Min { offset: v } | Place::Max { offset: v } => {
-                            d.field(ui, &format!("{letter}.offset"), |ui| {
-                                ui.add(m.field(v, Quantity::Length).within(limits::PLACE))
-                                    .help(&topics::OFFSET);
-                            });
-                        }
-                        Place::At { coordinate: v } => {
-                            d.field(ui, &format!("{letter}.coordinate"), |ui| {
-                                ui.add(m.field(v, Quantity::Length).within(limits::PLACE))
-                                    .help(&topics::OFFSET);
-                            });
-                        }
+            });
+        }
+        ui.end_row();
+        for (k, ((axis, size), place)) in AXES.iter().zip(&mut b.size).zip(&mut b.place).enumerate()
+        {
+            let letter = axis.letter.to_lowercase();
+            let path = format!("size.{k},{letter}");
+            ui.label(d.tint(widgets::mono(axis.letter, theme::TEXT_SM), &path));
+            d.field(ui, &format!("size.{k}"), |ui| {
+                ui.add(m.field(size, Quantity::Length).within(limits::SIZE))
+                    .help(&topics::SIZE);
+            });
+            typed::named(&letter, || place_choice(ui, axis, place));
+            ui.horizontal(|ui| {
+                match place {
+                    Place::Center {} => {}
+                    Place::Min { offset: v } | Place::Max { offset: v } => {
+                        d.field(ui, &format!("{letter}.offset"), |ui| {
+                            ui.add(m.field(v, Quantity::Length).within(limits::PLACE))
+                                .help(&topics::OFFSET);
+                        });
                     }
-                    d.reset(ui, &path);
-                });
-                ui.end_row();
-            }
-        });
+                    Place::At { coordinate: v } => {
+                        d.field(ui, &format!("{letter}.coordinate"), |ui| {
+                            ui.add(m.field(v, Quantity::Length).within(limits::PLACE))
+                                .help(&topics::OFFSET);
+                        });
+                    }
+                }
+                d.reset(ui, &path);
+            });
+            ui.end_row();
+        }
+    };
+    // Three inputs in a row: each as wide as what it holds.
+    field::narrow(ui, |ui| {
+        egui::Grid::new("stock-axes")
+            .num_columns(4)
+            .spacing([theme::SPACE_3, theme::ROW_GAP])
+            .show(ui, rows);
+    });
 }
 
 /// Where a fixed box sits on one axis. A new choice keeps the number already
@@ -455,41 +467,26 @@ fn margins(
     margin: &mut [f64; 3],
     below: &mut f64,
 ) {
-    egui::Grid::new("stock-margins")
-        .num_columns(3)
-        .spacing([theme::SPACE_3, theme::ROW_GAP])
-        .show(ui, |ui| {
-            ui.label("");
-            ui.label(widgets::section_label("Margin"));
-            ui.label("");
-            ui.end_row();
-            let [x, y, z] = margin;
-            let (margin, under) = (limits::MARGIN, limits::BELOW);
-            for (letter, side, v, topic, (path, range)) in [
-                ("X", "each side", x, &topics::MARGIN_X, ("margin.0", margin)),
-                ("Y", "each side", y, &topics::MARGIN_Y, ("margin.1", margin)),
-                ("Z", "on top", z, &topics::MARGIN_TOP, ("margin.2", margin)),
-                (
-                    "",
-                    "underneath",
-                    below,
-                    &topics::MARGIN_UNDER,
-                    ("below", under),
-                ),
-            ] {
-                ui.label(widgets::mono(letter, theme::TEXT_SM));
-                let label = widgets::hint_text(side);
-                ui.label(d.tint(label, path)).help(topic);
-                ui.horizontal(|ui| {
-                    d.field(ui, path, |ui| {
-                        ui.add(m.field(v, Quantity::Length).within(range))
-                            .help(topic);
-                    });
-                    d.reset(ui, path);
-                });
-                ui.end_row();
-            }
-        });
+    widgets::section(ui, "Margin");
+    form(ui, "stock-margins", |ui| {
+        let [x, y, z] = margin;
+        let (margin, under) = (limits::MARGIN, limits::BELOW);
+        for (side, v, topic, (path, range)) in [
+            ("X each side", x, &topics::MARGIN_X, ("margin.0", margin)),
+            ("Y each side", y, &topics::MARGIN_Y, ("margin.1", margin)),
+            ("Z on top", z, &topics::MARGIN_TOP, ("margin.2", margin)),
+            (
+                "Z underneath",
+                below,
+                &topics::MARGIN_UNDER,
+                ("below", under),
+            ),
+        ] {
+            d.row_as(ui, side, topic, path, |ui| {
+                ui.add(m.field(v, Quantity::Length).within(range));
+            });
+        }
+    });
 }
 
 /// Where a stock is: the block and the models it is around or placed
