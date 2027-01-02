@@ -3513,7 +3513,7 @@ ft/min. An operation's own warnings are said the same way.
 | Code  | Level | What it means |
 |-------|-------|---------------|
 | CC101 | fail | The toolpath has a gap between cuts with no planned move, so it cannot be run: a fault in camcraft |
-| CC102 | fail | A rapid move goes through the model |
+| CC102 | fail | A rapid move goes through the model, further than a negative stock to leave cuts past it |
 | CC103 | fail | A plunge or a lift moves sideways instead of straight down or up |
 | CC104 | fail | A move has the wrong kind of feed: a cutting move without a feed rate, or a rapid move with one |
 | CC105 | fail | A cutting move plunges deeper at once than the tool may take |

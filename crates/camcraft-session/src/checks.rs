@@ -292,10 +292,12 @@ pub fn check(
         .filter(|(_, (op, _))| op.made.has_paths())
         .map(|(i, (op, worked))| {
             let spec = ops.and_then(|o| o.get(i));
-            let tool = spec
-                .and_then(|spec| job.tool_for(spec))
-                .and_then(|t| t.build().ok())
-                .and_then(|t| EffectiveTool::of(&t, Allowance::none()).ok());
+            // Cut past the part only as asked, as CC112 has it.
+            let tool = spec.and_then(|spec| {
+                let leave = spec.stock_to_leave();
+                let into = Allowance::new(leave.radial.min(0.0), leave.axial.min(0.0)).ok()?;
+                EffectiveTool::of(&job.tool_for(spec)?.build().ok()?, into).ok()
+            });
             let mut findings = operation_findings(op, tool.as_ref(), &cutter, job.tolerance, u);
             // CC256, where it goes below the stock's bottom unasked: pin
             // holes go into the spoilboard as their pins ask.
@@ -1605,7 +1607,8 @@ fn rapids_kept_out(op: &OperationResult, tolerance: f64, u: Lengths) -> Finding 
 }
 
 /// CC102. The cutter, lowered onto the part at points along each rapid, must sit
-/// at or below the rapid.
+/// at or below the rapid: `tool` is the operation's, smaller by what a negative
+/// stock to leave cuts past the part, beside which a rapid goes down and up.
 ///
 /// Points are spaced `2 * sqrt(2 R t)` apart for a cutter of radius `R` and a
 /// tolerance `t`. The cutter's discs at neighbouring points then overlap so that
@@ -2520,6 +2523,40 @@ mod tests {
             start.message.starts_with("The program starts at Z"),
             "{start:?}"
         );
+    }
+
+    /// A rapid down beside the part, as far into its side as a negative stock to
+    /// leave has the operation cut, is where the cut was asked to be: it fails
+    /// (CC102) only in a job that did not ask.
+    #[test]
+    fn a_rapid_beside_a_side_cut_past_the_part_as_asked_passes() {
+        use crate::test_support::{recheck_job, small_job};
+        use glam::dvec3;
+        let ran = run_small();
+        let b = ran.prepared.part.bounds().unwrap();
+        let over = ran.result.operations[0].path.moves()[0].to.z;
+        // A 6 mm ball 0.19 mm into the part where that is farthest to the left,
+        // down until its side is past the part's bottom.
+        let corners = ran.prepared.part.vertices().iter();
+        let left = corners.min_by(|a, b| a.x.total_cmp(&b.x)).unwrap();
+        let beside = (left.x - 3.0 + 0.19, left.y);
+        let rapid = |leave: f64| {
+            let mut job = small_job();
+            let passes = &mut job.setups[0].operations[0].passes;
+            passes.stock_to_leave.radial = leave;
+            let checks = recheck_job(&job, &ran, |p| {
+                for z in [over, b.min.z - 3.0, over] {
+                    p.rapid_to(dvec3(beside.0, beside.1, z)).unwrap();
+                }
+            });
+            let found = checks.groups.iter().flat_map(|g| &g.findings);
+            found
+                .filter(|f| f.code == "CC102")
+                .map(|f| f.level)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(rapid(0.0), [Level::Fail]);
+        assert_eq!(rapid(-0.2), [Level::Pass]);
     }
 
     /// Each failure the checks exist for is found, and found at its move, from the
